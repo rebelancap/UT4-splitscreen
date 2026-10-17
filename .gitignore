@@ -1,0 +1,8 @@
+build/
+work/*.png
+work/**/*.png
+work/**/*.log
+work/**/Saved/
+work/ghidra/
+*.gpr
+*.rep/
