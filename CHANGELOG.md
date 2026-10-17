@@ -1,4 +1,2 @@
-# CHANGELOG
-
 ## 0.0.0.0
-- Project bootstrap, investigation only.
+- Investigation: route = native plugin (REA + research in work/), Q3e UX reference in docs/.
