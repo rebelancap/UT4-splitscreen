@@ -25,7 +25,12 @@ decided in STATUS.md once the investigation (`work/*.md`) is in.
 - Exe: `Engine\Binaries\Win64\UE4-Win64-Shipping.exe`, launched as
   `UE4-Win64-Shipping.exe UnrealTournament -epicapp=UnrealTournamentDev -epicenv=Prod -EpicPortal`
 - Game module: `UnrealTournament\Binaries\Win64\UE4-UnrealTournament-Win64-Shipping.dll`
-- Per-user data: `%LOCALAPPDATA%\UnrealTournament\Saved` (logs, config, screenshots)
+- Per-user data: `%USERPROFILE%\Documents\UnrealTournament\Saved` (logs,
+  config, screenshots). Not `%LOCALAPPDATA%`.
+- Agent shells run in **session 0** (no desktop): D3D cannot create a swap
+  chain there. A windowed run needs Austin to launch, or an approved
+  `schtasks /it` launch into the interactive session (see got-splitscreen).
+  `-nullrhi -unattended` works headless for log-only checks.
 
 ## Overrides of ~/dev/CLAUDE.md
 
