@@ -2,104 +2,94 @@
 
 ## Current state
 
-**M2 T1 match options is on `main` (2026-10-17, build 0.0.0.6, branch `m2-match`).** P1's pause page has "Match
-options": map / game type / time / goal / bots / skill / respawn / armor / team rows / Instagib / Weapon arena / Game
-speed / Big head, Reset to defaults and saved sets. Leaving with changes restarts once via `open <URL>`; Time limit,
-Goal score (DM/TDM/Duel) and Bots apply at once. Verified in a windowed run (`work/m2/t1/SHOTS.txt`). Details: DESIGN §6.
+**M1 and M2 are complete on `main` (2026-10-18, build 0.0.0.7, installed in `Plugins\UTSplit`).** With `-utsplit=1`
+in a match: hold A on a free pad to join (picker: Guest / profiles / New profile with on-screen keyboard); Start opens
+that player's own menu in its own view (Resume, Switch team, Controls, Profile, Splitscreen settings (P1), Match
+options (P1; P2..P4 greyed "host only"), Suicide, Leave game / End game). Profiles (`Saved\UTSplit\profiles`) carry
+FOV, invert, look sensitivity, auto switch, inner deadzone, crouch hold/toggle and pad bindings. Splitscreen settings
+(`Saved\UTSplit\settings.txt`): Two players top/bottom or side by side (live; survives the match-options travel and
+join/leave), Three players wide view top/bottom, join button / hold time / hint, max players, Player 1 uses (next
+launch), Guest defaults. Match options: map, game type, time, goal, bots, skill, respawn, armor, team rows, Instagib /
+Weapon arena / Game speed / Big head, saved sets; leaving with changes restarts once via `open` and every player comes
+back. Controls / Button bindings per player (P2..P4; a rebind swaps and applies to that player's PlayerInput only).
+Leave by menu or Back+Start 2 s; rejoin by hold A. One overlay page API (`FUTSExtProvider`, DESIGN §5.4).
 
-**M1 T1–T4 are on `main` (2026-10-17, build 0.0.0.5, installed in `Plugins\UTSplit`).** Join/leave, the per-player
-overlay and profiles v1 run as one build.
-
-- **Join:** with `-utsplit=1` in a match, holding A on a free pad reserves the next slot and opens "Player N - who's
-  playing?" in P1's view (bottom half while P1 is alone, else centred in P1's view). Rows: Guest, saved profiles (in
-  use by another player: greyed "(player M)"), "New profile..." (on-screen keyboard). The pad's last profile is
-  preselected. A creates the player on the next tick; B/Start cancels and nothing is created.
-- **Profiles** (`profiles.cpp`): text files in `Documents\UnrealTournament\Saved\UTSplit\profiles\<key>.txt`,
-  plus `_guest.txt` (guest defaults) and `_padlast.txt` (XInput slot -> key). Fields: name, invert_look, fov (80-120),
-  look_sens (0.25-3), auto_weapon_switch. Guest = "Player N" with a copy of the guest defaults.
-- **UT side:** each extra player gets a duplicate of P1's `UUTProfileSettings` (`StaticDuplicateObject`) and then
-  `ApplyAllSettings`. FOV goes to ConfigDefaultFOV + camera, invert/look sensitivity to that player's right-stick
-  axis properties, auto switch to the profile object. P2..P4 can never save `user_profile_2.local` (save hooks).
-- **Pause page:** Resume, Switch team (team games), "Profile: <name>" (P2+), Suicide, Leave game / End game. The
-  Profile page has Switch profile, Keep my settings as a profile / Save as new profile, Delete a profile (confirm),
-  Invert look, Field of view, Look sensitivity, Auto weapon switch. Edits apply at once; named profiles autosave 1 s
-  later. P1's Profile row is greyed ("UT's own (Esc menu)").
-- **Leave:** "Leave game" from the menu, or Back+Start for 2 s (also with the menu open).
-- **Verified in windowed runs:** integration scenarios 1–8 and T4 run1 (`work/m1/t4/SHOTS.txt`).
-- **Not verified:** real pads and real stick input (Austin's checklist below); Delete, Save as and switching between
-  two named profiles were built but not driven by the scripted run.
-
-S1/S2/T1 facts still hold:
-- RCDATA 191 resource;
-- `Exec` uses `this = GEngine+0x28`;
-- InputKey/InputAxis `this` is the FViewportClient at UObject+0x28;
-- `bOffsetPlayerGamepadIds` is set on the GameMapsSettings CDO.
+**Known problem:** "GameThread timed out waiting for RenderThread after 30 s" (engine fatal, the game closes), seen
+three times on 2026-10-17/18 about 3-7 min into windowed agent runs, with or without a menu open. Next steps 3.
 
 ## Last round
 
-M2 T1 match options (2026-10-17, Opus executor), branch `m2-match`, build 0.0.0.6, merged into `main`.
+M2 integration (2026-10-18, Opus executor): merged `m2-settings` (T2 splitscreen settings + layout hook, T3
+Controls/Buttons) into `main` (T1 match options) as 0.0.0.7, merge commit fbc9c0b.
 
-- **Code:** new `matchopts.cpp/.h`. `overlay.cpp/.h`: a small external-page API (`FUTSExtProvider`, pages >= 100,
-  choice / choice-menu / submenu rows, a keyboard for providers, `Left` when a page leaves the stack); the pause page's
-  "Match options" row. `UTSplit.cpp`: `UTSplit_EngineExec` bridge, `MatchOpts_Tick/Exec`, `-utsplit_start` re-armed
-  after every travel, scripted commands held during a travel (resume 20 s after the next match starts), up to 192
-  commands, `-utsplit_map=last`.
-- **Run1** (windowed, about 6 min, no crash, no engine errors), all passed: P2 joined; page shows live values; TDM +
-  DM-Chiller + Bots 2 + Instagib -> leaving gave exactly one `open DM-Chiller?Game=...UTTeamDMGameMode?...?BotFill=4
-  ...?Mutator=Instagib`; P2 kept its local player, auto start readied both, 2 views, scoreboard 2 humans + 2 bots;
-  page again shows "(now)" values; Save "test" -> file; Reset -> defaults; Select "test" -> values back; Delete.
-- **DESIGN corrections** (written into §6): local players survive `open` (no re-add needed); exported "now" setters
-  exist (`AUTGameState::SetTimeLimit/SetGoalScore/SetRemainingTime`, `AUTGameMode::SetBotCount`); `BotFill` 0 means UT
-  auto-fills, so Off = `ForceNoBots=1`; `StartArmor` is a bool; Blitz maps are `FR-`; Duel Showdown/Showdown names
-  were swapped; no C++ Elimination mode; Instagib/BigHead are blueprint mutators, the arena weapon is
-  `?ArenaWeaponPath=<class>`; team damage has no URL option (field write after our travel); CTF halves TimeLimit.
-- **Not verified by run:** Weapon arena and Game speed URLs (built, not driven), the "now" rows (Time/Goal/Bots
-  applied live; the run's changes all went through the travel), Team damage 50/100 %, `-utsplit_map=last`.
+- **Conflicts:** overlay.cpp/.h had two page APIs. Kept main's `FUTSExtProvider` (string values + Change(dir), Left,
+  keyboard, EntryReason) and extended it with what T2/T3 needed: bound CHOICE/SLIDER rows (the overlay steps the
+  module's variable, then calls Change), an ACTION-row value column, `Key` (button capture) and `Capturing` hooks,
+  `UTSplit_ExtAdd/OverlayTopPage/PageRegistered`. settings.cpp and controls.cpp ported onto it. Page ids no longer
+  collide (both branches used 100+): match 100..119, settings 120, controls/buttons 130..133. UTSplit.cpp: one
+  `UTS_MAX_CMDS = 192` / `UTS_CMDLIST_CHARS` constant, both Exec bridges and both init paths. build.ps1 builds all
+  8 files. CHANGELOG folded into `## 0.0.0.7`. Worktree removed, branch `m2-settings` kept.
+- **Review fix:** a Buttons-page capture is now cleared when its page leaves the stack (B, Start, leave, travel).
+- **Sanity:** the layout hook re-applies on every `UpdateActiveSplitscreenType` (UT's virtual, run by every
+  `LayoutPlayers`), so the split type survives travel and join/leave (verified). Files only under `Saved\UTSplit\`.
+  Controls apply paths null-check LP/PC/PlayerInput; players.cpp closes a slot's menu before removing its player.
+- **Verified by run** (`work/m2/integration/SHOTS.txt`): run2 drove all 67 steps: side by side; match options map +
+  Bots 2->1 (applied now) -> one travel -> still side by side, 2 views, auto start fired; P2 Controls > Buttons:
+  Jump -> B swapped, Reset; Profile page; Leave game -> rejoin by hold A -> P2's menu in P2's (right) cell. Then the
+  render-thread timeout closed the game ~7 min in, idle, no menu open. run1 died the same way at ~3 min (P2's
+  Controls page open). The ">= 5 min, no crash" criterion is NOT met.
+- **Solo control** (one player, `-utsplit=1 -utsplit_start=1`, no joins, no menus, `work/m2/integration/control`):
+  the same timeout after ~2.5 min (00:28). The old 0.0.0.6 build (main before this merge, which ran 6 min clean at
+  23:24) hung too at 00:37, right after a 38 s load of UT-Entry (normally 0.6 s). A plugin-free main-menu run
+  (`install.ps1 -Uninstall`) stayed up 7.5 min (weak control: no match). Conclusion: the machine/GPU state since
+  ~23:35, not the M2 code; 0.0.0.7 reinstalled afterwards. Logs in `work/m2/integration/control/`.
 
 ## Next steps
 
-1. **Austin, pad pass for 0.0.0.5 (about 25 min).**
-   - **Setup:** connect 2–3 pads. Run `work\m1\t4\run1\run.cmd`, but first delete the `-utsplit_cmds=...`,
-     `-utsplit_cmddelay` and `-utsplit_cmdgap` args (keep `-utsplit=1 -utsplit_start=1`). The test profile from the
-     agent run was removed, so the store starts empty.
-   - [ ] Touch pad 0: "Player 2: hold A to join" shows at the bottom of your view. A short A tap does nothing; hold A
-     for about 1 s: the picker opens; pick Guest and Player 2 joins (bottom view).
-   - [ ] Pad 1: hold A, Guest -> Player 3 (3 views).
-   - [ ] Start on each joined pad opens only that player's "Player N" menu in its own view. The D-pad and the left
-     stick move one row per flick (not two); holding repeats. A selects, B goes back, Start closes. The pawn stops
-     moving while the menu is open. Esc on the keyboard still opens UT's own menu.
-   - [ ] Player 2: Leave game -> confirm -> its view closes. Hold A again -> it rejoins.
-   - [ ] Player 2 leaves while Player 3 stays, then rejoins: Player 2's menu opens in Player 2's own view, whichever
-     cell that is.
-   - [ ] Suicide from the menu respawns that player only.
-   - [ ] Back+Start held 2 s (also with the menu open) -> that player leaves.
-   - [ ] TDM (`?Game=/Script/UnrealTournament.UTTeamDMGameMode` in `-utsplit_map`): Switch team moves that player.
-   - [ ] `-utsplit_p1=pad`: pad 0 Start opens "Player 1" in the top view, and UT's menu does not open.
-   - [ ] 10-minute DM with 2–3 players: no crash, and no stuck buttons after closing a menu.
-   - [ ] Profiles: hold A on a pad -> "Player 2 - who's playing?" appears in the bottom half of your view. "New
-     profile..." -> keyboard: D-pad/stick moves (wraps, holding repeats), A types, X deletes, Y space, L3 shift (one
-     letter), Start done. Type your name -> you join with that name (scoreboard).
-   - [ ] An empty name or an existing name gives a note and keeps the keyboard open. B in the keyboard goes back to the
-     picker; B or Start in the picker cancels the join.
-   - [ ] Start -> Profile: change Invert look, Field of view, Look sensitivity: they take effect at once (look up/down
-     flips; FOV visibly wider; stick turns faster). Leave and rejoin with the same pad: your profile is preselected and
-     your settings are back.
-   - [ ] Second pad: your profile shows greyed "(player 2)" in its picker. Switch profile, Save as new profile and
-     Delete a profile (own -> "You go on as a Guest") work.
-   - [ ] P1's own UT settings (Esc menu) are unchanged after a session with profiles.
-2. **Austin, match options pass for 0.0.0.6 (about 10 min)** — in a match with `-utsplit=1`, pad 0 Start (or
-   `-utsplit_p1=pad`) -> "Match options":
-   - [ ] Values match the running game; P2's pause page shows "Match options" greyed "host only".
-   - [ ] Change Game type + map + Bots + Instagib: "On leaving: ..." says what will happen; B -> one restart, all
-     players come back with their views and profiles, Instagib on, the bot count right.
-   - [ ] In DM: change Time limit / Goal score / Bots -> they apply at once (clock, bots join/leave), no restart.
-   - [ ] Weapon arena (e.g. Rocket launcher) and Game speed 150 % -> restart -> only that weapon / faster game.
-   - [ ] CTF: map list shows CTF- maps; Blitz shows FR- maps.
-   - [ ] Save / Select / Delete a set; Reset to defaults.
-3. Known gap: a rejoiner is appended to the engine's LocalPlayers array, so its view cell can differ from its slot
-   number. The menu follows the player, but the cell order does not follow the slot. Decide in §8 (layout).
-4. M2 (DESIGN §10): splitscreen settings, Controls/Buttons pages (branch `m2-settings`, in flight). Profile fields grow with them (the
-   reference's feel settings, bindings).
+1. **Austin, pad pass for 0.0.0.7 (about 40 min).** Connect 2-3 pads. Launch `work\m2\integration\run1\run.cmd`
+   with the `-utsplit_cmds=...`, `-utsplit_cmddelay` and `-utsplit_cmdgap` args deleted (keep `-utsplit=1
+   -utsplit_start=1`; drop `-utsplit_p1=pad` for the keyboard-P1 items). Delete
+   `Documents\UnrealTournament\Saved\UTSplit\settings.txt` first if one exists.
+   - [ ] Join: touch a pad -> "Player 2: hold A to join" in your view; a short A tap does nothing; hold A ~0.7 s ->
+     picker in the bottom half of your view; Guest -> Player 2 joins (bottom view). Third pad -> Player 3 (3 views).
+   - [ ] Picker: "New profile..." -> keyboard (D-pad/stick moves and wraps, holding repeats, A types, X deletes,
+     Y space, L3 shift, Start done); empty or existing name keeps the keyboard open with a note; B -> back to the
+     picker; B/Start in the picker cancels the join. Your name shows on the scoreboard.
+   - [ ] Menus: Start on each joined pad opens only that player's menu in its own view; D-pad/stick one row per
+     flick, holding repeats; A select, B back, Start closes; the pawn stops while the menu is open; Esc still opens
+     UT's menu; with `-utsplit_p1=pad`, pad 0 Start opens "Player 1" and UT's menu does not open.
+   - [ ] Suicide respawns only that player. TDM (`?Game=/Script/UnrealTournament.UTTeamDMGameMode` in
+     `-utsplit_map`): Switch team moves that player.
+   - [ ] Leave: Leave game -> confirm -> that view closes; Back+Start 2 s (also with the menu open) leaves too. Hold A
+     again -> rejoins with the pad's last profile preselected and its settings back. P2 leaves while P3 stays, then
+     rejoins: P2's menu opens in P2's own cell.
+   - [ ] Profile page (P2+): Invert look, Field of view, Look sensitivity take effect at once; Switch profile, Save as
+     new profile, Delete a profile (own -> "You go on as a Guest"); a profile in use is greyed "(player N)" in
+     another pad's picker. P1's Profile row is greyed "UT's own".
+   - [ ] Guest defaults: P1 Splitscreen settings > Guest defaults > Invert On -> a new Guest starts inverted.
+   - [ ] Splitscreen settings (P1): Two players Side by side re-lays at once (left/right), back to Top/bottom; with 3
+     players, Three players wide view top/bottom; Join by Press joins on a tap; Max players 2 blocks a third pad.
+   - [ ] Match options (P1): values match the running game; change map + game type + Bots + Instagib -> "On
+     leaving: ..." -> B -> one restart, everyone back with their views and profiles, side by side kept. In DM, Time
+     limit / Goal / Bots apply at once. Weapon arena + Game speed 150 %. Save / Select / Delete a set; Reset to
+     defaults. CTF lists CTF- maps, Blitz FR- maps.
+   - [ ] P2 Controls: Look sensitivity, Invert, Inner deadzone, Crouch Toggle (press to crouch, press again to
+     stand), FOV, Auto switch, Reset. Button bindings: A on Jump, press B -> "Jump: B (swapped with A)"; B now jumps
+     for P2 only (P1 unchanged); Start cancels a capture; Reset buttons.
+   - [ ] 10-minute DM with 2-3 players: no crash, no stuck buttons after closing a menu, and **watch for the
+     render-thread timeout** (the game freezes ~30 s, then closes): if it happens, note the time and what was on
+     screen and keep `Saved\Logs\UnrealTournament.log`.
+   - [ ] P1's own UT settings (Esc menu) are unchanged after the session.
+2. **M3 per DESIGN §10:** right-stick aim feel (reference curves / boost / zoom in `InputAxis`), aim assist (local
+   only, default Off), LAN listen-server join with extra local players.
+3. **Render-thread timeout** (`work/m2/t2t3/run1-hang`, `work/m2/integration/run1-hang`, `run2/watchdog.txt`): three
+   times in the integration runs plus every A/B control after 23:35 on 2026-10-17, including the pre-merge 0.0.0.6
+   build that ran clean at 23:24 (and once at 23:37 in the T2/T3 run1); a 15-min run at 23:39 was clean. During
+   the stall one thread spins at 100 % CPU while the game thread waits. Not tied to a page or to M2 code (Last
+   round). Next: compare plugin-free (`install.ps1 -Uninstall`) vs. installed runs of 20+ min while
+   Austin is at the PC (display awake), and take a full process dump at the stall (watchdog +
+   `rundll32 comsvcs.dll,MiniDump`) to name the spinning thread's code. If Austin's pad pass never shows it, treat
+   it as an agent-launch/environment artefact.
 
 ## Open questions
 
@@ -123,12 +113,8 @@ M2 T1 match options (2026-10-17, Opus executor), branch `m2-match`, build 0.0.0.
   (done for run1; a copy is in `work/m2/t1/run1/`). *Default: keep doing that.*
 - **Map list size:** your install has 129 maps; the list page shows up to 63 per game type (<> cycles all).
   *Default: leave it; add paging if you want.*
+- **Menu size / Allow aim assist rows** (DESIGN §7) are not built. Needed? *Default: no until M3.*
 
 ## Live claims
 
-- `Plugins\UTSplit`: the last install is **0.0.0.6-settings** (the other executor's `m2-settings` build, installed
-  23:28 while their game was running). Main's 0.0.0.6 (match options) was installed for run1; reinstall it with
-  `scripts\install.ps1` once no game is running, or after `m2-settings` merges.
-- Documents: `Saved\UTSplit\profiles\_guest.txt` only (run1's `matchopts.txt` and `matchsets\test.txt` removed).
-- My game run (task `utsplit-m2t1`) is killed and deleted. A UT4 instance started 23:30 by another session was left
-  alone. Branch `m2-match` is kept.
+- `Plugins\UTSplit` = 0.0.0.7 (commit fbc9c0b) installed; inert without `-utsplit*` switches.

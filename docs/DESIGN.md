@@ -386,6 +386,13 @@ Per-player inner deadzone = `FInputAxisProperties.DeadZone` on the 4 stick axes
 `UPlayerInput::ActionMappings` is not a UPROPERTY: +0x140 from the shipped
 `ForceRebuildingKeyMaps` @0x180a9f6a0. P1's Controls stay UT's own (Esc menu).
 
+### 5.4 Overlay page API (M2 integration, 0.0.0.7)
+One mechanism for every module page: `FUTSExtProvider` (overlay.h) owns page ids [FirstPage, LastPage] (match 100..119,
+Splitscreen settings 120, Controls/Buttons 130..133) with Build (every frame), Change(row, dir), Accept, Left (page left the
+stack), KbDone (name keyboard), EntryReason (pause-page row greyed), Key (raw keys first, button capture) and Capturing
+(stick navigation swallowed). Rows are `FUTSExtRow` (copied strings); a CHOICE/SLIDER row may be bound to a module
+variable (Choices/ChoiceVal, SliderVal/Min/Max/Step/Fmt) and the overlay steps it before calling Change.
+
 ---------------------------------------------------------------------------
 ## 6. Match options page (P1, standalone)
 

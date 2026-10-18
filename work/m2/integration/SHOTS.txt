@@ -1,0 +1,32 @@
+M2 integration (0.0.0.7, main fbc9c0b), 2026-10-18. Windowed 1280x720, -utsplit=1 -utsplit_p1=pad -utsplit_start=1,
+start map DM-Chill?Game=DM?BotFill=4?TimeLimit=0?ForceRespawn=1, launched by schtasks /it (task utsplit-m2int, deleted).
+Generator: mkrun.py (engine InputKey path, pad 0 = P1, pad 1 = P2). PNGs/logs stay local (gitignored).
+
+run1-hang (00:07:04 - 00:10:48): steps 1-35 passed (side by side, match options, travel; shot01-03), then on P2's
+  Controls page (Down to "Field of view") the game died: "GameThread timed out waiting for RenderThread after 30 s".
+run2 (00:13:17 - 00:20:39, same script, all 67 commands ran, every step passed):
+  shot01 P1 Splitscreen settings: Two players = Side by side -> left/right split at once (log: chose 1 -> 2)
+  shot02 Match options: DM-Chiller (next), Bots 2 -> 1 applied now (SetBotCount(1))
+         B -> exactly one travel: open DM-Chiller?Game=...UTDMGameMode?...?BotFill=3?...
+  shot03 after the travel: DM-Chiller, still side by side (ActiveSplitscreenType 2, utsplit.settings), 2 views,
+         auto start re-armed and readied both, P2 kept its local player, commands resumed 20 s after InProgress
+  shot04 P2 Controls > Button bindings: A on Jump, B -> "Jump: B (swapped with A)" (P1's GameActions untouched);
+         Reset buttons -> UT's defaults (log)
+  shot05 P2 Profile page (Guest)
+         P2 Leave game -> confirm -> RemoveLocalPlayer, layout 0; hold A 700 ms -> picker -> Guest -> rejoined,
+         layout back to side by side (chose 1 -> 2)
+  shot06 P2 Start after the rejoin: "Player 2" menu in P2's (right) cell; Match options greyed "host only"
+  shot07 idle, 2 views
+  Then idle ~2 min (no menu open, no commands) and at 00:20:09 the same render-thread timeout killed the game
+  (about 7 min up). watchdog.txt: during the stall one thread ran 100 % CPU (3.0 s of 3 s), the game thread waited.
+  No engine Error lines before it except UT4UU's known login error. user_profile_2.local unchanged.
+Test files removed from Documents afterwards (copies: run1-hang/ and run2/ settings.txt, matchopts.txt).
+
+A/B controls for the timeout (control/, run.cmd = the last variant):
+  solo 0.0.0.7  (-utsplit=1 -utsplit_start=1, one player, no menus)  00:25 -> timeout 00:28 (~2.5 min in the match)
+  plugin-free   (install.ps1 -Uninstall, UT main menu only)           00:28 -> killed 00:36, no timeout (no match: weak)
+  solo 0.0.0.6  (pre-merge main f8656a4, clean 6 min at 23:24)         00:36 -> UT-Entry load 38 s (normally 0.6 s),
+                                                                        timeout 00:38 before any match
+  => environment/machine state since ~23:35, not the M2 code. 0.0.0.7 reinstalled afterwards.
+Note: Saved\Logs\UTSplit.log was not rewritten in run2 / controls (stale from run1); UnrealTournament.log has every
+LogUTSplit line.
