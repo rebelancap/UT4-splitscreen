@@ -24,7 +24,11 @@ int  Players_OwnerSlot(int Pad);                         // 1..4, 0 = no player
 int  Players_SlotForControllerId(int ControllerId);      // tracked/reserved slot, else the slot a new player would get
 int  Players_SlotForLocalPlayer(void* LocalPlayer);      // 1..4 by LP / ControllerId (not by view cell), 0 = unknown
 void Players_RequestLeave(int Slot);                     // deferred to the next Tick (never removes inside an input hook)
-void Players_WireOverlay();                              // install the overlay hooks (slot map, leave, join hint)
+void Players_WireOverlay();
+// Join picker (M1 T4): the slot whose picker this pad drives (reserved, no player yet), 0 = none
+int  Players_ReservedSlot(int Pad);
+void Players_PickerDone(int Slot, int ProfileIndex);     // -1 = Guest; the player is created on the next Tick
+void Players_PickerCancel(int Slot, const wchar_t* Why); // nothing is created                              // install the overlay hooks (slot map, leave, join hint)
 
 // ---- Overlay API (drawing is overlay.cpp's job) ----
 void           UTSplit_Note(int Slot, const wchar_t* Text, float Seconds);  // a short note in that player's view

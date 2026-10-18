@@ -1,3 +1,8 @@
+## 0.0.0.5
+- Profiles v1 (M1 T4). Holding A now opens "Player N - who's playing?" (drawn in P1's view, bottom half when P1 is alone): Guest, saved profiles (in use: greyed "(player N)"), "New profile..." with a 5x10 on-screen keyboard (A type, X delete, Y space, L3 shift, Start done, B cancel). The pad's last profile is preselected; B/Start cancels the join. Profiles are text files in `Documents\UnrealTournament\Saved\UTSplit\profiles\` (`_guest.txt` = guest defaults, `_padlast.txt`).
+- Pause page "Profile: <name>" -> Switch profile, Keep my settings as a profile / Save as new profile, Delete a profile, Invert look, Field of view (80-120), Look sensitivity, Auto weapon switch. Edits apply at once and named profiles autosave after 1 s.
+- P2..P4 get their own copy of P1's UT profile (keybinds, weapons, HUD) and can no longer save over `user_profile_2.local`.
+
 ## 0.0.0.4
 - M1 integration: join/leave (T1+T2) and the per-player overlay (T3) in one build. Start on a joined pad opens that player's own pause page in its own view (P1's pad too in `-utsplit_p1=pad` mode; Esc still opens UT's menu). "Leave game" really removes the player; join/leave notes and the "hold A to join" hint draw in the views. Back+Start still leaves with the menu open. While a menu is open the pawn sees a centred stick and no new presses. Dev test page only via `utsplit.opage <slot> dev`; S2 diagnostic ShowMenu/ReadyToStartMatch hooks removed.
 

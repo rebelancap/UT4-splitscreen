@@ -1,0 +1,56 @@
+// UTSplit M1 T4 — profiles v1 (DESIGN.md §3, reference §2).
+//
+// Store: text files under Documents\UnrealTournament\Saved\UTSplit\profiles\<key>.txt (`keyword "value"` lines),
+// _guest.txt (guest defaults) and _padlast.txt (XInput slot -> last profile key). Guest = in-memory copy of _guest.
+// UT side: every extra local player gets a duplicate of P1's UUTProfileSettings (CurrentProfileSettings), our fields
+// are written onto it and onto that player's PC; P2..P4 never save UT's user_profile_2.local.
+#pragma once
+#include <stdint.h>
+
+struct funchook;
+
+enum { UTS_MAX_PROFILES = 64, UTS_NAME_MAX = 20 };
+
+struct FUTSProfile
+{
+    wchar_t   Name[UTS_NAME_MAX + 1];   // "" for the guest defaults
+    wchar_t   Key[UTS_NAME_MAX + 1];    // file name without .txt
+    int       InvertLook;               // 0/1
+    float     Fov;                      // 80..120 (UT's FOV_CONFIG_MIN/MAX)
+    float     LookSens;                 // 0.25..3.0, multiplier on UT's right-stick sensitivity
+    int       AutoSwitch;               // 0/1 (UUTProfileSettings::bAutoWeaponSwitch)
+    uint64_t  DirtyMs;                  // first unsaved change (0 = clean); autosave 1000 ms later
+};
+
+// ---- Bridge: implemented in UTSplit.cpp ----
+// Name path: GetNickname (login URL) + the AUTPlayerState::SetPlayerName hook. PlayerState may be null (before the
+// player exists: only the name for its login is set).
+void UTSplit_SetSlotName(int Slot, const wchar_t* Name, void* PlayerState);
+
+// ---- Store ----
+void               Profiles_Init();
+int                Profiles_Count();
+const FUTSProfile* Profiles_At(int Index);
+const FUTSProfile* Profiles_GuestDefaults();
+// Cleans In into Out (UTS_NAME_MAX + 1). Returns 0 ok, 1 empty, 2 reserved, 3 exists (Out = the clean name), 4 full.
+int                Profiles_CheckName(const wchar_t* In, wchar_t* Out);
+int                Profiles_Create(const wchar_t* CleanName, const FUTSProfile* From);   // index or -1; saved at once
+bool               Profiles_Delete(int Index);     // a slot that used it goes on as a Guest (keeps its settings)
+int                Profiles_PadLast(int Pad);      // index or -1
+void               Profiles_SetPadLast(int Pad, int Index);   // -1 = Guest
+
+// ---- Per player (slot 1..4) ----
+int            Profiles_SlotIndex(int Slot);       // -1 = Guest
+FUTSProfile*   Profiles_SlotData(int Slot);        // live settings (the guest copy or the store record)
+const wchar_t* Profiles_SlotName(int Slot);        // "Ann" / "Player N"
+int            Profiles_SlotUsing(int Index);      // slot that plays as profile Index, 0 = none
+void           Profiles_AssignSlot(int Slot, int Index, bool KeepSettings);   // -1 = Guest; saves the old one first
+void           Profiles_SlotFreed(int Slot);
+void           Profiles_Edited(int Slot);          // a row changed: apply to UT at once + autosave (named)
+void           Profiles_Tick();
+
+// ---- UT side ----
+int  Profiles_PrepareHooks(funchook* Hooks);       // SaveProfileSettings / SaveLocalProfileSettings guards
+// Each tick for every used slot 2..4: duplicates P1's UUTProfileSettings for a new LP and applies the profile; re-applies
+// the per-PC part when the PC changes (travel). Force = apply now (after a join or profile switch).
+void Profiles_Watch(int Slot, void* LP, void* LP0, bool Force);

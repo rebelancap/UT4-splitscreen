@@ -2,19 +2,27 @@
 
 ## Current state
 
-**M1 T1–T3 are integrated on `main` (2026-10-17, build 0.0.0.4, installed in `Plugins\UTSplit`).** Join/leave
-(`input.cpp`, `players.cpp`) and the per-player overlay (`overlay.cpp`) now run as one build.
+**M1 T1–T4 are on `main` (2026-10-17, build 0.0.0.5, installed in `Plugins\UTSplit`).** Join/leave, the per-player
+overlay and profiles v1 run as one build.
 
-- **Join and leave:** with `-utsplit=1` in a match, holding A on a free pad adds Guest "Player N". Start on a joined
-  pad opens that player's own pause page in its own view: Resume, Switch team (team games), Suicide, and Leave game
-  (P2+) or End game (P1).
-  - "Leave game" removes the player through the players module, deferred to the next tick.
-  - Back+Start (2 s) still leaves, even with the menu open.
-- **Notes and hint:** join/leave notes draw in the views. "Player N: hold A to join" draws at the bottom centre of
-  P1's view while the join decision allows it.
-- **P1:** P1's pad Start (`-utsplit_p1=pad`) opens our page for P1. Esc still opens UT's own menu.
-- **Verified in windowed runs:** scenarios 1–8 below, using the engine-path injection.
-- **Not verified:** real pads, and real stick input (Austin's checklist below).
+- **Join:** with `-utsplit=1` in a match, holding A on a free pad reserves the next slot and opens "Player N - who's
+  playing?" in P1's view (bottom half while P1 is alone, else centred in P1's view). Rows: Guest, saved profiles (in
+  use by another player: greyed "(player M)"), "New profile..." (on-screen keyboard). The pad's last profile is
+  preselected. A creates the player on the next tick; B/Start cancels and nothing is created.
+- **Profiles** (`profiles.cpp`): text files in `Documents\UnrealTournament\Saved\UTSplit\profiles\<key>.txt`,
+  plus `_guest.txt` (guest defaults) and `_padlast.txt` (XInput slot -> key). Fields: name, invert_look, fov (80-120),
+  look_sens (0.25-3), auto_weapon_switch. Guest = "Player N" with a copy of the guest defaults.
+- **UT side:** each extra player gets a duplicate of P1's `UUTProfileSettings` (`StaticDuplicateObject`) and then
+  `ApplyAllSettings`. FOV goes to ConfigDefaultFOV + camera, invert/look sensitivity to that player's right-stick
+  axis properties, auto switch to the profile object. P2..P4 can never save `user_profile_2.local` (save hooks).
+- **Pause page:** Resume, Switch team (team games), "Profile: <name>" (P2+), Suicide, Leave game / End game. The
+  Profile page has Switch profile, Keep my settings as a profile / Save as new profile, Delete a profile (confirm),
+  Invert look, Field of view, Look sensitivity, Auto weapon switch. Edits apply at once; named profiles autosave 1 s
+  later. P1's Profile row is greyed ("UT's own (Esc menu)").
+- **Leave:** "Leave game" from the menu, or Back+Start for 2 s (also with the menu open).
+- **Verified in windowed runs:** integration scenarios 1–8 and T4 run1 (`work/m1/t4/SHOTS.txt`).
+- **Not verified:** real pads and real stick input (Austin's checklist below); Delete, Save as and switching between
+  two named profiles were built but not driven by the scripted run.
 
 S1/S2/T1 facts still hold:
 - RCDATA 191 resource;
@@ -24,66 +32,36 @@ S1/S2/T1 facts still hold:
 
 ## Last round
 
-M1 integration (2026-10-17, Opus executor), on `main`. Commits c16fdd8 (merge and wiring) and c81a9c6 (runs and log
-fix).
+M1 T4 profiles v1 (2026-10-17, Opus executor), branch `m1-profiles` merged into `main`, build 0.0.0.5.
 
-- **Merge:**
-  - `m1-join` fast-forwarded. `m1-overlay` was merged with conflicts in UTSplit.cpp (includes, Exec chain,
-    StartupModule), build.ps1 (source list) and CHANGELOG, all resolved additively. There is one `UTSplit_Log`
-    bridge.
-  - Both branches defined `UTSplit_Note`/`UTSplit_JoinHintText`. Notes now live only in players.cpp, and the
-    overlay's hint wrapper became internal.
-  - The worktree was removed; branches `m1-join`/`m1-overlay` are kept.
-  - The untracked `work/m1/t3` copies that blocked the merge were CRLF duplicates of the committed ones. They were
-    moved to the session scratchpad.
-- **Wiring:**
-  - The input hook runs the join/leave state machine first, then `UTSplit_OverlayKey/Axis` for pads that own a slot.
-    Back pressed before Start counts as the leave gesture and does not toggle the menu.
-  - While a menu is open, presses and repeats are swallowed. Releases still reach the game (no stuck buttons), and
-    axes reach the game as 0 (the pawn stops).
-  - The overlay no longer treats `Gamepad_LeftStick_*` virtual buttons as navigation, because the LeftX/LeftY axis
-    already navigates and the stick would otherwise move two rows.
-  - `gUTSplitSlotForLocalPlayer` = `Players_SlotForLocalPlayer`. It maps by LP pointer, then ControllerId, so a
-    rejoiner whose cell differs from its slot still gets its own menu.
-  - `gUTSplitLeaveHandler` = `Players_RequestLeave`, deferred to Tick. `FreeSlot` closes that slot's menu on every
-    path.
-  - The hint provider shows the decision text in slot 1 only.
-  - The dev test page is reachable only with `utsplit.opage <slot> dev`.
-  - The S2 `ShowMenu`/`ReadyToStartMatch` diagnostic hooks were removed; nothing used them.
-- **Runs** (`work/m1/integration/`; `SHOTS.txt` indexes the shots, PNGs and logs stay local):
-  - **runA** (kbm mode, up 3 min 15 s), all passed:
-    1. Hint after a stick/B tap.
-    2. Hold A: P2 joins.
-    3. Start opens P2's page in P2's cell only.
-    4. Leave game, confirm: P2 removed.
-    5. Rejoin.
-    6. Suicide: P2 -1 on the scoreboard, menu closed.
-    7. Back+Start 2100 ms with the menu open: left at 2000 ms.
-  - **runB** (`-utsplit_p1=pad`, 2 players):
-    8. Pad 0 Start opens "Player 1" in the top cell. UT's menu did not open.
-  - No crash and no engine errors (only UT4UU's known login error).
-  - runA1 was a harness mistake: taps were 3 s holds, so they auto-repeated. It shows that the 400/100 ms repeat works.
-- **Review fixes:**
-  - The `input:` log format had 9 specifiers for 10 args, so `[swallowed]` never printed. This was a log-only bug
-    from T1, and the swallowing itself worked. Fixed after the runs, compile-only.
-  - The other review items held without changes:
-    - null LP/PC after a leave: the overlay re-resolves the LP every frame, and actions check the PC;
-    - removal inside the input hook: now deferred;
-    - command bounds: 64 commands × 160 chars, token arrays bounded, slot and pad ranges checked.
+- **Code:** new `profiles.cpp/.h` (store, slots, UT apply, save guards). `players.cpp`: hold A reserves the slot and
+  opens the picker; `FinishJoin` runs on the next tick (name set before `CreateLocalPlayer`, then the profile
+  duplicate). `overlay.cpp`: picker, 5x10 keyboard, Profile/Delete pages, scrolling for long lists, a reserved slot's
+  picker drawn by P1's HUD. `input.cpp`: a pad with an open picker is routed to it. `UTSplit.cpp`:
+  `UTSplit_SetSlotName` bridge into the existing GetNickname/SetPlayerName name path.
+- **Run1** (windowed, about 4 min, no crash, no engine errors), all passed:
+  - picker at join; New profile -> keyboard -> "Ann" -> P2 joined as Ann (scoreboard shows Ann);
+  - the log shows UT's own profile object replaced by the duplicate, and ApplyAllSettings done;
+  - Profile page: Invert On and FOV 110 applied at once, and `ann.txt` was autosaved after each;
+  - Leave, then hold A: the picker preselects Ann. B cancels (no player). Hold A, then Guest: "Player 2".
+  - `user_profile_2.local` hash and mtime did not change.
+- **DESIGN corrections** (written into §3.1/§3.3):
+  - UT already gives every extra local player its own profile object, loaded from `user_profile_2.local`, so the
+    "null pointer crash" premise was wrong. The real risk was P2 saving over P1's file.
+  - `AUTBasePlayerController::SetName` is an empty stub.
+  - `SetGamepadSensitivityRight` and the `FOV` exec both write global ini files, so neither is used.
+  - Field offsets come from UE reflection, not Ghidra.
+  - The `PlayerAdded` hook was not needed.
 
 ## Next steps
 
-1. **T4, profiles v1** (DESIGN §3).
-   - Do it in `DoJoin` in `players.cpp`: reserve the slot, open the picker as an overlay page (reserved-slot cell, see
-     DESIGN §2.2/§4.4), and call `UTSplit_AddPlayer` on accept.
-   - Give P2..P4 their own `UUTProfileSettings` (duplicate P1's, §3.3). Never save it to `user_profile_2`.
-   - Wire the Profile row on the pause page.
-2. **Austin, pad pass for 0.0.0.4 (about 20 min).**
-   - **Setup:** connect 2–3 pads. Run `work\m1\integration\runA\run.cmd`, but first delete the `-utsplit_cmds=...`,
-     `-utsplit_cmddelay` and `-utsplit_cmdgap` args (keep `-utsplit=1 -utsplit_start=1`).
+1. **Austin, pad pass for 0.0.0.5 (about 25 min).**
+   - **Setup:** connect 2–3 pads. Run `work\m1\t4\run1\run.cmd`, but first delete the `-utsplit_cmds=...`,
+     `-utsplit_cmddelay` and `-utsplit_cmdgap` args (keep `-utsplit=1 -utsplit_start=1`). The test profile from the
+     agent run was removed, so the store starts empty.
    - [ ] Touch pad 0: "Player 2: hold A to join" shows at the bottom of your view. A short A tap does nothing; hold A
-     for about 1 s and Player 2 joins (bottom view).
-   - [ ] Pad 1: hold A -> Player 3 (3 views).
+     for about 1 s: the picker opens; pick Guest and Player 2 joins (bottom view).
+   - [ ] Pad 1: hold A, Guest -> Player 3 (3 views).
    - [ ] Start on each joined pad opens only that player's "Player N" menu in its own view. The D-pad and the left
      stick move one row per flick (not two); holding repeats. A selects, B goes back, Start closes. The pawn stops
      moving while the menu is open. Esc on the keyboard still opens UT's own menu.
@@ -95,8 +73,21 @@ fix).
    - [ ] TDM (`?Game=/Script/UnrealTournament.UTTeamDMGameMode` in `-utsplit_map`): Switch team moves that player.
    - [ ] `-utsplit_p1=pad`: pad 0 Start opens "Player 1" in the top view, and UT's menu does not open.
    - [ ] 10-minute DM with 2–3 players: no crash, and no stuck buttons after closing a menu.
-3. Known gap: a rejoiner is appended to the engine's LocalPlayers array, so its view cell can differ from its slot
+   - [ ] Profiles: hold A on a pad -> "Player 2 - who's playing?" appears in the bottom half of your view. "New
+     profile..." -> keyboard: D-pad/stick moves (wraps, holding repeats), A types, X deletes, Y space, L3 shift (one
+     letter), Start done. Type your name -> you join with that name (scoreboard).
+   - [ ] An empty name or an existing name gives a note and keeps the keyboard open. B in the keyboard goes back to the
+     picker; B or Start in the picker cancels the join.
+   - [ ] Start -> Profile: change Invert look, Field of view, Look sensitivity: they take effect at once (look up/down
+     flips; FOV visibly wider; stick turns faster). Leave and rejoin with the same pad: your profile is preselected and
+     your settings are back.
+   - [ ] Second pad: your profile shows greyed "(player 2)" in its picker. Switch profile, Save as new profile and
+     Delete a profile (own -> "You go on as a Guest") work.
+   - [ ] P1's own UT settings (Esc menu) are unchanged after a session with profiles.
+2. Known gap: a rejoiner is appended to the engine's LocalPlayers array, so its view cell can differ from its slot
    number. The menu follows the player, but the cell order does not follow the slot. Decide in §8 (layout).
+3. M2 (DESIGN §10): match options, splitscreen settings, Controls/Buttons pages. Profile fields grow with them (the
+   reference's feel settings, bindings).
 
 ## Open questions
 
@@ -113,10 +104,14 @@ fix).
   `-utsplit*` switches (its hooks pass through). `scripts\install.ps1 -Uninstall` removes exactly that folder.
 - **Join only with `-utsplit=1`?** *Default: yes for now* (installed = inert). Once M1 is done, decide whether join
   is on by default.
+- **Test profiles in your Documents?** The agent runs create profiles in your real
+  `Saved\UTSplit\profiles`. *Default: agent runs delete their test profiles afterwards (as done for "Ann").*
 
 ## Live claims
 
-- `Plugins\UTSplit` **0.0.0.4** (sha256 4e527bf3...) is installed. Its BUILD-INFO says commit c16fdd8; the build adds
-  the log-format fix from c81a9c6. It is inert without the `-utsplit*` switches.
-- No game is running: runs A/B were killed and schtasks task `utsplit-int` was deleted. No agents are in flight. The
-  tree is committed on `main`.
+- `Plugins\UTSplit` **0.0.0.5** is installed (BUILD-INFO names the merge commit). It is inert without the
+  `-utsplit*` switches.
+- `Documents\UnrealTournament\Saved\UTSplit\profiles\_guest.txt` exists (the guest defaults, created on the first
+  run). The test profile `ann.txt` and `_padlast.txt` were deleted; a copy of `ann.txt` is in `work/m1/t4/run1/`.
+- No game is running: run1 was killed and schtasks task `utsplit-t4` was deleted. No agents are in flight. The tree
+  is committed on `main`; branch `m1-profiles` is kept.

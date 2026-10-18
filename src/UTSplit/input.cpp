@@ -134,6 +134,7 @@ static bool HandleKey(int Pad, int Key, int Event, bool Synthetic, const wchar_t
     P.LastEventMs = Now;
 
     int Owner = Players_OwnerSlot(Pad);
+    int Reserved = Owner ? 0 : Players_ReservedSlot(Pad);   // this pad's join picker is open (no player yet)
     // Join/leave first: the Back+Start leave gesture must be seen even while this player's menu is open.
     bool Swallow = Players_OnPadKey(Pad, Key, Event, Synthetic);
     if (!Swallow && Players_ShouldSwallowPad(Pad) && Players_OwnerSlot(Pad) == 0) Swallow = true;
@@ -149,6 +150,11 @@ static bool HandleKey(int Pad, int Key, int Event, bool Synthetic, const wchar_t
             if (Ov && (Event == 0 || Key == PK_Start)) Swallow = true;
         }
         else if (UTSplit_OverlayIsOpen(Owner)) Swallow = true;   // repeat/double while the menu is open
+    }
+    else if (Reserved)
+    {
+        if (Event == 0 || Event == 1) UTSplit_OverlayKey(Reserved, kNames[Key], Event == 0);
+        Swallow = true;   // the picker owns the pad until the player exists
     }
     if (Event != 2 && LogAllowed())
     {
@@ -183,6 +189,7 @@ static int HandleAxis(int Pad, int Key, float Delta, bool Synthetic)
     }
     int Owner = Players_OwnerSlot(Pad);
     if (Owner >= 1 && UTSplit_OverlayAxis(Owner, kNames[Key], Delta)) return 2;
+    if (!Owner) if (int R = Players_ReservedSlot(Pad)) { UTSplit_OverlayAxis(R, kNames[Key], Delta); return 1; }
     return (Players_ShouldSwallowPad(Pad) && Owner == 0) ? 1 : 0;
 }
 

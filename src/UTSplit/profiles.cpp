@@ -1,0 +1,746 @@
+// UTSplit M1 T4 — profiles v1: text store, per-slot assignment, UT profile object + per-PC apply.
+// See profiles.h and docs/DESIGN.md §3. Header-free: UE pieces by decorated export; object fields by UE reflection
+// (UStruct::FindPropertyByName + UProperty::GetOffset_ForInternal), so no hard-coded member offsets except
+// UObjectBase::ClassPrivate (+0x10) and UPlayer::PlayerController (+0x30, S1).
+
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <shlobj.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <wchar.h>
+#include <wctype.h>
+#include <math.h>
+#include <share.h>
+
+#include "funchook.h"
+#include "profiles.h"
+#include "players.h"
+
+// ---------------------------------------------------------------------------
+// Store
+// ---------------------------------------------------------------------------
+static wchar_t     gDir[MAX_PATH * 2];
+static bool        gStoreOk = false;
+static FUTSProfile gProf[UTS_MAX_PROFILES];
+static int         gNumProf = 0;
+static FUTSProfile gGuest;
+static wchar_t     gPadLast[8][UTS_NAME_MAX + 1];   // XInput slot -> key ("" = none / Guest)
+
+struct FSlotProf { bool Assigned; int Index; FUTSProfile Guest; wchar_t GuestName[16]; };
+static FSlotProf gSlotP[UTS_MAX_SLOTS + 1];
+struct FWatch { void* LP; void* PC; };
+static FWatch gWatch[UTS_MAX_SLOTS + 1];   // UT side: the LP/PC we last applied to
+
+static void SetDefaults(FUTSProfile& P)
+{
+    memset(&P, 0, sizeof(P));
+    P.InvertLook = 0; P.Fov = 100.f; P.LookSens = 1.f; P.AutoSwitch = 1;   // UT defaults (ConfigDefaultFOV 100)
+}
+
+static bool IsSep(wchar_t C) { return C == L' ' || C == L'_' || C == L'-'; }
+static bool IsNameChar(wchar_t C)
+{
+    return (C >= L'a' && C <= L'z') || (C >= L'A' && C <= L'Z') || (C >= L'0' && C <= L'9') || IsSep(C);
+}
+
+static void MakeKey(const wchar_t* Name, wchar_t* Key)
+{
+    int i = 0;
+    for (; Name[i] && i < UTS_NAME_MAX; ++i) Key[i] = Name[i] == L' ' ? L'_' : (wchar_t)towlower(Name[i]);
+    Key[i] = 0;
+}
+
+static bool Reserved(const wchar_t* Key)
+{
+    static const wchar_t* kRes[] = { L"guest", L"con", L"nul", L"aux", L"prn" };
+    for (const wchar_t* R : kRes) if (!wcscmp(Key, R)) return true;
+    if ((!wcsncmp(Key, L"com", 3) || !wcsncmp(Key, L"lpt", 3)) && Key[3] >= L'1' && Key[3] <= L'9' && !Key[4]) return true;
+    return false;
+}
+
+static int FindKey(const wchar_t* Key)
+{
+    for (int i = 0; i < gNumProf; ++i) if (!_wcsicmp(gProf[i].Key, Key)) return i;
+    return -1;
+}
+
+int Profiles_CheckName(const wchar_t* In, wchar_t* Out)
+{
+    // letters, digits, space, _ and -; colour codes (^x) dropped; single spaces; no leading/trailing separators; max 20
+    wchar_t Tmp[128]; int N = 0;
+    for (const wchar_t* P = In ? In : L""; *P && N < 127; ++P)
+    {
+        if (*P == L'^' && P[1]) { ++P; continue; }
+        if (!IsNameChar(*P)) continue;
+        if (*P == L' ' && (N == 0 || Tmp[N - 1] == L' ')) continue;
+        Tmp[N++] = *P;
+    }
+    Tmp[N] = 0;
+    int S = 0;
+    while (Tmp[S] && IsSep(Tmp[S])) ++S;
+    int L = (int)wcslen(Tmp + S);
+    if (L > UTS_NAME_MAX) L = UTS_NAME_MAX;
+    while (L > 0 && IsSep(Tmp[S + L - 1])) --L;
+    wcsncpy_s(Out, UTS_NAME_MAX + 1, Tmp + S, L);
+    if (!L) return 1;
+    wchar_t Key[UTS_NAME_MAX + 1];
+    MakeKey(Out, Key);
+    if (Reserved(Key)) return 2;
+    if (FindKey(Key) >= 0) return 3;
+    if (gNumProf >= UTS_MAX_PROFILES) return 4;
+    return 0;
+}
+
+// --- file helpers (UTF-8 on disk) ---
+static bool ReadText(const wchar_t* Path, wchar_t* Out, int OutCount, bool* Truncated)
+{
+    *Truncated = false;
+    FILE* F = _wfsopen(Path, L"rb", _SH_DENYNO);
+    if (!F) return false;
+    static char Raw[64 * 1024 + 1];
+    size_t N = fread(Raw, 1, 64 * 1024 + 1, F);
+    fclose(F);
+    if (N > 64 * 1024) { N = 64 * 1024; *Truncated = true; }
+    size_t Off = (N >= 3 && (uint8_t)Raw[0] == 0xEF && (uint8_t)Raw[1] == 0xBB && (uint8_t)Raw[2] == 0xBF) ? 3 : 0;
+    int W = MultiByteToWideChar(CP_UTF8, 0, Raw + Off, (int)(N - Off), Out, OutCount - 1);
+    Out[W > 0 ? W : 0] = 0;
+    return true;
+}
+
+static bool WriteText(const wchar_t* Path, const wchar_t* Text)
+{
+    static char Raw[64 * 1024];
+    int N = WideCharToMultiByte(CP_UTF8, 0, Text, (int)wcslen(Text), Raw, sizeof(Raw), nullptr, nullptr);
+    if (N <= 0) return false;
+    wchar_t Tmp[MAX_PATH * 2];
+    _snwprintf_s(Tmp, _countof(Tmp), _TRUNCATE, L"%s.tmp", Path);
+    FILE* F = _wfsopen(Tmp, L"wb", _SH_DENYWR);
+    if (!F) { UTSplit_Log(L"profiles: cannot write %s", Tmp); return false; }
+    bool Ok = fwrite(Raw, 1, (size_t)N, F) == (size_t)N;
+    Ok = (fclose(F) == 0) && Ok;
+    if (Ok) Ok = MoveFileExW(Tmp, Path, MOVEFILE_REPLACE_EXISTING) != 0;
+    if (!Ok) { UTSplit_Log(L"profiles: write FAILED %s (%lu)", Path, GetLastError()); DeleteFileW(Tmp); }
+    return Ok;
+}
+
+static void PathFor(const wchar_t* Key, wchar_t* Out, size_t Count) { _snwprintf_s(Out, Count, _TRUNCATE, L"%s\\%s.txt", gDir, Key); }
+
+// Tolerant reader: `keyword "value"` (or bare value) per line; // comments; unknown/invalid lines warn once per file.
+typedef void (*KVFn)(const wchar_t* Kw, const wchar_t* Val, void* Ctx, bool* Bad);
+static bool ParseFile(const wchar_t* Path, KVFn Fn, void* Ctx)
+{
+    static wchar_t Buf[64 * 1024 + 1];
+    bool Trunc = false;
+    if (!ReadText(Path, Buf, _countof(Buf), &Trunc)) return false;
+    bool Warned = false;
+    if (Trunc) { UTSplit_Log(L"profiles: %s is over 64 KB; the rest is ignored", Path); Warned = true; }
+    wchar_t* Ctx2 = nullptr;
+    for (wchar_t* Line = wcstok_s(Buf, L"\r\n", &Ctx2); Line; Line = wcstok_s(nullptr, L"\r\n", &Ctx2))
+    {
+        if (wcslen(Line) > 512) { if (!Warned) UTSplit_Log(L"profiles: %s: line over 512 chars ignored", Path); Warned = true; continue; }
+        while (*Line == L' ' || *Line == L'\t') ++Line;
+        if (!*Line || (Line[0] == L'/' && Line[1] == L'/')) continue;
+        wchar_t Kw[64]; int K = 0;
+        while (*Line && *Line != L' ' && *Line != L'\t' && K < 63) Kw[K++] = *Line++;
+        Kw[K] = 0;
+        while (*Line == L' ' || *Line == L'\t') ++Line;
+        wchar_t Val[512]; int V = 0;
+        if (*Line == L'"') { ++Line; while (*Line && *Line != L'"' && V < 511) Val[V++] = *Line++; }
+        else { while (*Line && *Line != L' ' && *Line != L'\t' && V < 511) Val[V++] = *Line++; }
+        Val[V] = 0;
+        bool Bad = false;
+        Fn(Kw, Val, Ctx, &Bad);
+        if (Bad && !Warned) { UTSplit_Log(L"profiles: %s: ignored line \"%s %s\" (unknown or invalid; defaults kept)", Path, Kw, Val); Warned = true; }
+    }
+    return true;
+}
+
+static bool ParseNum(const wchar_t* S, double Lo, double Hi, double* Out)
+{
+    wchar_t* End = nullptr;
+    double D = wcstod(S, &End);
+    if (End == S || D < Lo || D > Hi) return false;
+    *Out = D;
+    return true;
+}
+
+static void ProfileKV(const wchar_t* Kw, const wchar_t* Val, void* Ctx, bool* Bad)
+{
+    FUTSProfile& P = *(FUTSProfile*)Ctx;
+    double D;
+    if (!_wcsicmp(Kw, L"name")) wcsncpy_s(P.Name, Val, _TRUNCATE);
+    else if (!_wcsicmp(Kw, L"invert_look")) { if (ParseNum(Val, 0, 1, &D)) P.InvertLook = D >= 0.5 ? 1 : 0; else *Bad = true; }
+    else if (!_wcsicmp(Kw, L"fov")) { if (ParseNum(Val, 80, 120, &D)) P.Fov = (float)D; else *Bad = true; }
+    else if (!_wcsicmp(Kw, L"look_sens")) { if (ParseNum(Val, 0.25, 3.0, &D)) P.LookSens = (float)D; else *Bad = true; }
+    else if (!_wcsicmp(Kw, L"auto_weapon_switch")) { if (ParseNum(Val, 0, 1, &D)) P.AutoSwitch = D >= 0.5 ? 1 : 0; else *Bad = true; }
+    else *Bad = true;
+}
+
+static bool SaveFile(const wchar_t* Path, const FUTSProfile& P, bool IsGuest)
+{
+    wchar_t T[1024];
+    _snwprintf_s(T, _countof(T), _TRUNCATE,
+                 L"// UTSplit %s (UT4 splitscreen). One `keyword \"value\"` per line; unknown lines are ignored.\r\n"
+                 L"%s%s%s"
+                 L"invert_look \"%d\"\r\nfov \"%.0f\"\r\nlook_sens \"%.2f\"\r\nauto_weapon_switch \"%d\"\r\n",
+                 IsGuest ? L"guest defaults (every new Guest and new profile starts from these)" : L"profile",
+                 IsGuest ? L"" : L"name \"", IsGuest ? L"" : P.Name, IsGuest ? L"" : L"\"\r\n",
+                 P.InvertLook, P.Fov, P.LookSens, P.AutoSwitch);
+    return WriteText(Path, T);
+}
+
+static void SaveProfile(int i)
+{
+    if (i < 0 || i >= gNumProf || !gStoreOk) return;
+    wchar_t Path[MAX_PATH * 2];
+    PathFor(gProf[i].Key, Path, _countof(Path));
+    bool Ok = SaveFile(Path, gProf[i], false);
+    gProf[i].DirtyMs = 0;
+    UTSplit_Log(L"profiles: saved \"%s\" -> %s (invert %d fov %.0f sens %.2f autoswitch %d)%s", gProf[i].Name, Path,
+                gProf[i].InvertLook, gProf[i].Fov, gProf[i].LookSens, gProf[i].AutoSwitch, Ok ? L"" : L" FAILED");
+}
+
+static void LoadPadLast()
+{
+    wchar_t Path[MAX_PATH * 2], Buf[8192];
+    _snwprintf_s(Path, _countof(Path), _TRUNCATE, L"%s\\_padlast.txt", gDir);
+    bool Tr = false;
+    if (!ReadText(Path, Buf, _countof(Buf), &Tr)) return;
+    wchar_t* Ctx = nullptr;
+    for (wchar_t* L = wcstok_s(Buf, L"\r\n", &Ctx); L; L = wcstok_s(nullptr, L"\r\n", &Ctx))
+    {
+        int Pad = -1; wchar_t Key[64] = L"";
+        if (swscanf_s(L, L"pad \"%d\" \"%63[^\"]\"", &Pad, Key, (unsigned)_countof(Key)) == 2 && Pad >= 0 && Pad < 8)
+            wcsncpy_s(gPadLast[Pad], Key, _TRUNCATE);
+    }
+}
+
+static void SavePadLast()
+{
+    wchar_t Path[MAX_PATH * 2], T[2048] = L"// UTSplit: last profile per XInput pad slot (UE4 has no pad GUIDs)\r\n";
+    _snwprintf_s(Path, _countof(Path), _TRUNCATE, L"%s\\_padlast.txt", gDir);
+    for (int p = 0; p < 8; ++p)
+        if (gPadLast[p][0])
+        {
+            wchar_t L[96];
+            _snwprintf_s(L, _countof(L), _TRUNCATE, L"pad \"%d\" \"%s\"\r\n", p, gPadLast[p]);
+            wcscat_s(T, L);
+        }
+    WriteText(Path, T);
+}
+
+void Profiles_Init()
+{
+    SetDefaults(gGuest);
+    for (int s = 0; s <= UTS_MAX_SLOTS; ++s) { gSlotP[s] = FSlotProf{}; gSlotP[s].Index = -1; }
+    PWSTR Docs = nullptr;
+    if (FAILED(SHGetKnownFolderPath(FOLDERID_Documents, 0, nullptr, &Docs))) { UTSplit_Log(L"profiles: no Documents folder; store off"); return; }
+    _snwprintf_s(gDir, _countof(gDir), _TRUNCATE, L"%s\\UnrealTournament\\Saved\\UTSplit\\profiles", Docs);
+    CoTaskMemFree(Docs);
+    int R = SHCreateDirectoryExW(nullptr, gDir, nullptr);
+    if (R != ERROR_SUCCESS && R != ERROR_ALREADY_EXISTS && R != ERROR_FILE_EXISTS) { UTSplit_Log(L"profiles: cannot create %s (%d)", gDir, R); return; }
+    gStoreOk = true;
+
+    wchar_t Path[MAX_PATH * 2];
+    _snwprintf_s(Path, _countof(Path), _TRUNCATE, L"%s\\_guest.txt", gDir);
+    if (!ParseFile(Path, &ProfileKV, &gGuest)) SaveFile(Path, gGuest, true);   // first run: write the defaults
+    gGuest.Name[0] = 0;
+
+    _snwprintf_s(Path, _countof(Path), _TRUNCATE, L"%s\\*.txt", gDir);
+    WIN32_FIND_DATAW FD;
+    HANDLE H = FindFirstFileW(Path, &FD);
+    if (H != INVALID_HANDLE_VALUE)
+    {
+        do
+        {
+            if (FD.cFileName[0] == L'_' || (FD.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) continue;
+            if (gNumProf >= UTS_MAX_PROFILES) { UTSplit_Log(L"profiles: more than %d files; %s ignored", UTS_MAX_PROFILES, FD.cFileName); continue; }
+            wchar_t Key[64];
+            wcsncpy_s(Key, FD.cFileName, _TRUNCATE);
+            wchar_t* Dot = wcsrchr(Key, L'.');
+            if (Dot) *Dot = 0;
+            if (wcslen(Key) > UTS_NAME_MAX) { UTSplit_Log(L"profiles: %s: key too long; ignored", FD.cFileName); continue; }
+            FUTSProfile P = gGuest;   // missing fields keep the guest defaults
+            P.Name[0] = 0;
+            _snwprintf_s(Path, _countof(Path), _TRUNCATE, L"%s\\%s", gDir, FD.cFileName);
+            if (!ParseFile(Path, &ProfileKV, &P)) continue;
+            wchar_t Clean[UTS_NAME_MAX + 1];
+            int C = Profiles_CheckName(P.Name[0] ? P.Name : Key, Clean);
+            if (C == 1 || C == 2 || C == 3) { UTSplit_Log(L"profiles: %s: bad or duplicate name \"%s\" (%d); ignored", FD.cFileName, P.Name, C); continue; }
+            wcscpy_s(P.Name, Clean);
+            wcscpy_s(P.Key, Key);
+            P.DirtyMs = 0;
+            gProf[gNumProf++] = P;
+        } while (FindNextFileW(H, &FD));
+        FindClose(H);
+    }
+    // picker order: by name
+    qsort(gProf, gNumProf, sizeof(FUTSProfile), [](const void* A, const void* B) {
+        return _wcsicmp(((const FUTSProfile*)A)->Name, ((const FUTSProfile*)B)->Name);
+    });
+    LoadPadLast();
+    UTSplit_Log(L"profiles: store %s: %d profile(s); guest defaults invert %d fov %.0f sens %.2f autoswitch %d", gDir, gNumProf,
+                gGuest.InvertLook, gGuest.Fov, gGuest.LookSens, gGuest.AutoSwitch);
+    for (int i = 0; i < gNumProf; ++i) UTSplit_Log(L"profiles:   [%d] \"%s\" (%s.txt)", i, gProf[i].Name, gProf[i].Key);
+    for (int p = 0; p < 8; ++p) if (gPadLast[p][0]) UTSplit_Log(L"profiles:   pad %d last \"%s\"", p, gPadLast[p]);
+}
+
+int                Profiles_Count() { return gNumProf; }
+const FUTSProfile* Profiles_At(int i) { return (i >= 0 && i < gNumProf) ? &gProf[i] : nullptr; }
+const FUTSProfile* Profiles_GuestDefaults() { return &gGuest; }
+
+int Profiles_Create(const wchar_t* CleanName, const FUTSProfile* From)
+{
+    wchar_t Clean[UTS_NAME_MAX + 1];
+    if (!gStoreOk || Profiles_CheckName(CleanName, Clean) != 0) return -1;
+    FUTSProfile P = From ? *From : gGuest;
+    wcscpy_s(P.Name, Clean);
+    MakeKey(Clean, P.Key);
+    P.DirtyMs = 0;
+    int i = gNumProf++;
+    gProf[i] = P;
+    UTSplit_Log(L"profiles: created \"%s\" (key %s)", P.Name, P.Key);
+    SaveProfile(i);
+    return i;
+}
+
+bool Profiles_Delete(int Index)
+{
+    if (Index < 0 || Index >= gNumProf) return false;
+    wchar_t Path[MAX_PATH * 2];
+    PathFor(gProf[Index].Key, Path, _countof(Path));
+    BOOL Ok = DeleteFileW(Path);
+    UTSplit_Log(L"profiles: deleted \"%s\" (%s) -> %d", gProf[Index].Name, Path, Ok ? 1 : 0);
+    for (int s = 1; s <= UTS_MAX_SLOTS; ++s)
+    {
+        FSlotProf& SP = gSlotP[s];
+        if (!SP.Assigned) continue;
+        if (SP.Index == Index) { SP.Guest = gProf[Index]; SP.Guest.Name[0] = 0; SP.Guest.Key[0] = 0; SP.Guest.DirtyMs = 0; SP.Index = -1; }
+        else if (SP.Index > Index) --SP.Index;
+    }
+    for (int i = Index; i + 1 < gNumProf; ++i) gProf[i] = gProf[i + 1];
+    --gNumProf;
+    return true;
+}
+
+int Profiles_PadLast(int Pad)
+{
+    if (Pad < 0 || Pad >= 8 || !gPadLast[Pad][0]) return -1;
+    return FindKey(gPadLast[Pad]);
+}
+
+void Profiles_SetPadLast(int Pad, int Index)
+{
+    if (Pad < 0 || Pad >= 8 || !gStoreOk) return;
+    const wchar_t* Key = (Index >= 0 && Index < gNumProf) ? gProf[Index].Key : L"";
+    if (!wcscmp(gPadLast[Pad], Key)) return;
+    wcsncpy_s(gPadLast[Pad], Key, _TRUNCATE);
+    SavePadLast();
+    UTSplit_Log(L"profiles: pad %d remembers %s", Pad, Key[0] ? Key : L"Guest");
+}
+
+// ---------------------------------------------------------------------------
+// Slots
+// ---------------------------------------------------------------------------
+static FSlotProf& SP(int Slot)
+{
+    static FSlotProf Dummy;
+    if (Slot < 1 || Slot > UTS_MAX_SLOTS) return Dummy;
+    FSlotProf& S = gSlotP[Slot];
+    if (!S.Assigned) { S.Assigned = true; S.Index = -1; S.Guest = gGuest; }
+    _snwprintf_s(S.GuestName, _countof(S.GuestName), _TRUNCATE, L"Player %d", Slot);
+    return S;
+}
+
+int Profiles_SlotIndex(int Slot) { return SP(Slot).Index; }
+FUTSProfile* Profiles_SlotData(int Slot)
+{
+    FSlotProf& S = SP(Slot);
+    return (S.Index >= 0 && S.Index < gNumProf) ? &gProf[S.Index] : &S.Guest;
+}
+const wchar_t* Profiles_SlotName(int Slot)
+{
+    FSlotProf& S = SP(Slot);
+    return (S.Index >= 0 && S.Index < gNumProf) ? gProf[S.Index].Name : S.GuestName;
+}
+int Profiles_SlotUsing(int Index)
+{
+    for (int s = 1; s <= UTS_MAX_SLOTS; ++s)
+        if (gSlotP[s].Assigned && gSlotP[s].Index == Index) return s;
+    return 0;
+}
+
+void Profiles_AssignSlot(int Slot, int Index, bool KeepSettings)
+{
+    if (Slot < 1 || Slot > UTS_MAX_SLOTS) return;
+    FSlotProf& S = SP(Slot);
+    if (S.Index >= 0 && S.Index < gNumProf && gProf[S.Index].DirtyMs) SaveProfile(S.Index);   // switching saves the old one first
+    FUTSProfile Cur = *Profiles_SlotData(Slot);
+    if (Index >= gNumProf) Index = -1;
+    S.Index = Index;
+    if (Index < 0) { S.Guest = KeepSettings ? Cur : gGuest; S.Guest.Name[0] = 0; S.Guest.Key[0] = 0; S.Guest.DirtyMs = 0; }
+    UTSplit_Log(L"profiles: P%d plays as %s%s", Slot, Index >= 0 ? gProf[Index].Name : L"Guest",
+                (Index < 0 && KeepSettings) ? L" (keeps its settings)" : L"");
+    UTSplit_SetSlotName(Slot, Profiles_SlotName(Slot), nullptr);
+}
+
+void Profiles_SlotFreed(int Slot)
+{
+    if (Slot < 1 || Slot > UTS_MAX_SLOTS) return;
+    FSlotProf& S = gSlotP[Slot];
+    if (S.Assigned && S.Index >= 0 && S.Index < gNumProf && gProf[S.Index].DirtyMs) SaveProfile(S.Index);
+    S = FSlotProf{};
+    S.Index = -1;
+    gWatch[Slot] = FWatch{};
+}
+
+void Profiles_Tick()
+{
+    ULONGLONG Now = GetTickCount64();
+    for (int i = 0; i < gNumProf; ++i)
+        if (gProf[i].DirtyMs && Now - gProf[i].DirtyMs >= 1000) SaveProfile(i);
+}
+
+// ---------------------------------------------------------------------------
+// UT side
+// ---------------------------------------------------------------------------
+struct alignas(8) FNameOut { uint8_t B[16]; };
+struct FKeyAbi { uint64_t Name; void* DetailsObj; void* DetailsRef; };
+struct FInputAxisProperties { float DeadZone, Sensitivity, Exponent; uint8_t bInvert; uint8_t Pad[3]; };
+struct FStringAbi { wchar_t* Data; int32_t Num, Max; };
+
+typedef void  (*LPVoid_t)(void* LP);
+typedef int   (*LPGetControllerId_t)(const void* LP);
+typedef void* (*LPGetProfile_t)(void* LP);
+typedef uint32_t (*PPO_t)();
+typedef void* (*StaticClass_t)();
+typedef void  (*FNameCtor_t)(FNameOut* This, const wchar_t* Name, int FindType);
+typedef void* (*FindProp_t)(const void* Struct, uint64_t Name);
+typedef int   (*PropOffset_t)(const void* Prop);
+typedef void  (*BoolSet_t)(const void* Prop, void* Container, bool Value, int ArrayIndex);
+typedef bool  (*IsChildOf_t)(const void* Struct, const void* Other);
+typedef void* (*Dup_t)(const void* Src, void* Outer, uint64_t Name, int Flags, void* Class, int Mode, int InternalFlags);
+typedef void* (*Transient_t)();
+typedef void  (*ApplyAll_t)(void* Profile, void* LP);
+typedef bool  (*GetAxisProps_t)(void* PI, FKeyAbi* Key, FInputAxisProperties* Out);
+typedef void  (*SetAxisProps_t)(void* PI, FKeyAbi* Key, const FInputAxisProperties* In);
+typedef void* (*Malloc_t)(size_t, uint32_t);
+typedef void  (*Free_t)(void*);
+
+static LPVoid_t pOrigSaveProfile, pOrigSaveLocalProfile;
+static LPGetControllerId_t pGetCid;
+static LPGetProfile_t pGetProfile;
+static FNameCtor_t pFNameCtor;
+static FindProp_t pFindProp;
+static PropOffset_t pPropOffset;
+static BoolSet_t pBoolSet;
+static IsChildOf_t pIsChildOf;
+static Dup_t pDup;
+static Transient_t pTransient;
+static ApplyAll_t pApplyAll;
+static GetAxisProps_t pGetAxis;
+static SetAxisProps_t pSetAxis;
+static Malloc_t pMalloc;
+static Free_t pFree;
+static StaticClass_t pClsProfile, pClsUTPC, pClsPC, pClsCam;
+static uint32_t gOffCurProfile = 0;
+static bool gUTReady = false, gFieldsTried = false, gFieldsOk = false;
+// reflected offsets
+static int   oPlayerName = -1, oPlayerFOV = -1, oCfgFOV = -1, oCam = -1, oPI = -1, oPS = -1, oDefFOV = -1;
+static void* propAutoSwitch = nullptr;
+static uint64_t gKeyRightX = 0, gKeyRightY = 0;
+static int   gBlockedLogs = 0;
+
+static const size_t OFF_UObject_Class = 0x10;
+static const size_t OFF_UPlayer_PlayerController = 0x30;
+
+template <typename T>
+static bool Res(T& Out, const wchar_t* Mod, const char* Name)
+{
+    HMODULE M = GetModuleHandleW(Mod);
+    Out = M ? (T)GetProcAddress(M, Name) : nullptr;
+    if (!Out) UTSplit_Log(L"profiles: MISSING export %S", Name);
+    return Out != nullptr;
+}
+
+static uint64_t NameOf(const wchar_t* S)
+{
+    FNameOut N = {};
+    pFNameCtor(&N, S, 0 /*FNAME_Find*/);
+    uint64_t V; memcpy(&V, &N, 8);
+    return V;
+}
+
+static void* Prop(void* Cls, const wchar_t* Name)
+{
+    uint64_t N = NameOf(Name);
+    void* P = (N && Cls) ? pFindProp(Cls, N) : nullptr;
+    if (!P) UTSplit_Log(L"profiles: property %s not found", Name);
+    return P;
+}
+static int Off(void* Cls, const wchar_t* Name)
+{
+    void* P = Prop(Cls, Name);
+    int O = P ? pPropOffset(P) : -1;
+    return (O > 0 && O < 0x4000) ? O : -1;
+}
+
+static bool IsA(const void* Obj, StaticClass_t Cls)
+{
+    if (!Obj || !Cls) return false;
+    void* C = *(void**)((const uint8_t*)Obj + OFF_UObject_Class);
+    return C && pIsChildOf(C, Cls());
+}
+
+static bool ResolveFields()
+{
+    if (gFieldsTried) return gFieldsOk;
+    gFieldsTried = true;
+    void* CP = pClsProfile(); void* CUTPC = pClsUTPC(); void* CPC = pClsPC(); void* CCam = pClsCam();
+    oPlayerName = Off(CP, L"PlayerName");
+    oPlayerFOV = Off(CP, L"PlayerFOV");
+    propAutoSwitch = Prop(CP, L"bAutoWeaponSwitch");
+    oCfgFOV = Off(CUTPC, L"ConfigDefaultFOV");
+    oCam = Off(CPC, L"PlayerCameraManager");
+    oPI = Off(CPC, L"PlayerInput");
+    oPS = Off(CPC, L"PlayerState");
+    oDefFOV = Off(CCam, L"DefaultFOV");
+    gKeyRightX = NameOf(L"Gamepad_RightX");
+    gKeyRightY = NameOf(L"Gamepad_RightY");
+    UTSplit_Log(L"profiles: reflected offsets: UUTProfileSettings PlayerName 0x%x PlayerFOV 0x%x bAutoWeaponSwitch %p; "
+                L"AUTPlayerController ConfigDefaultFOV 0x%x; APlayerController PlayerCameraManager 0x%x PlayerInput 0x%x "
+                L"PlayerState 0x%x; APlayerCameraManager DefaultFOV 0x%x; UUTLocalPlayer CurrentProfileSettings 0x%x (REA said 0x5e0)",
+                oPlayerName, oPlayerFOV, propAutoSwitch, oCfgFOV, oCam, oPI, oPS, oDefFOV, gOffCurProfile);
+    gFieldsOk = oPlayerName > 0 && oPlayerFOV > 0 && propAutoSwitch && oCfgFOV > 0 && oCam > 0 && oPI > 0 && oPS > 0 && oDefFOV > 0;
+    if (!gFieldsOk) UTSplit_Log(L"profiles: some fields missing; the missing parts are skipped");
+    return gFieldsOk;
+}
+
+static bool IsExtraPlayer(void* LP) { return LP && pGetCid && pGetCid(LP) != 0; }
+
+// UUTLocalPlayer::SaveProfileSettings / SaveLocalProfileSettings: one file (user_profile_2.local) for every local
+// player, so only ControllerId 0 (P1) may save. Our own values persist in our text files.
+static void HookSaveProfile(void* LP)
+{
+    if (IsExtraPlayer(LP))
+    {
+        if (gBlockedLogs < 20) { ++gBlockedLogs; UTSplit_Log(L"profiles: SaveProfileSettings blocked for ControllerId %d (user_profile_2 is P1's)", pGetCid(LP)); }
+        return;
+    }
+    pOrigSaveProfile(LP);
+}
+static void HookSaveLocalProfile(void* LP)
+{
+    if (IsExtraPlayer(LP))
+    {
+        if (gBlockedLogs < 20) { ++gBlockedLogs; UTSplit_Log(L"profiles: SaveLocalProfileSettings blocked for ControllerId %d", pGetCid(LP)); }
+        return;
+    }
+    pOrigSaveLocalProfile(LP);
+}
+
+int Profiles_PrepareHooks(funchook* Hooks)
+{
+    const wchar_t* Core = L"UE4-Core-Win64-Shipping.dll";
+    const wchar_t* CUO = L"UE4-CoreUObject-Win64-Shipping.dll";
+    const wchar_t* Eng = L"UE4-Engine-Win64-Shipping.dll";
+    const wchar_t* UT = L"UE4-UnrealTournament-Win64-Shipping.dll";
+    PPO_t PPOCur = nullptr;
+    bool Ok = true;
+    Ok &= Res(pOrigSaveProfile, UT, "?SaveProfileSettings@UUTLocalPlayer@@UEAAXXZ");
+    Ok &= Res(pOrigSaveLocalProfile, UT, "?SaveLocalProfileSettings@UUTLocalPlayer@@MEAAXXZ");
+    Ok &= Res(pGetCid, Eng, "?GetControllerId@ULocalPlayer@@QEBAHXZ");
+    if (!Ok) { UTSplit_Log(L"profiles: save guards OFF (missing exports)"); return -1; }
+    int R1 = funchook_prepare(Hooks, (void**)&pOrigSaveProfile, (void*)&HookSaveProfile);
+    int R2 = funchook_prepare(Hooks, (void**)&pOrigSaveLocalProfile, (void*)&HookSaveLocalProfile);
+
+    bool U = true;
+    U &= Res(pGetProfile, UT, "?GetProfileSettings@UUTLocalPlayer@@UEAAPEAVUUTProfileSettings@@XZ");
+    U &= Res(PPOCur, UT, "?__PPO__CurrentProfileSettings@UUTLocalPlayer@@SAIXZ");
+    U &= Res(pFNameCtor, Core, "??0FName@@QEAA@PEB_WW4EFindName@@@Z");
+    U &= Res(pMalloc, Core, "?Malloc@FMemory@@SAPEAX_KI@Z");
+    U &= Res(pFree, Core, "?Free@FMemory@@SAXPEAX@Z");
+    U &= Res(pFindProp, CUO, "?FindPropertyByName@UStruct@@QEBAPEAVUProperty@@VFName@@@Z");
+    U &= Res(pPropOffset, CUO, "?GetOffset_ForInternal@UProperty@@QEBAHXZ");
+    U &= Res(pBoolSet, CUO, "?SetPropertyValue_InContainer@UBoolProperty@@QEBAXPEAX_NH@Z");
+    U &= Res(pIsChildOf, CUO, "?IsChildOf@UStruct@@QEBA_NPEBV1@@Z");
+    U &= Res(pDup, CUO, "?StaticDuplicateObject@@YAPEAVUObject@@PEBV1@PEAV1@VFName@@W4EObjectFlags@@PEAVUClass@@W4Type@EDuplicateMode@@W4EInternalObjectFlags@@@Z");
+    U &= Res(pTransient, CUO, "?GetTransientPackage@@YAPEAVUPackage@@XZ");
+    U &= Res(pApplyAll, UT, "?ApplyAllSettings@UUTProfileSettings@@QEAAXPEAVUUTLocalPlayer@@@Z");
+    U &= Res(pClsProfile, UT, "?StaticClass@UUTProfileSettings@@SAPEAVUClass@@XZ");
+    U &= Res(pClsUTPC, UT, "?StaticClass@AUTPlayerController@@SAPEAVUClass@@XZ");
+    U &= Res(pClsPC, Eng, "?StaticClass@APlayerController@@SAPEAVUClass@@XZ");
+    U &= Res(pClsCam, Eng, "?StaticClass@APlayerCameraManager@@SAPEAVUClass@@XZ");
+    U &= Res(pGetAxis, Eng, "?GetAxisProperties@UPlayerInput@@QEAA_NUFKey@@AEAUFInputAxisProperties@@@Z");
+    U &= Res(pSetAxis, Eng, "?SetAxisProperties@UPlayerInput@@QEAAXUFKey@@AEBUFInputAxisProperties@@@Z");
+    if (U)
+    {
+        gOffCurProfile = PPOCur();
+        gUTReady = gOffCurProfile > 0x28 && gOffCurProfile < 0x4000;
+    }
+    UTSplit_Log(L"profiles: prepare SaveProfileSettings=%d SaveLocalProfileSettings=%d; UT apply %s (CurrentProfileSettings +0x%x)",
+                R1, R2, gUTReady ? L"ready" : L"OFF", gOffCurProfile);
+    return (R1 == 0 && R2 == 0) ? 0 : -2;
+}
+
+static void SetFStr(void* Obj, int Offset, const wchar_t* Text)
+{
+    FStringAbi& S = *(FStringAbi*)((uint8_t*)Obj + Offset);
+    int N = (int)wcslen(Text) + 1;
+    wchar_t* D = (wchar_t*)pMalloc(sizeof(wchar_t) * N, 0);
+    memcpy(D, Text, sizeof(wchar_t) * N);
+    if (S.Data) pFree(S.Data);
+    S.Data = D; S.Num = S.Max = N;
+}
+
+struct FAxisBase { void* PI; float SensX, SensY; uint8_t InvY; bool HaveX, HaveY; float AppliedX; bool Applied; };
+static FAxisBase gAxisBase[8];
+
+static float CurSens(void* PI, uint64_t Key, bool* Have)
+{
+    FInputAxisProperties P = {};
+    FKeyAbi K = { Key, nullptr, nullptr };
+    *Have = pGetAxis(PI, &K, &P);
+    return P.Sensitivity;
+}
+
+// Base = UT's own right-stick properties of this PlayerInput, read the first time we see it. An entry whose current
+// value is not what we applied is a new object at a reused address: read it again.
+static FAxisBase* AxisBase(void* PI)
+{
+    FAxisBase* B = nullptr;
+    for (FAxisBase& X : gAxisBase) if (X.PI == PI) { B = &X; break; }
+    if (B && B->Applied && B->HaveX)
+    {
+        bool H; float S = CurSens(PI, gKeyRightX, &H);
+        if (H && fabsf(S - B->AppliedX) < 1e-4f) return B;
+    }
+    else if (B && !B->Applied) return B;
+    if (!B) { static int Next = 0; B = &gAxisBase[Next++ % 8]; }
+    *B = FAxisBase{};
+    B->PI = PI;
+    FInputAxisProperties P = {};
+    FKeyAbi K1 = { gKeyRightX, nullptr, nullptr };
+    if (pGetAxis(PI, &K1, &P)) { B->SensX = P.Sensitivity; B->HaveX = true; }
+    FKeyAbi K2 = { gKeyRightY, nullptr, nullptr };
+    if (pGetAxis(PI, &K2, &P)) { B->SensY = P.Sensitivity; B->InvY = P.bInvert & 1; B->HaveY = true; }
+    UTSplit_Log(L"profiles: PlayerInput %p right stick base: X %s sens %.2f, Y %s sens %.2f invert %d", PI, B->HaveX ? L"ok" : L"(no axis config)",
+                B->SensX, B->HaveY ? L"ok" : L"(no axis config)", B->SensY, B->InvY);
+    return B;
+}
+
+static void SetAxis(void* PI, uint64_t Key, float Sens, int Invert)
+{
+    FInputAxisProperties P = {};
+    FKeyAbi K = { Key, nullptr, nullptr };
+    if (!pGetAxis(PI, &K, &P)) return;
+    P.Sensitivity = Sens;
+    if (Invert >= 0) P.bInvert = (uint8_t)((P.bInvert & ~1) | (Invert & 1));
+    FKeyAbi K2 = { Key, nullptr, nullptr };
+    pSetAxis(PI, &K2, &P);
+}
+
+// Our fields -> the player's UUTProfileSettings and PC (per player; nothing global, no SaveConfig).
+static void ApplyFields(int Slot, void* LP, bool Name, const wchar_t* Why)
+{
+    if (!gUTReady || !LP) return;
+    ResolveFields();
+    FUTSProfile* D = Profiles_SlotData(Slot);
+    const wchar_t* Nm = Profiles_SlotName(Slot);
+    void* Obj = *(void**)((uint8_t*)LP + gOffCurProfile);
+    bool ObjOk = Obj && IsA(Obj, pClsProfile);
+    if (ObjOk)
+    {
+        if (oPlayerFOV > 0) *(float*)((uint8_t*)Obj + oPlayerFOV) = D->Fov;
+        if (propAutoSwitch) pBoolSet(propAutoSwitch, Obj, D->AutoSwitch != 0, 0);
+        if (oPlayerName > 0) SetFStr(Obj, oPlayerName, Nm);
+    }
+    void* PC = *(void**)((uint8_t*)LP + OFF_UPlayer_PlayerController);
+    bool UTPC = PC && IsA(PC, pClsUTPC);
+    float CamFOV = -1.f, SX = -1.f, SY = -1.f;
+    if (UTPC && oCfgFOV > 0) *(float*)((uint8_t*)PC + oCfgFOV) = D->Fov;
+    void* Cam = (PC && oCam > 0) ? *(void**)((uint8_t*)PC + oCam) : nullptr;
+    if (Cam && IsA(Cam, pClsCam) && oDefFOV > 0) { *(float*)((uint8_t*)Cam + oDefFOV) = D->Fov; CamFOV = D->Fov; }
+    void* PI = (PC && oPI > 0) ? *(void**)((uint8_t*)PC + oPI) : nullptr;
+    if (PI && gKeyRightX && gKeyRightY)
+    {
+        FAxisBase* B = AxisBase(PI);
+        if (B->HaveX) { SX = B->SensX * D->LookSens; SetAxis(PI, gKeyRightX, SX, -1); B->AppliedX = SX; B->Applied = true; }
+        if (B->HaveY) { SY = B->SensY * D->LookSens; SetAxis(PI, gKeyRightY, SY, B->InvY ^ (D->InvertLook ? 1 : 0)); }
+    }
+    if (Name)
+    {
+        void* PS = (PC && oPS > 0) ? *(void**)((uint8_t*)PC + oPS) : nullptr;
+        UTSplit_SetSlotName(Slot, Nm, PS);
+    }
+    UTSplit_Log(L"profiles: P%d applied (%s): \"%s\" profile obj %p%s; FOV %.0f (ConfigDefaultFOV %s, camera %s); invert look %d; "
+                L"look sens %.2f (RightX %.2f RightY %.2f); auto weapon switch %d", Slot, Why, Nm, Obj, ObjOk ? L"" : L" (NOT a UUTProfileSettings)",
+                D->Fov, UTPC ? L"set" : L"-", CamFOV > 0 ? L"set" : L"-", D->InvertLook, D->LookSens, SX, SY, D->AutoSwitch);
+}
+
+static bool gCallersLogged = false;
+
+// New LP: duplicate P1's UUTProfileSettings (keybinds, weapon priorities, HUD come along), set our fields, ApplyAllSettings.
+static void Attach(int Slot, void* LP, void* LP0)
+{
+    if (!gUTReady) return;
+    ResolveFields();
+    void** Cur = (void**)((uint8_t*)LP + gOffCurProfile);
+    void* Old = *Cur;
+    void* P1Obj = LP0 ? *(void**)((uint8_t*)LP0 + gOffCurProfile) : nullptr;
+    void* New = nullptr;
+    if (P1Obj && IsA(P1Obj, pClsProfile))
+    {
+        // StaticDuplicateObject(Src, GetTransientPackage(), NAME_None, RF_AllFlags, nullptr, EDuplicateMode::Normal, EInternalObjectFlags::AllFlags)
+        New = pDup(P1Obj, pTransient(), 0, 0x07ffffff, nullptr, 0, (int)0xFF800000u);
+    }
+    if (New && IsA(New, pClsProfile))
+    {
+        // CurrentProfileSettings is a UPROPERTY, so the GC keeps the duplicate alive through the LP.
+        *Cur = New;
+        // ApplyAllSettings calls SetNickname(PlayerName) and ApplyInputSettings: give it our name first.
+        if (oPlayerName > 0) SetFStr(New, oPlayerName, Profiles_SlotName(Slot));
+        if (oPlayerFOV > 0) *(float*)((uint8_t*)New + oPlayerFOV) = Profiles_SlotData(Slot)->Fov;
+        pApplyAll(New, LP);
+    }
+    UTSplit_Log(L"profiles: P%d UUTProfileSettings: UT's own %p, P1's %p -> duplicate %p%s; GetProfileSettings() = %p", Slot, Old, P1Obj,
+                New, New ? L" (ApplyAllSettings done)" : L" FAILED (kept UT's own)", pGetProfile(LP));
+    ApplyFields(Slot, LP, true, L"join");
+    if (!gCallersLogged && pGetProfile(LP))
+    {
+        gCallersLogged = true;
+        UTSplit_Log(L"profiles: P%d has a non-null profile object, so the unchecked GetProfileSettings()-> callers "
+                    L"(SUTPlayerInfoDialog.cpp:958, UTLocalPlayer.cpp:5857 chat, :7240 tutorial) are safe for it", Slot);
+    }
+}
+
+void Profiles_Watch(int Slot, void* LP, void* LP0, bool Force)
+{
+    if (Slot < 2 || Slot > UTS_MAX_SLOTS || !LP || !gUTReady) return;
+    FWatch& W = gWatch[Slot];
+    void* PC = *(void**)((uint8_t*)LP + OFF_UPlayer_PlayerController);
+    if (LP != W.LP)
+    {
+        W.LP = LP; W.PC = PC;
+        Attach(Slot, LP, LP0);
+        return;
+    }
+    if (Force) { W.PC = PC; ApplyFields(Slot, LP, true, L"profile switch"); return; }
+    if (PC && PC != W.PC)
+    {
+        W.PC = PC;
+        ApplyFields(Slot, LP, true, L"new PC (travel)");
+    }
+}
+
+static void* LPForSlot(int Slot) { return (Slot >= 2 && Slot <= UTS_MAX_SLOTS) ? gWatch[Slot].LP : nullptr; }
+
+void Profiles_Edited(int Slot)
+{
+    FSlotProf& S = SP(Slot);
+    if (S.Index >= 0 && S.Index < gNumProf && !gProf[S.Index].DirtyMs) gProf[S.Index].DirtyMs = GetTickCount64();
+    void* LP = LPForSlot(Slot);
+    if (LP) ApplyFields(Slot, LP, false, L"edit");
+}
