@@ -2,69 +2,64 @@
 
 ## Current state
 
-**S1 passed (2026-10-17, build 0.0.0.1, branch `s1-plugin`).** A header-free
-native plugin (`Plugins\UTSplit\`, plain MSVC DLL + vendored funchook) loads
-in the shipped UT4 (with UT4UU + MonkeyPatch present), opens an offline DM
-from the menu, calls `UGameInstance::CreateLocalPlayer(1, Err, true)`, and
-the viewport splits horizontally into two views, each with its own HUD
-(`work/s1/run4-windowed/ScreenShot0000{0,1,2}.png`). The game stayed up 79 s
-after the add with no errors, then the agent killed it. The plugin is
-currently installed in the game's Plugins dir. R0 evidence:
-`work/rea-ut4-splitscreen-findings.md`, `work/research-ut4-sources-and-prior-art.md`,
-`docs/REFERENCE-Q3E-UX.md`. Sparse UT4 source (`release` branch, CL 3436913)
-is in `work/ut4-src/` (gitignored; see `work/ut4-src-PROVENANCE.md`).
+**S2 passed (2026-10-17, build 0.0.0.2, branch `s2-pads`).** The `Plugins\UTSplit` plugin
+(installed, 0.0.0.2) opens an offline DM, adds P2 via `CreateLocalPlayer`, and with
+`-utsplit_start=1` closes UT's pre-match menu (it pauses standalone), readies both players, and the
+match goes WaitingToStart -> PlayerIntro -> CountdownToBegin -> InProgress with both local pawns
+spawned. Gameplay renders in both views (`work/s2/run4-windowed/ScreenShot0000{0,1,2}.png`), P2 is
+named "Player 2", the pad offset is on (keyboard/mouse = P1, pad 0 = P2), and `utsplit.remove 1` /
+`utsplit.add 1` work mid-match. The run stayed up 2.5 min InProgress with deaths/respawns and no
+errors. Real pads are untested (Austin's checklist below). S1 facts still hold (RCDATA 191,
+`Exec` `this = GEngine+0x28`, shipping ignores command-line maps). Sparse UT4 source in `work/ut4-src/`.
 
 ## Last round
 
-S1 (2026-10-17, Opus executor). Built `src/UTSplit/UTSplit.cpp`
-(`scripts\build.ps1` -> `build\UTSplit\`; `scripts\install.ps1 [-Uninstall]`).
-Switches: `-utsplit=N` (2..4), `-utsplit_map=<URL>`, `-utsplit_shot=1`,
-`-utsplit_delay=<ticks>`; console `utsplit.add <id>`, `utsplit.remove <id>`, `utsplit.shot`.
-Key facts:
-- A header-free 4.15 module needs the `InitializeModule` export (an object with
-  the `IModuleInterface` vtable) **and an RCDATA resource id 191 = "3525109\0"**
-  (module API version check, `FModuleManager::CheckModuleCompatibility`).
-- **Shipping ignores a command-line map** (`UGameInstance::StartGameInstance`
-  blanks it under `UE_BUILD_SHIPPING`), so the plugin issues `open <URL>` from the
-  menu world (`-utsplit_map=DM-Chill?Game=DM?BotFill=2?TimeLimit=0`).
-  `-playoffline` was not needed.
-- `UEngine::Exec`/`UUTGameEngine::Exec` are FExec overrides: `this` =
-  `GEngine + 0x28`. Run 2 crashed when `GEngine` was passed; fixed after a REA
-  decompile of `UEngine::Exec` (0x180a5bd00).
-- Runs (logs/PNGs in `work/s1/run*/`; gitignored, kept locally):
-  run1 nullrhi (plugin + hooks OK, landed in menu), run2 nullrhi (crash, wrong
-  `this`), run3 nullrhi (P2 added, 75 s stable), run4 windowed in session 1 via
-  schtasks (2 views + 2 HUDs, 79 s stable). Run4 waited until Austin's HITMAN3
-  had exited.
-- Seen: both players get the same name (`rebelancap`); a bot left when P2
-  joined (BotFill counts humans); P2's MCP AutoLogin fails (harmless offline);
-  UT's in-game menu (`showui` shot) covers the whole window; the match stayed in
-  Pre-Game because nobody pressed START MATCH. The `utsplit.*` console commands
-  are implemented but untested, because agent runs have no input.
-- `bOffsetPlayerGamepadIds` is `UPROPERTY(config)` on `UGameMapsSettings`:
-  user Engine.ini `[/Script/EngineSettings.GameMapsSettings]`
-  `bOffsetPlayerGamepadIds=True`. Not set yet.
+S2 (2026-10-17, Opus executor), commits on `s2-pads`.
+- **Pads:** the plugin sets `UGameMapsSettings` CDO byte `+0x5b` (`bOffsetPlayerGamepadIds`) at
+  startup and after each add, via the exported `UGameMapsSettings::StaticClass` and
+  `UClass::GetDefaultObject`. The layout was checked against `GameMapsSettings.h` (`bUseSplitscreen`
+  at +0x58 reads 1). `UGameViewportClient::InputKey/InputAxis` read it live, and only when
+  NumLocalPlayers > 1. `-utsplit_p1=kbm` (default, offset on) or `pad` (offset off). The mode is
+  logged as `pads(...)`. No ini edit is needed, so `install.ps1` is unchanged.
+- **Auto start:** `?ForceWarmup=1` (InitGame option) did NOT start the match. Run2 showed
+  `ReadyToStartMatch` is never called because UT's pre-match menu (`UUTLocalPlayer::ShowMenu`)
+  pauses the standalone world. `-utsplit_start=1` now does three things:
+  1. calls `HideMenu` on every local player, then `AGameModeBase::ClearPause` if the world is still paused;
+  2. after 3 s calls `AUTPlayerController::ServerToggleWarmup_Implementation` (standalone: ready);
+  3. calls `ServerRestartPlayer_Implementation` once for a late joiner that has no pawn.
+  Logged: `match state`, `world: PAUSED/running`, and per-slot pawns.
+- **Names:** hooks on `UUTLocalPlayer::GetNickname` (ControllerId >= 1 gets "Player N", or
+  `-utsplit_names=a,b,c`), `AUTPlayerState::SetPlayerName` (logs every name; URL options drop
+  spaces, so "Player2" is restored to "Player 2"), and `ValidatePlayerName` (puts the name back if
+  UT swaps in the Epic account name).
+- **Profile:** P2 gets its own non-null `CurrentProfileSettings`
+  (`UUTLocalPlayer::PostInitProperties` -> `LoadLocalProfileSettings` loads `user_profile_2.local`, the
+  same file P1 uses offline). There was no crash, so I added no getter hook. Risk: if P2 ever
+  calls `SaveProfileSettings`, it writes that shared local file.
+- **Bots:** `BotFill=N` counts humans (BotFill=4 + 2 humans = 2 bots; one bot joins when P2 is
+  removed). `?Bots=N` also counts only one human. Not changed; use `BotFill = humans + bots`.
+- **Scripted commands:** `-utsplit_cmds=c1,c2,...` (quoted arg may contain spaces) runs through the
+  Exec hook `-utsplit_cmddelay` s (default 20) after InProgress, `-utsplit_cmdgap` s apart. Shots:
+  `-utsplit_shot=1` takes one 5 s after all pawns exist and another 60 s later.
+- Runs (`work/s2/`, logs/PNGs local only): run1/run2 nullrhi (match stuck, paused); run3 nullrhi
+  (match started, then a **nullrhi-only** `Canvas.cpp:260 RenderTarget` assert in PlayerIntro, so
+  don't use nullrhi past WaitingToStart); run4 windowed via schtasks (`run.cmd`, full pass). Run4
+  waited ~5 min for two RDR2.exe instances (not ours) to exit.
 
 ## Next steps
 
-1. **Austin (optional, 5 min):** run `work\s1\run4-windowed\run.cmd` with
-   2 pads connected, then press START MATCH and check:
-   - [ ] pad 1 moves the bottom player; pad 0 / keyboard moves the top one
-   - [ ] both views render gameplay
-   - [ ] console (`~`): `utsplit.remove 1` then `utsplit.add 1` work
-   - [ ] no crash for 5 min
-2. **S2: pads, match start, P2 identity (Opus).** Add `bOffsetPlayerGamepadIds`
-   handling: a plugin option that sets the user Engine.ini key, or sets the
-   CDO byte `GameMapsSettings+0x5b`. Start the match automatically for agent
-   runs (find the START MATCH path in the `UTPlayerController`/`UTGameMode`
-   source). Give P2 a distinct name (`Name=` URL option on `SpawnPlayActor`, or
-   SetName). Verify with a windowed run that both players spawn and a bot fight
-   renders in both views. Watch for profile-null crashes once P2 actually
-   plays: the source has 3 unchecked `GetProfileSettings()->` callers
-   (`SUTPlayerInfoDialog.cpp:958`, `UTLocalPlayer.cpp:5602`, `:5857`).
-3. **M1 design** (lead): per-player join (hold A), profiles, pause menu and
-   server options, from `docs/REFERENCE-Q3E-UX.md`. Also per-player menus:
-   UT's menus are full-window Slate overlays owned by P1.
+1. **Austin, pad check (10 min).** Connect 2 pads, run `work\s2\run4-windowed\run.cmd` (or drop
+   `-utsplit_start`/`-utsplit_cmds` to use the menus yourself). Check:
+   - [ ] keyboard/mouse moves the TOP player only; pad 0 moves the BOTTOM player (Player 2)
+   - [ ] pad 1 does nothing (no P3); with `-utsplit_p1=pad`, pad 0 = top and pad 1 = bottom
+   - [ ] bottom scoreboard/kill feed say "Player 2"
+   - [ ] `~` console: `utsplit.remove 1` then `utsplit.add 1` work, and P2 respawns
+   - [ ] 5+ min of play, no crash; check whether pad menu navigation (Esc/Start) pauses both views
+   - [ ] after the run, is your offline profile (crosshair/binds) unchanged? (shared `user_profile_2.local`)
+2. **M1 design (lead):** per-player join (hold A on a pad gives `CreateLocalPlayer(padId+1)`),
+   per-player menus (UT's Slate menus are full-window, owned by P1, and pause the game), a
+   per-player profile file (avoid sharing `user_profile_2.local`), and BotFill accounting.
+3. Optional: drop the diagnostic `ReadyToStartMatch`/`ShowMenu` logging hooks once M1 has its own.
 
 ## Open questions
 
@@ -79,13 +74,14 @@ Key facts:
   MonkeyPatch loaded and had no conflict. We hook `UUTGameViewportClient::Tick`
   and `UUTGameEngine::Exec`, which UT4UU does not.
 - **Leave `Plugins\UTSplit` installed between rounds?** *Default: leave it
-  installed.* It does nothing without the `-utsplit*` switches (its two hooks
+  installed.* It does nothing without the `-utsplit*` switches (its hooks
   pass through). `scripts\install.ps1 -Uninstall` removes exactly that folder.
 
 ## Live claims
 
-- No game process is running. `Plugins\UTSplit\` (0.0.0.1) is installed in the
-  game folder (it only adds files). Agent runs left `UTSplit.log` and the usual
-  log backups in `Documents\UnrealTournament\Saved\Logs`; screenshots were moved
-  into `work/s1/`. R0 also left two extra log backups and two CrashReport
-  folders there.
+- No game process is running (run4 killed; schtasks task `utsplit-s2` deleted). `Plugins\UTSplit\`
+  **0.0.0.2** is installed in the game folder (it only adds files; it does nothing without `-utsplit*`).
+  No ini or system settings were edited. Agent runs left `UTSplit.log` and log backups in
+  `Documents\UnrealTournament\Saved\Logs`; screenshots were moved to `work/s2/run4-windowed/`.
+- `docs/DESIGN.md`, `work/rea/engine-exports.txt`, and `work/rea/ut-exports.txt` are untracked and
+  not from S2 (left untouched).
