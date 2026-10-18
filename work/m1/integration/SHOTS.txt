@@ -1,0 +1,20 @@
+M1 integration (0.0.0.4), 2026-10-17. Windowed 1280x720 DM-Chill, 3 bots, launched by schtasks /it (task deleted).
+Generator: mkrun.py (taps = utsplit.hold <pad> 100 <Key>, engine InputKey path). PNG/log files stay local (gitignored).
+
+runA (-utsplit=1, kbm mode: pad 1 = ControllerId 2), up 21:55:26-21:58:41 (3 min 15 s), no crash, no engine errors
+  01 hint "Player 2: hold A to join" bottom centre of P1's view after a pad-1 stick + B tap
+  02 hold A 800 ms -> P2 joined, 2 views, "Player 2 joined" note in P2's cell
+  03 Start on pad 1 -> "Player 2" pause page in the bottom cell only
+  04 D-pad down x2, A -> "Player 2: leave the game?" (Cancel preselected)
+  05 down, A -> P2 removed on the next tick, 1 view, hint back in P1's view
+  06 hold A again -> rejoined (2 views)
+  07 Start, down (Suicide), A -> P2 dead (scoreboard: Player 2 -1, D 1), menu closed
+  08 Start -> menu open
+  09 Back+Start held 2100 ms with the menu open -> P2 left at 2000 ms, menu closed by the leave, 1 view
+  10 idle, 1 view
+runB (-utsplit=2 -utsplit_p1=pad: pad 0 = P1), no crash
+  01 pad 0 Start -> "Player 1" page in the top cell (Game menu row greyed "Player 1 uses Esc"); UT's menu did not open
+  02 D-pad down -> Suicide row
+  03 Start -> closed, no UT menu, no pause
+runA1 (first attempt, discarded): taps were 3 s holds, so the overlay's 400/100 ms key repeat cycled the rows
+  (proves repeat works through the engine path); Back+Start-with-menu-open and Suicide passed there too.

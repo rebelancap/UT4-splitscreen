@@ -156,7 +156,7 @@ static bool HandleKey(int Pad, int Key, int Event, bool Synthetic, const wchar_t
         wchar_t OwnerBuf[32];
         if (Owner) _snwprintf_s(OwnerBuf, _countof(OwnerBuf), _TRUNCATE, L"P%d", Owner);
         else wcscpy_s(OwnerBuf, L"none (no local player)");
-        UTSplit_Log(L"input: pad %d %s (%s) %s -> ControllerId %d, owner %s%s%s%s", Pad, kNames[Key], kLabels[Key],
+        UTSplit_Log(L"input: pad %d %s (%s) %s -> ControllerId %d, owner %s%s%s%s%s", Pad, kNames[Key], kLabels[Key],
                     EventName(Event), Eff, OwnerBuf, Synthetic ? L" [synthetic" : L"", Synthetic ? Via : L"",
                     Synthetic ? L"]" : L"", Swallow ? L" [swallowed]" : L"");
     }
