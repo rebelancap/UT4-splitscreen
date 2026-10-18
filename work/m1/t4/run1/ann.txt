@@ -1,0 +1,6 @@
+// UTSplit profile (UT4 splitscreen). One `keyword "value"` per line; unknown lines are ignored.
+name "Ann"
+invert_look "1"
+fov "110"
+look_sens "1.00"
+auto_weapon_switch "1"

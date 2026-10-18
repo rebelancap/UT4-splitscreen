@@ -183,6 +183,13 @@ Ghidra last.
    two are guarded in the `release` source we have; **UNVERIFIED** for
    the shipped CL, treat as live risk). We write our profile's values into
    it and let UT apply them.
+   **T4 finding (0.0.0.5 run):** the "returns null" premise was wrong:
+   UT already gives every `CreateLocalPlayer` player its *own*
+   `UUTProfileSettings`, loaded from the same `user_profile_2.local`
+   (0.0.0.4 logs: P2's pointer is non-null and differs from P1's). So the
+   real risk was P2 *saving* over P1's file, not a null crash. T4 still
+   replaces it with a duplicate of P1's live object (below) and blocks
+   P2..P4 saves.
 
 ### 3.2 How UT fills it for P1 (verified in UTLocalPlayer.cpp)
 - `PlayerAdded` → `InitializeOnlineSubsystem()`; with `-playoffline`
@@ -221,6 +228,24 @@ Right after `CreateLocalPlayer` returns (same tick, before UT's next
 Fallback if (1) is unstable: hook the virtual `GetProfileSettings` to
 return P1's object for players whose own is null (shared settings, no
 crash).
+
+**As built (T4, verified run1):** `StaticDuplicateObject` (CoreUObject
+export, outer `GetTransientPackage()`), stored at
+`__PPO__CurrentProfileSettings` (= 0x5e0, REA was right); our name/FOV
+written first, then `ApplyAllSettings(LP)`. Member offsets come from UE
+reflection (`UStruct::FindPropertyByName` + `UProperty::GetOffset_ForInternal`,
+`UBoolProperty::SetPropertyValue_InContainer`), not Ghidra: PlayerName
+0x40, PlayerFOV 0x108, ConfigDefaultFOV 0x9a0, PlayerCameraManager 0x420,
+PlayerInput 0x490, PlayerState 0x3a8, camera DefaultFOV 0x3a0. Saves:
+`UUTLocalPlayer::SaveProfileSettings` and `SaveLocalProfileSettings` are
+hooked and return early for ControllerId != 0. `PlayerAdded` was not
+needed. FOV is applied by writing `ConfigDefaultFOV` + camera
+`DefaultFOV` (UT's `FOV` exec would `SaveConfig` the GlobalConfig value
+to Game.ini); invert and look sensitivity via the per-PlayerInput
+`Get/SetAxisProperties` on Gamepad_RightX/RightY (UT's
+`SetGamepadSensitivityRight` also writes Input.ini and saves the profile,
+so it is not used). UT's name path: `AUTBasePlayerController::SetName` is
+an empty stub, so names go through GetNickname + the SetPlayerName hook.
 
 ### 3.4 Field mapping (our profile → UT)
 

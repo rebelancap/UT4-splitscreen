@@ -1,0 +1,22 @@
+M1 T4 profiles v1 (0.0.0.5), 2026-10-17. Windowed 1280x720 DM-Chill, 3 bots, -utsplit=1 (kbm: pad 1 = ControllerId 2),
+launched by schtasks /it (task utsplit-t4 deleted). Generator: mkrun.py (engine InputKey path). Up 22:21:07-22:25:00
+(about 4 min), killed by the agent; no crash, no engine errors (only UT4UU's known login error). Empty store at start.
+PNG/log files stay local (gitignored); ann.txt is the profile as autosaved.
+
+run1
+  01 hold A -> "Player 2 - who's playing?" in the bottom half of P1's view: Guest (selected), New profile..., "A select  B cancel"
+  02 Up, A -> keyboard "New profile: your name"
+  03 L3, a, n, n -> field "Ann" 3/20, cursor on n
+  04 Start -> profile ann.txt created, P2 joined as "Ann" (2 views); log: UT's own UUTProfileSettings replaced by a
+     duplicate of P1's, ApplyAllSettings done, FOV 100 applied (ConfigDefaultFOV + camera), right-stick props read
+  05 Start, Suicide -> scoreboard: Jakob / rebelancap / Ann -1
+  06 Start, Down -> pause page with "Profile: Ann"
+  07 A -> "Player 2 - Profile" (Playing as Ann: changes are saved.)
+  08 Invert look On, FOV 110 -> each edit applied at once and ann.txt autosaved 1 s later (invert 1, fov 110)
+     Leave game -> P2 left
+  09 hold A -> picker preselects Ann (pad 1's _padlast)
+  10 B -> "join: P2 cancelled (pad 1, B at the picker): no player created", 1 view
+  11 hold A, Up (Guest), A -> P2 joined as "Player 2" (name "Ann" -> "Player 2"); _padlast now Guest
+  12 idle, 2 views
+user_profile_2.local: sha256 f90c0921...befbc, mtime 2026-02-21 16:10:43 before and after the run (unchanged).
+No "SaveProfileSettings blocked" line appeared: nothing tried to save P2's profile during this run.
