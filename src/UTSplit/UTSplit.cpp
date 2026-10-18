@@ -1,5 +1,6 @@
 // UTSplit — header-free UE 4.15 plugin module for Unreal Tournament 4 (CL 3525360).
-// S1 spike: add extra local players (splitscreen) via UGameInstance::CreateLocalPlayer.
+// S1: add extra local players (splitscreen) via UGameInstance::CreateLocalPlayer.
+// S2: gamepad offset (GameMapsSettings CDO), auto match start, per-player names, scripted commands.
 //
 // No UE headers: engine/game functions are resolved by decorated export name
 // (GetProcAddress) and called with hand-written signatures; per-frame and console
@@ -12,6 +13,7 @@
 #include <stdarg.h>
 #include <wchar.h>
 #include <stdint.h>
+#include <share.h>
 
 #include "funchook.h"
 #include "version.h"
@@ -48,6 +50,11 @@ public:
 // Offsets (UE 4.15, verified against source + Ghidra; see REPORT.md)
 static const size_t OFF_UPlayer_PlayerController = 0x30;   // UObject(0x28) + FExec vptr
 static const size_t OFF_UObject_Size_FExec = 0x28;         // FExec subobject in UEngine (and UPlayer)
+// UGameMapsSettings (EngineSettings/Classes/GameMapsSettings.h): UObject 0x28, EditorStartupMap 0x28,
+// LocalMapOptions 0x38, TransitionMap 0x48, bUseSplitscreen 0x58, TwoPlayer 0x59, ThreePlayer 0x5a,
+// bOffsetPlayerGamepadIds 0x5b (matches UGameViewportClient::InputKey @0x18054d220 in the shipped Engine DLL).
+static const size_t OFF_GMS_bUseSplitscreen = 0x58;
+static const size_t OFF_GMS_bOffsetPlayerGamepadIds = 0x5b;
 
 // ---------------------------------------------------------------------------
 // Resolved exports
@@ -69,6 +76,18 @@ typedef bool   (*UTLPIsMenuGame_t)(void* LocalPlayer);
 typedef void   (*UTVPTick_t)(void* This, float DeltaTime);
 typedef bool   (*UTEngineExec_t)(void* This, void* World, const wchar_t* Cmd, void* Ar);
 typedef void*  (*GetGlobalLog_t)();
+typedef void*  (*StaticClass_t)();
+typedef void*  (*UClassGetDefaultObject_t)(void* Class, bool bCreateIfNeeded);
+typedef FString* (*GetNickname_t)(const void* LocalPlayer, FString* Ret);        // hidden return ptr in RDX
+typedef FString* (*ValidatePlayerName_t)(void* PlayerState, FString* Ret);
+typedef void   (*SetPlayerName_t)(void* PlayerState, const FString* Name);
+typedef void*  (*GetProfileSettings_t)(void* LocalPlayer);
+typedef void*  (*ControllerGetPawn_t)(const void* Controller);
+typedef void*  (*WorldGetGameState_t)(const void* World);
+typedef bool   (*GSIsMatchInProgress_t)(const void* GameState);
+typedef void   (*PCVoid_t)(void* PC);
+typedef FNameBuf* (*GSGetMatchState_t)(const void* GameState, FNameBuf* Ret);  // FName returned via hidden ptr
+typedef void   (*FNameToString_t)(const FNameBuf* Name, FString* Out);
 
 static FMsgLogfVA_t           pLogf;
 static FNameCtor_t            pFNameCtor;
@@ -87,6 +106,36 @@ static UTVPTick_t             pOrigTick;     // trampoline after hook
 static UTEngineExec_t         pOrigExec;     // trampoline after hook
 static GetGlobalLog_t         pGetGlobalLog; // GLog (FOutputDeviceRedirector*)
 static void**                 pGEngine;      // &GEngine
+static FMemoryMalloc_t        pMalloc;
+static StaticClass_t          pGameMapsSettingsStaticClass;
+static UClassGetDefaultObject_t pGetDefaultObject;
+static GetNickname_t          pOrigGetNickname;
+static ValidatePlayerName_t   pOrigValidatePlayerName;
+static SetPlayerName_t        pOrigSetPlayerName;
+static GetProfileSettings_t   pGetProfileSettings;
+static ControllerGetPawn_t    pGetPawn;
+static WorldGetGameState_t    pWorldGetGameState;
+static GSIsMatchInProgress_t  pIsMatchInProgress;
+static PCVoid_t               pServerToggleWarmup;   // AUTPlayerController::ServerToggleWarmup_Implementation
+static PCVoid_t               pServerRestartPlayer;  // AUTPlayerController::ServerRestartPlayer_Implementation
+static GSGetMatchState_t      pGetMatchState;
+static FNameToString_t        pFNameToString;
+static wchar_t                gMatchState[64];
+typedef bool (*GMBool_t)(void* GameMode);
+static GMBool_t               pOrigReadyToStart;
+typedef bool (*WorldIsPaused_t)(const void* World);
+typedef void (*LPShowMenu_t)(void* LP, const FString* Params);
+typedef void*(*WorldGetAuthGameMode_t)(const void* World);
+static WorldIsPaused_t        pWorldIsPaused;
+static LPShowMenu_t           pOrigShowMenu;
+static PCVoid_t               pHideMenu;           // UUTLocalPlayer::HideMenu (void(this))
+static GMBool_t               pClearPause;         // AGameModeBase::ClearPause
+static WorldGetAuthGameMode_t pGetAuthGameMode;
+static int                    gPausedLast = -1;
+static int                    gUnpauseTries = 0;
+static ULONGLONG              gUnpauseMs = 0;
+static int                    gReadyCalls = 0, gReadyLast = -1;
+static ULONGLONG              gReadyLogMs = 0;
 
 static FNameBuf  gLogCategory;
 static bool      gLogCategoryOk = false;
@@ -100,6 +149,12 @@ static int gDelayTicks = 120;    // -utsplit_delay=N (ticks after the match worl
 static wchar_t gMapUrl[512];     // -utsplit_map=<URL> (shipping ignores a command-line map; we "open" it from the menu)
 static bool gMapOpened = false;
 static int64_t gWorldTick = 0;   // tick at which the current world appeared
+static int gPadOffset = 1;       // -utsplit_p1=kbm (default, 1: P1 = keyboard/mouse, pad N -> player N+1) | pad (0: pad 0 = P1)
+static int gAutoStart = 0;       // -utsplit_start=1: close the pre-match menu (it pauses standalone), ready every local player, spawn late joiners
+static wchar_t gNames[4][64];    // [1..3] names for ControllerId 1..3 (-utsplit_names=a,b,c)
+static wchar_t gCmdList[1024];   // -utsplit_cmds=cmd1,cmd2,...  (run after the match is in progress)
+static int gCmdDelayS = 20;      // -utsplit_cmddelay=<s> after match in progress
+static int gCmdGapS = 8;         // -utsplit_cmdgap=<s> between commands
 
 // Runtime state
 static uint64_t gTick = 0;
@@ -108,6 +163,24 @@ static int64_t  gAddedTick = -1;
 static int      gShotsTaken = 0;
 static bool     gAddDone = false;
 static void*    gLastWorld = nullptr;
+
+// Per-slot monitor (ControllerId 0..3)
+struct FSlot { void* LP; void* Pawn; bool HadPawn; bool RestartTried; ULONGLONG JoinMs; };
+static FSlot     gSlots[4];
+static bool      gInProgress = false;
+static ULONGLONG gInProgressMs = 0;
+static ULONGLONG gAllPawnsMs = 0;
+static ULONGLONG gLastBeatMs = 0;
+static bool      gWarmupFallbackDone = false;
+static int       gCmdNext = 0;      // index into gCmds
+static ULONGLONG gCmdNextMs = 0;
+static wchar_t   gCmds[16][128];
+static int       gNumCmds = 0;
+
+// PlayerState -> forced name (extra local players only)
+struct FNameFix { void* PS; int Slot; };
+static FNameFix  gNameFix[8];
+static bool      gInNameFix = false;
 
 // ---------------------------------------------------------------------------
 // Logging: own file + engine log (LogUTSplit)
@@ -141,7 +214,7 @@ static void OpenOwnLog()
         wchar_t Path[MAX_PATH * 2];
         _snwprintf_s(Path, _countof(Path), _TRUNCATE, L"%s\\UnrealTournament\\Saved\\Logs\\UTSplit.log", Docs);
         CoTaskMemFree(Docs);
-        _wfopen_s(&gLogFile, Path, L"w, ccs=UTF-8");
+        gLogFile = _wfsopen(Path, L"w, ccs=UTF-8", _SH_DENYWR);
     }
 }
 
@@ -188,6 +261,117 @@ static void FreeFString(FString& S)
     S.Data = nullptr; S.Num = S.Max = 0;
 }
 
+static void SetFString(FString& S, const wchar_t* Text)
+{
+    int N = (int)wcslen(Text) + 1;
+    S.Data = (wchar_t*)pMalloc(sizeof(wchar_t) * N, 0);
+    memcpy(S.Data, Text, sizeof(wchar_t) * N);
+    S.Num = S.Max = N;
+}
+
+static const wchar_t* FStr(const FString& S) { return (S.Data && S.Num) ? S.Data : L""; }
+
+// ---------------------------------------------------------------------------
+// Gamepad routing: UGameMapsSettings CDO bOffsetPlayerGamepadIds (read live by UGameViewportClient::InputKey/InputAxis)
+// ---------------------------------------------------------------------------
+static void ApplyPadMode(const wchar_t* When)
+{
+    if (!pGameMapsSettingsStaticClass || !pGetDefaultObject) return;
+    void* Cls = pGameMapsSettingsStaticClass();
+    uint8_t* Cdo = Cls ? (uint8_t*)pGetDefaultObject(Cls, true) : nullptr;
+    if (!Cdo) { Log(L"pads(%s): no GameMapsSettings CDO", When); return; }
+    uint8_t Before = Cdo[OFF_GMS_bOffsetPlayerGamepadIds];
+    Cdo[OFF_GMS_bOffsetPlayerGamepadIds] = gPadOffset ? 1 : 0;
+    Log(L"pads(%s): GameMapsSettings CDO %p bUseSplitscreen=%u bOffsetPlayerGamepadIds %u -> %u  => %s", When, Cdo,
+        Cdo[OFF_GMS_bUseSplitscreen], Before, Cdo[OFF_GMS_bOffsetPlayerGamepadIds],
+        gPadOffset ? L"P1 = keyboard/mouse, pad N -> player N+1 (ControllerId N+1)"
+                   : L"P1 = keyboard/mouse + pad 0, pad N -> player N (ControllerId N)");
+}
+
+// ---------------------------------------------------------------------------
+// Names: extra local players get gNames[ControllerId]
+// ---------------------------------------------------------------------------
+// UUTLocalPlayer::GetNickname() const -> FString (feeds ?Name= in ULocalPlayer::SpawnPlayActor)
+static FString* HookGetNickname(const void* This, FString* Ret)
+{
+    int Id = (gWantPlayers >= 2 && pGetControllerId) ? pGetControllerId((void*)This) : 0;
+    if (Id >= 1 && Id <= 3 && gNames[Id][0])
+    {
+        SetFString(*Ret, gNames[Id]);
+        return Ret;
+    }
+    return pOrigGetNickname(This, Ret);
+}
+
+static bool SameIgnoringSpaces(const wchar_t* A, const wchar_t* B)
+{
+    for (;;)
+    {
+        while (*A == L' ') ++A;
+        while (*B == L' ') ++B;
+        if (*A != *B) return false;
+        if (!*A) return true;
+        ++A; ++B;
+    }
+}
+
+static int NameFixFind(void* PS)
+{
+    for (int i = 0; i < 8; ++i) if (gNameFix[i].PS == PS) return i;
+    return -1;
+}
+
+// AUTPlayerState::SetPlayerName(const FString&): log every name and remember our extra players' states
+static void HookSetPlayerName(void* PS, const FString* Name)
+{
+    pOrigSetPlayerName(PS, Name);
+    if (gWantPlayers < 2 || gInNameFix || !Name) return;
+    const wchar_t* N = FStr(*Name);
+    int Slot = 0;
+    // URL options lose spaces ("Player 2" arrives as "Player2"): compare without spaces.
+    for (int i = 1; i <= 3; ++i) if (gNames[i][0] && SameIgnoringSpaces(gNames[i], N)) Slot = i;
+    int Idx = NameFixFind(PS);
+    if (Slot)
+    {
+        if (Idx < 0) Idx = NameFixFind(nullptr);
+        if (Idx >= 0) { gNameFix[Idx].PS = PS; gNameFix[Idx].Slot = Slot; }
+    }
+    else if (Idx >= 0)
+    {
+        gNameFix[Idx].PS = nullptr;   // renamed explicitly to something else: stop forcing
+    }
+    Log(L"SetPlayerName(PS=%p, \"%s\")%s", PS, N, Slot ? L" [local extra player]" : L"");
+    if (Slot && wcscmp(gNames[Slot], N) != 0)
+    {
+        FString Tmp = { gNames[Slot], (int32_t)wcslen(gNames[Slot]) + 1, (int32_t)wcslen(gNames[Slot]) + 1 };
+        gInNameFix = true;
+        pOrigSetPlayerName(PS, &Tmp);
+        gInNameFix = false;
+        Log(L"SetPlayerName(PS=%p): restored \"%s\"", PS, gNames[Slot]);
+    }
+}
+
+// AUTPlayerState::ValidatePlayerName(): replaces PlayerName with the Epic account name looked up by StatsID.
+// Extra local players share P1's account id, so put their own name back.
+static FString* HookValidatePlayerName(void* PS, FString* Ret)
+{
+    pOrigValidatePlayerName(PS, Ret);
+    int Idx = gWantPlayers >= 2 ? NameFixFind(PS) : -1;
+    if (Idx < 0 || gInNameFix) return Ret;
+    const wchar_t* Want = gNames[gNameFix[Idx].Slot];
+    if (wcscmp(FStr(*Ret), Want) != 0)
+    {
+        Log(L"ValidatePlayerName(PS=%p) gave \"%s\"; restoring \"%s\"", PS, FStr(*Ret), Want);
+        FString Tmp = { (wchar_t*)Want, (int32_t)wcslen(Want) + 1, (int32_t)wcslen(Want) + 1 };
+        gInNameFix = true;
+        pOrigSetPlayerName(PS, &Tmp);
+        gInNameFix = false;
+        FreeFString(*Ret);
+        SetFString(*Ret, Want);
+    }
+    return Ret;
+}
+
 static void* AddPlayer(void* GI, int ControllerId)
 {
     if (!GI || !pCreateLocalPlayer) return nullptr;
@@ -198,6 +382,12 @@ static void* AddPlayer(void* GI, int ControllerId)
     Log(L"CreateLocalPlayer(ControllerId=%d) returned LP=%p PC=%p OutError=\"%s\" NumLocalPlayers=%d",
         ControllerId, LP, PC, (Err.Data && Err.Num) ? Err.Data : L"", pGetNumLocalPlayers ? pGetNumLocalPlayers(GI) : -1);
     FreeFString(Err);
+    if (LP)
+    {
+        Log(L"  LP=%p ControllerId=%d ProfileSettings=%p", LP, pGetControllerId(LP),
+            pGetProfileSettings ? pGetProfileSettings(LP) : nullptr);
+        ApplyPadMode(L"add");
+    }
     return LP;
 }
 
@@ -221,6 +411,158 @@ static void TakeShot(void* ViewportClient, const wchar_t* Args)
 }
 
 static void* gViewportClient = nullptr;
+static bool HookExec(void* This, void* World, const wchar_t* Cmd, void* Ar);
+
+// UUTLocalPlayer::ShowMenu(const FString&) (diagnostic pass-through: the menu pauses a standalone match)
+static void HookShowMenu(void* LP, const FString* Params)
+{
+    Log(L"ShowMenu(LP=%p ControllerId=%d, \"%s\")", LP, pGetControllerId ? pGetControllerId(LP) : -1, Params ? FStr(*Params) : L"");
+    pOrigShowMenu(LP, Params);
+}
+
+// AUTGameMode::ReadyToStartMatch_Implementation (diagnostic pass-through)
+static bool HookReadyToStart(void* GM)
+{
+    bool R = pOrigReadyToStart(GM);
+    ++gReadyCalls;
+    ULONGLONG Now = GetTickCount64();
+    if ((int)R != gReadyLast || Now - gReadyLogMs > 10000)
+    {
+        Log(L"ReadyToStartMatch(GM=%p) -> %d (calls=%d)", GM, R ? 1 : 0, gReadyCalls);
+        gReadyLast = R; gReadyLogMs = Now;
+    }
+    return R;
+}
+
+static void RunCommand(void* World, const wchar_t* Cmd)
+{
+    if (!pGEngine || !*pGEngine) return;
+    Log(L"cmd: \"%s\"", Cmd);
+    bool R = HookExec((uint8_t*)*pGEngine + OFF_UObject_Size_FExec, World, Cmd, pGetGlobalLog());
+    Log(L"cmd: \"%s\" -> %d", Cmd, R ? 1 : 0);
+}
+
+// Track local players, pawns and match state; auto-start fallbacks; scripted commands; screenshots.
+static void MonitorMatch(void* ViewportClient, void* GI, void* World)
+{
+    ULONGLONG Now = GetTickCount64();
+    void* GS = pWorldGetGameState ? pWorldGetGameState(World) : nullptr;
+    bool InProgress = GS && pIsMatchInProgress && pIsMatchInProgress(GS);
+    if (GS && pGetMatchState && pFNameToString)
+    {
+        FNameBuf MS = {};
+        pGetMatchState(GS, &MS);
+        FString Str = { nullptr, 0, 0 };
+        pFNameToString(&MS, &Str);
+        if (wcscmp(FStr(Str), gMatchState) != 0)
+        {
+            Log(L"match state: %s -> %s", gMatchState[0] ? gMatchState : L"(none)", FStr(Str));
+            wcsncpy_s(gMatchState, FStr(Str), _TRUNCATE);
+        }
+        FreeFString(Str);
+    }
+    if (InProgress != gInProgress)
+    {
+        gInProgress = InProgress;
+        Log(L"match: %s (GameState=%p)", InProgress ? L"IN PROGRESS" : L"not in progress", GS);
+        if (InProgress && !gInProgressMs)
+        {
+            gInProgressMs = Now;
+            gCmdNextMs = Now + (ULONGLONG)gCmdDelayS * 1000;
+        }
+    }
+
+    bool Paused = pWorldIsPaused && pWorldIsPaused(World);
+    if ((int)Paused != gPausedLast)
+    {
+        Log(L"world: %s", Paused ? L"PAUSED" : L"running");
+        gPausedLast = Paused;
+    }
+    // Agent runs: UT's pre-match menu pauses a standalone game and nobody can click it away.
+    if (gAutoStart && gAddDone && Paused && !InProgress && gUnpauseTries < 3 && Now - gUnpauseMs > 3000)
+    {
+        ++gUnpauseTries;
+        gUnpauseMs = Now;
+        for (int Id = 0; Id < 4; ++Id)
+        {
+            void* LP = pFindLocalPlayer(GI, Id);
+            if (LP) { Log(L"autostart: HideMenu on ControllerId %d", Id); pHideMenu(LP); }
+        }
+        if (pWorldIsPaused(World) && pGetAuthGameMode)
+        {
+            void* GM = pGetAuthGameMode(World);
+            bool R = GM ? pClearPause(GM) : false;
+            Log(L"autostart: still paused; ClearPause(GM=%p) -> %d", GM, R ? 1 : 0);
+        }
+    }
+
+    int NumWithPawn = 0, NumLP = 0;
+    for (int Id = 0; Id < 4; ++Id)
+    {
+        FSlot& S = gSlots[Id];
+        void* LP = pFindLocalPlayer(GI, Id);
+        if (LP != S.LP)
+        {
+            Log(L"slot %d: local player %p -> %p", Id, S.LP, LP);
+            S.LP = LP; S.Pawn = nullptr; S.HadPawn = false; S.RestartTried = false; S.JoinMs = Now;
+        }
+        if (!LP) continue;
+        ++NumLP;
+        void* PC = *(void**)((uint8_t*)LP + OFF_UPlayer_PlayerController);
+        void* Pawn = (PC && pGetPawn) ? pGetPawn(PC) : nullptr;
+        if (Pawn != S.Pawn)
+        {
+            Log(L"slot %d (ControllerId %d): pawn %p -> %p (PC=%p)", Id, pGetControllerId(LP), S.Pawn, Pawn, PC);
+            S.Pawn = Pawn;
+            if (Pawn) S.HadPawn = true;
+        }
+        if (Pawn) ++NumWithPawn;
+        // A player who joined an in-progress match without a pawn (no input to press fire): spawn once.
+        if (gAutoStart && InProgress && PC && !Pawn && !S.HadPawn && !S.RestartTried && Now - S.JoinMs > 5000 &&
+            Now - gInProgressMs > 3000 && pServerRestartPlayer)
+        {
+            S.RestartTried = true;
+            Log(L"slot %d: no pawn %llu ms after joining an in-progress match; ServerRestartPlayer", Id, Now - S.JoinMs);
+            pServerRestartPlayer(PC);
+        }
+        // Still waiting to start (ForceWarmup missing/ignored): ready every local player once.
+        if (gAutoStart && !InProgress && gAddDone && !gWarmupFallbackDone && Now - S.JoinMs > 3000 && pServerToggleWarmup && PC)
+        {
+            // Standalone: ServerToggleWarmup_Implementation just sets bIsWarmingUp (= ready); AUTGameMode::ReadyToStartMatch
+            // then starts once every non-bot player is ready. (?ForceWarmup=1 on the URL did not ready anyone in run2.)
+            Log(L"slot %d: autostart: ServerToggleWarmup (ready up)", Id);
+            pServerToggleWarmup(PC);
+            if (Id == 3 || !pFindLocalPlayer(GI, Id + 1)) gWarmupFallbackDone = true;
+        }
+    }
+
+    if (InProgress && NumLP >= 2 && NumWithPawn == NumLP && !gAllPawnsMs)
+    {
+        gAllPawnsMs = Now;
+        Log(L"match: all %d local players have pawns", NumLP);
+    }
+    if (gShot && gAllPawnsMs)
+    {
+        if (gShotsTaken == 0 && Now - gAllPawnsMs >= 5000) { TakeShot(ViewportClient, L""); ++gShotsTaken; }
+        else if (gShotsTaken == 1 && Now - gAllPawnsMs >= 65000) { TakeShot(ViewportClient, L""); ++gShotsTaken; }
+    }
+
+    if (gInProgressMs && gCmdNext < gNumCmds && Now >= gCmdNextMs)
+    {
+        RunCommand(World, gCmds[gCmdNext++]);
+        gCmdNextMs = Now + (ULONGLONG)gCmdGapS * 1000;
+    }
+
+    if (Now - gLastBeatMs >= 10000)
+    {
+        gLastBeatMs = Now;
+        Log(L"heartbeat: paused=%d NumLocalPlayers=%d withPawn=%d match=%s ids=[%d %d %d %d] padOffset=%d", Paused ? 1 : 0, pGetNumLocalPlayers(GI),
+            NumWithPawn, InProgress ? L"InProgress" : L"waiting",
+            gSlots[0].LP ? pGetControllerId(gSlots[0].LP) : -1, gSlots[1].LP ? pGetControllerId(gSlots[1].LP) : -1,
+            gSlots[2].LP ? pGetControllerId(gSlots[2].LP) : -1, gSlots[3].LP ? pGetControllerId(gSlots[3].LP) : -1,
+            gPadOffset);
+    }
+}
 
 // UUTGameViewportClient::Tick(float)
 static void HookTick(void* This, float DeltaTime)
@@ -239,25 +581,9 @@ static void HookTick(void* This, float DeltaTime)
         gLastWorld = World;
         gReadyTick = -1;
         gWorldTick = (int64_t)gTick;
+        gInProgress = false;
     }
-
-    if ((gTick % 1800) == 0)
-    {
-        Log(L"heartbeat: NumLocalPlayers=%d world=%p", pGetNumLocalPlayers(GI), World);
-    }
-
-    if (gWantPlayers < 2 || gAddDone)
-    {
-        // Screenshot sequence after the add.
-        if (gAddDone && gShot && gAddedTick >= 0)
-        {
-            int64_t Since = (int64_t)gTick - gAddedTick;
-            if (gShotsTaken == 0 && Since >= 90) { TakeShot(This, L""); ++gShotsTaken; }
-            else if (gShotsTaken == 1 && Since >= 150) { TakeShot(This, L"showui"); ++gShotsTaken; }
-            else if (gShotsTaken == 2 && Since >= 3600) { TakeShot(This, L""); ++gShotsTaken; } // ~60 s later
-        }
-        return;
-    }
+    if (gWantPlayers < 2) return;
 
     void* LP0 = pGetFirstGamePlayer(GI);
     if (!LP0) return;
@@ -268,7 +594,7 @@ static void HookTick(void* This, float DeltaTime)
         if (gMapUrl[0] && !gMapOpened && (int64_t)gTick - gWorldTick >= 60 && pGEngine && *pGEngine)
         {
             gMapOpened = true;
-            wchar_t Cmd[600];
+            wchar_t Cmd[700];
             _snwprintf_s(Cmd, _countof(Cmd), _TRUNCATE, L"open %s", gMapUrl);
             // Exec is the FExec override: 'this' is the FExec subobject at UEngine+0x28 (UObject is 0x28 bytes),
             // confirmed in UEngine::Exec (it uses this-0x28 for the UEngine vtable).
@@ -278,19 +604,24 @@ static void HookTick(void* This, float DeltaTime)
         return;
     }
 
-    if (gReadyTick < 0)
+    if (!gAddDone)
     {
-        gReadyTick = (int64_t)gTick;
-        Log(L"Match world ready (LP0=%p PC0=%p); adding %d player(s) in %d ticks", LP0, PC0, gWantPlayers - 1, gDelayTicks);
+        if (gReadyTick < 0)
+        {
+            gReadyTick = (int64_t)gTick;
+            Log(L"Match world ready (LP0=%p PC0=%p ControllerId=%d ProfileSettings=%p); adding %d player(s) in %d ticks",
+                LP0, PC0, pGetControllerId(LP0), pGetProfileSettings ? pGetProfileSettings(LP0) : nullptr,
+                gWantPlayers - 1, gDelayTicks);
+        }
+        if ((int64_t)gTick - gReadyTick < gDelayTicks) return;
+        for (int i = 1; i < gWantPlayers; ++i)
+        {
+            AddPlayer(GI, i);
+        }
+        gAddDone = true;
+        gAddedTick = (int64_t)gTick;
     }
-    if ((int64_t)gTick - gReadyTick < gDelayTicks) return;
-
-    for (int i = 1; i < gWantPlayers; ++i)
-    {
-        AddPlayer(GI, i);
-    }
-    gAddDone = true;
-    gAddedTick = (int64_t)gTick;
+    MonitorMatch(This, GI, World);
 }
 
 static bool StartsWithI(const wchar_t* S, const wchar_t* Prefix)
@@ -364,7 +695,8 @@ static void ParseStrParam(const wchar_t* CmdLine, const wchar_t* Key, wchar_t* O
         {
             const wchar_t* V = P + L + 1;
             size_t N = 0;
-            while (V[N] && V[N] != L' ' && V[N] != L'"' && N + 1 < OutCount) { Out[N] = V[N]; ++N; }
+            bool Quoted = (P != CmdLine && P[-1] == L'"');   // "-key=value with spaces"
+            while (V[N] && (Quoted || V[N] != L' ') && V[N] != L'"' && N + 1 < OutCount) { Out[N] = V[N]; ++N; }
             Out[N] = 0;
             return;
         }
@@ -397,9 +729,36 @@ public:
         gShot = ParseIntParam(CmdLine, L"-utsplit_shot", 0);
         gDelayTicks = ParseIntParam(CmdLine, L"-utsplit_delay", 120);
         ParseStrParam(CmdLine, L"-utsplit_map", gMapUrl, _countof(gMapUrl));
+        gAutoStart = ParseIntParam(CmdLine, L"-utsplit_start", 0);
+        wchar_t P1[16];
+        ParseStrParam(CmdLine, L"-utsplit_p1", P1, _countof(P1));
+        gPadOffset = (_wcsicmp(P1, L"pad") == 0) ? 0 : 1;
+        for (int i = 1; i <= 3; ++i) _snwprintf_s(gNames[i], _countof(gNames[i]), _TRUNCATE, L"Player %d", i + 1);
+        wchar_t Names[256];
+        ParseStrParam(CmdLine, L"-utsplit_names", Names, _countof(Names));
+        if (Names[0])
+        {
+            wchar_t* Ctx = nullptr;
+            int i = 1;
+            for (wchar_t* T = wcstok_s(Names, L",", &Ctx); T && i <= 3; T = wcstok_s(nullptr, L",", &Ctx), ++i)
+                _snwprintf_s(gNames[i], _countof(gNames[i]), _TRUNCATE, L"%.20s", T);   // UT clamps names at 20
+        }
+        ParseStrParam(CmdLine, L"-utsplit_cmds", gCmdList, _countof(gCmdList));
+        gCmdDelayS = ParseIntParam(CmdLine, L"-utsplit_cmddelay", 20);
+        gCmdGapS = ParseIntParam(CmdLine, L"-utsplit_cmdgap", 8);
+        if (gCmdList[0])
+        {
+            wchar_t Tmp[1024];
+            wcscpy_s(Tmp, gCmdList);
+            wchar_t* Ctx = nullptr;
+            for (wchar_t* T = wcstok_s(Tmp, L",", &Ctx); T && gNumCmds < 16; T = wcstok_s(nullptr, L",", &Ctx))
+                wcsncpy_s(gCmds[gNumCmds++], T, _TRUNCATE);
+        }
 
-        Log(L"==== UTSplit %s (build %S %S) loaded; Core=%p Engine=%p UT=%p; utsplit=%d shot=%d delay=%d map=\"%s\" ====",
-            UTSPLIT_VERSION_W, __DATE__, __TIME__, gCore, gEngine, gUT, gWantPlayers, gShot, gDelayTicks, gMapUrl);
+        Log(L"==== UTSplit %s (build %S %S) loaded; Core=%p Engine=%p UT=%p; utsplit=%d shot=%d delay=%d start=%d map=\"%s\" ====",
+            UTSPLIT_VERSION_W, __DATE__, __TIME__, gCore, gEngine, gUT, gWantPlayers, gShot, gDelayTicks, gAutoStart, gMapUrl);
+        Log(L"options: p1=%s (padOffset=%d) names=[%s|%s|%s] cmds=%d \"%s\" (delay %d s, gap %d s)",
+            gPadOffset ? L"kbm" : L"pad", gPadOffset, gNames[1], gNames[2], gNames[3], gNumCmds, gCmdList, gCmdDelayS, gCmdGapS);
 
         bool Ok = true;
         Ok &= Resolve(pGetGlobalLog, gCore, "?GetGlobalLogSingleton@@YAPEAVFOutputDeviceRedirector@@XZ");
@@ -416,6 +775,28 @@ public:
         Ok &= Resolve(pIsMenuGame, gUT, "?IsMenuGame@UUTLocalPlayer@@UEAA_NXZ");
         Ok &= Resolve(pOrigTick, gUT, "?Tick@UUTGameViewportClient@@UEAAXM@Z");
         Ok &= Resolve(pOrigExec, gUT, "?Exec@UUTGameEngine@@UEAA_NPEAVUWorld@@PEB_WAEAVFOutputDevice@@@Z");
+        HMODULE gES = GetModuleHandleW(L"UE4-EngineSettings-Win64-Shipping.dll");
+        HMODULE gCUO = GetModuleHandleW(L"UE4-CoreUObject-Win64-Shipping.dll");
+        Ok &= Resolve(pMalloc, gCore, "?Malloc@FMemory@@SAPEAX_KI@Z");
+        Ok &= Resolve(pGameMapsSettingsStaticClass, gES, "?StaticClass@UGameMapsSettings@@SAPEAVUClass@@XZ");
+        Ok &= Resolve(pGetDefaultObject, gCUO, "?GetDefaultObject@UClass@@QEAAPEAVUObject@@_N@Z");
+        Ok &= Resolve(pOrigGetNickname, gUT, "?GetNickname@UUTLocalPlayer@@UEBA?AVFString@@XZ");
+        Ok &= Resolve(pOrigValidatePlayerName, gUT, "?ValidatePlayerName@AUTPlayerState@@UEAA?AVFString@@XZ");
+        Ok &= Resolve(pOrigSetPlayerName, gUT, "?SetPlayerName@AUTPlayerState@@UEAAXAEBVFString@@@Z");
+        Ok &= Resolve(pGetProfileSettings, gUT, "?GetProfileSettings@UUTLocalPlayer@@UEAAPEAVUUTProfileSettings@@XZ");
+        Ok &= Resolve(pGetPawn, gEngine, "?GetPawn@AController@@QEBAPEAVAPawn@@XZ");
+        Ok &= Resolve(pWorldGetGameState, gEngine, "?GetGameState@UWorld@@QEBAPEAVAGameStateBase@@XZ");
+        Ok &= Resolve(pIsMatchInProgress, gUT, "?IsMatchInProgress@AUTGameState@@UEBA_NXZ");
+        Ok &= Resolve(pServerToggleWarmup, gUT, "?ServerToggleWarmup_Implementation@AUTPlayerController@@UEAAXXZ");
+        Ok &= Resolve(pGetMatchState, gEngine, "?GetMatchState@AGameState@@QEBA?AVFName@@XZ");
+        Ok &= Resolve(pFNameToString, gCore, "?ToString@FName@@QEBAXAEAVFString@@@Z");
+        Ok &= Resolve(pOrigReadyToStart, gUT, "?ReadyToStartMatch_Implementation@AUTGameMode@@UEAA_NXZ");
+        Ok &= Resolve(pWorldIsPaused, gEngine, "?IsPaused@UWorld@@QEBA_NXZ");
+        Ok &= Resolve(pOrigShowMenu, gUT, "?ShowMenu@UUTLocalPlayer@@UEAAXAEBVFString@@@Z");
+        Ok &= Resolve(pHideMenu, gUT, "?HideMenu@UUTLocalPlayer@@UEAAXXZ");
+        Ok &= Resolve(pClearPause, gEngine, "?ClearPause@AGameModeBase@@UEAA_NXZ");
+        Ok &= Resolve(pGetAuthGameMode, gEngine, "?GetAuthGameMode@UWorld@@QEBAPEAVAGameModeBase@@XZ");
+        Ok &= Resolve(pServerRestartPlayer, gUT, "?ServerRestartPlayer_Implementation@AUTPlayerController@@UEAAXXZ");
         if (!Ok)
         {
             Log(L"UTSplit disabled: missing exports");
@@ -425,8 +806,15 @@ public:
         gHooks = funchook_create();
         int R1 = funchook_prepare(gHooks, (void**)&pOrigTick, (void*)&HookTick);
         int R2 = funchook_prepare(gHooks, (void**)&pOrigExec, (void*)&HookExec);
-        int R3 = (R1 == 0 && R2 == 0) ? funchook_install(gHooks, 0) : -100;
-        Log(L"hooks: prepare Tick=%d Exec=%d install=%d (%S)", R1, R2, R3, R3 == 0 ? "ok" : funchook_error_message(gHooks));
+        int R4 = funchook_prepare(gHooks, (void**)&pOrigGetNickname, (void*)&HookGetNickname);
+        int R5 = funchook_prepare(gHooks, (void**)&pOrigValidatePlayerName, (void*)&HookValidatePlayerName);
+        int R6 = funchook_prepare(gHooks, (void**)&pOrigSetPlayerName, (void*)&HookSetPlayerName);
+        int R7 = funchook_prepare(gHooks, (void**)&pOrigReadyToStart, (void*)&HookReadyToStart);
+        int R8 = funchook_prepare(gHooks, (void**)&pOrigShowMenu, (void*)&HookShowMenu);
+        int R3 = (R8 == 0 && R7 == 0 && R1 == 0 && R2 == 0 && R4 == 0 && R5 == 0 && R6 == 0) ? funchook_install(gHooks, 0) : -100;
+        Log(L"hooks: prepare Tick=%d Exec=%d GetNickname=%d ValidatePlayerName=%d SetPlayerName=%d install=%d (%S)",
+            R1, R2, R4, R5, R6, R3, R3 == 0 ? "ok" : funchook_error_message(gHooks));
+        if (R3 == 0 && gWantPlayers >= 2) ApplyPadMode(L"startup");
         if (R3 != 0)
         {
             funchook_destroy(gHooks);

@@ -1,0 +1,2 @@
+cd /d C:\Users\austi\Applications\PC\UnrealTournament4\UnrealTournament\Engine\Binaries\Win64
+start "" UE4-Win64-Shipping.exe UnrealTournament -epicapp=UnrealTournamentDev -epicenv=Prod -EpicPortal -windowed -ResX=1600 -ResY=900 -log -utsplit=2 -utsplit_start=1 -utsplit_shot=1 "-utsplit_map=DM-Chill?Game=DM?BotFill=4?TimeLimit=0?ForceRespawn=1" "-utsplit_cmds=utsplit.remove 1,utsplit.add 1,utsplit.shot" -utsplit_cmddelay=30 -utsplit_cmdgap=12
