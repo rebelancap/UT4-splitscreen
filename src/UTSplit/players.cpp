@@ -1,0 +1,553 @@
+﻿// UTSplit M1 T2 â€” player slots, join / leave state machine, re-add after travel, join hint, notes.
+// DESIGN.md Â§2. Slots P1..P4 are sparse and never renumber. A slot owns one ControllerId (the engine id after the kbm
+// offset: pad n -> n+1 with -utsplit_p1=kbm, pad n -> n with -utsplit_p1=pad). P1 = the game instance's first player.
+//
+// M1: the profile picker is skipped; a joiner is a Guest named "Player N" (N = slot, via the GetNickname hook).
+
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <wchar.h>
+
+#include "players.h"
+#include "input.h"
+
+typedef void* (*GIFindLocalPlayer_t)(void* GameInstance, int ControllerId);
+typedef void* (*GIGetFirstGamePlayer_t)(void* GameInstance);
+typedef int   (*LPGetControllerId_t)(void* LocalPlayer);
+typedef bool  (*UTLPIsMenuGame_t)(void* LocalPlayer);
+typedef void* (*WorldGetGameState_t)(const void* World);
+
+static GIFindLocalPlayer_t    pFindLocalPlayer;
+static GIGetFirstGamePlayer_t pGetFirstGamePlayer;
+static LPGetControllerId_t    pGetControllerId;
+static UTLPIsMenuGame_t       pIsMenuGame;
+static WorldGetGameState_t    pGetGameState;
+
+// Options
+static bool gEnabled = false;
+static int  gPadOffset = 1;
+static int  gJoinHoldMs = 700;      // -utsplit_joinhold=<ms> (0 = a press joins)
+static int  gJoinKey = PK_A;        // -utsplit_joinbutton=<EKeys name or A/B/X/Y/LB/RB/Back/Start>
+static int  gLeaveHoldMs = 2000;    // -utsplit_leavehold=<ms>
+static int  gMaxPlayers = 4;        // -utsplit_max=<2..4>
+static int  gHintMode = 1;          // -utsplit_joinhint=0 off | 1 when a pad is used (default) | 2 for 10 s at level start
+
+struct FSlotInfo
+{
+    bool  Used;
+    bool  Missing;         // local player gone during travel: re-create on the next match
+    int   ControllerId;
+    void* LP;
+    ULONGLONG JoinMs;
+};
+static FSlotInfo gSlot[UTS_MAX_SLOTS + 1];   // [1..4]
+
+struct FPadJoin
+{
+    bool      JoinArmed;      // join key pressed on an unowned pad, nothing else pressed since
+    bool      JoinFire;       // hold reached: Tick performs the join
+    bool      LeaveArmed;
+    ULONGLONG LeaveStartMs;
+    bool      LeaveFire;
+    bool      StartSwallowLogged;
+};
+static FPadJoin gPadJ[UTS_MAX_PADS];
+
+// Pending reservation while CreateLocalPlayer runs (GetNickname is called inside it)
+static int gPendingSlot = 0, gPendingCid = -1;
+
+// World / match tracking
+static void*     gWorld = nullptr;
+static ULONGLONG gWorldMs = 0;
+static bool      gMenuWorld = true;
+static bool      gMatchUp = false;
+static bool      gTravelPending = false;   // world changed; re-add missing slots once the next match is up
+static void*     gGI = nullptr;
+
+// Synthetic holds (utsplit.hold)
+struct FHold { bool Active; int Pad; int Keys[4]; int NumKeys; ULONGLONG ReleaseMs; bool ViaEngine; };
+static FHold gHolds[8];
+
+// Notes (overlay API)
+struct FNote { wchar_t Text[128]; ULONGLONG UntilMs; };
+static FNote gNotes[UTS_MAX_SLOTS + 1];
+
+// Hint decision log
+static wchar_t gHintLast[UTS_MAX_PADS + 1][96];
+
+// ---------------------------------------------------------------------------
+static int ParseInt(const wchar_t* CmdLine, const wchar_t* Key, int Default)
+{
+    const wchar_t* P = CmdLine;
+    size_t L = wcslen(Key);
+    while ((P = wcsstr(P, Key)) != nullptr)
+    {
+        if ((P == CmdLine || P[-1] == L' ' || P[-1] == L'"') && P[L] == L'=') return (int)wcstol(P + L + 1, nullptr, 10);
+        P += L;
+    }
+    return Default;
+}
+
+static void ParseStr(const wchar_t* CmdLine, const wchar_t* Key, wchar_t* Out, size_t OutCount)
+{
+    Out[0] = 0;
+    const wchar_t* P = CmdLine;
+    size_t L = wcslen(Key);
+    while ((P = wcsstr(P, Key)) != nullptr)
+    {
+        if ((P == CmdLine || P[-1] == L' ' || P[-1] == L'"') && P[L] == L'=')
+        {
+            const wchar_t* V = P + L + 1;
+            size_t N = 0;
+            while (V[N] && V[N] != L' ' && V[N] != L'"' && N + 1 < OutCount) { Out[N] = V[N]; ++N; }
+            Out[N] = 0;
+            return;
+        }
+        P += L;
+    }
+}
+
+template <typename T>
+static bool Res(T& Out, const wchar_t* ModName, const char* Name)
+{
+    HMODULE M = GetModuleHandleW(ModName);
+    Out = M ? (T)GetProcAddress(M, Name) : nullptr;
+    if (!Out) UTSplit_Log(L"players: MISSING export %S", Name);
+    return Out != nullptr;
+}
+
+void Players_Init(const wchar_t* CmdLine, int WantPlayers, int PadOffset)
+{
+    gPadOffset = PadOffset;
+    const wchar_t* Eng = L"UE4-Engine-Win64-Shipping.dll";
+    const wchar_t* UT = L"UE4-UnrealTournament-Win64-Shipping.dll";
+    bool Ok = true;
+    Ok &= Res(pFindLocalPlayer, Eng, "?FindLocalPlayerFromControllerId@UGameInstance@@QEBAPEAVULocalPlayer@@H@Z");
+    Ok &= Res(pGetFirstGamePlayer, Eng, "?GetFirstGamePlayer@UGameInstance@@QEBAPEAVULocalPlayer@@XZ");
+    Ok &= Res(pGetControllerId, Eng, "?GetControllerId@ULocalPlayer@@QEBAHXZ");
+    Ok &= Res(pGetGameState, Eng, "?GetGameState@UWorld@@QEBAPEAVAGameStateBase@@XZ");
+    Ok &= Res(pIsMenuGame, UT, "?IsMenuGame@UUTLocalPlayer@@UEAA_NXZ");
+
+    gJoinHoldMs = ParseInt(CmdLine, L"-utsplit_joinhold", 700);
+    if (gJoinHoldMs < 0) gJoinHoldMs = 0;
+    if (gJoinHoldMs > 5000) gJoinHoldMs = 5000;
+    gLeaveHoldMs = ParseInt(CmdLine, L"-utsplit_leavehold", 2000);
+    if (gLeaveHoldMs < 250) gLeaveHoldMs = 250;
+    if (gLeaveHoldMs > 10000) gLeaveHoldMs = 10000;
+    gMaxPlayers = ParseInt(CmdLine, L"-utsplit_max", 4);
+    if (gMaxPlayers < 1) gMaxPlayers = 1;
+    if (gMaxPlayers > UTS_MAX_SLOTS) gMaxPlayers = UTS_MAX_SLOTS;
+    gHintMode = ParseInt(CmdLine, L"-utsplit_joinhint", 1);
+    wchar_t Btn[64];
+    ParseStr(CmdLine, L"-utsplit_joinbutton", Btn, _countof(Btn));
+    if (Btn[0])
+    {
+        int K = Input_KeyFromName(Btn);
+        if (K >= PK_NUM_AXES) gJoinKey = K;
+        else UTSplit_Log(L"players: unknown -utsplit_joinbutton=%s; using A", Btn);
+    }
+    gEnabled = Ok && WantPlayers >= 1 && ParseInt(CmdLine, L"-utsplit_join", 1) != 0;
+    UTSplit_Log(L"players: join %s; button %s (%s) hold %d ms; leave Back+Start %d ms; max %d; hint mode %d; pads %s",
+                gEnabled ? L"ON" : L"off", Input_KeyName(gJoinKey), Input_KeyLabel(gJoinKey), gJoinHoldMs, gLeaveHoldMs,
+                gMaxPlayers, gHintMode, gPadOffset ? L"kbm offset (pad n -> ControllerId n+1)" : L"pad 0 = P1");
+}
+
+bool Players_Enabled() { return gEnabled; }
+int  Players_EffectiveControllerId(int Pad) { return gPadOffset ? Pad + 1 : Pad; }
+
+static int SlotOfCid(int Cid)
+{
+    if (Cid < 0) return 0;
+    if (gPendingCid == Cid && gPendingSlot) return gPendingSlot;
+    for (int s = 1; s <= UTS_MAX_SLOTS; ++s)
+        if (gSlot[s].Used && gSlot[s].ControllerId == Cid) return s;
+    return 0;
+}
+
+static int LowestFreeSlot()
+{
+    for (int s = 2; s <= gMaxPlayers; ++s)
+        if (!gSlot[s].Used && s != gPendingSlot) return s;
+    return 0;
+}
+
+int Players_OwnerSlot(int Pad) { return SlotOfCid(Players_EffectiveControllerId(Pad)); }
+
+int Players_SlotForControllerId(int ControllerId)
+{
+    int S = SlotOfCid(ControllerId);
+    return S ? S : LowestFreeSlot();
+}
+
+bool Players_ShouldSwallowPad(int Pad)
+{
+    // kbm mode: pad n belongs to ControllerId n+1. With one local player the engine skips the offset and would route an
+    // unowned pad 0 to P1, so swallow unowned pads in a match (UT's Slate menus get pad input elsewhere).
+    (void)Pad;
+    return gEnabled && gPadOffset && !gMenuWorld;
+}
+
+// ---------------------------------------------------------------------------
+// Notes
+void UTSplit_Note(int Slot, const wchar_t* Text, float Seconds)
+{
+    if (Slot < 1 || Slot > UTS_MAX_SLOTS || !Text) return;
+    wcsncpy_s(gNotes[Slot].Text, Text, _TRUNCATE);
+    gNotes[Slot].UntilMs = GetTickCount64() + (ULONGLONG)(Seconds * 1000.0f);
+    UTSplit_Log(L"note[P%d] (%.1f s): %s", Slot, Seconds, Text);
+}
+
+const wchar_t* UTSplit_NoteText(int Slot)
+{
+    if (Slot < 1 || Slot > UTS_MAX_SLOTS) return nullptr;
+    return GetTickCount64() < gNotes[Slot].UntilMs ? gNotes[Slot].Text : nullptr;
+}
+
+// ---------------------------------------------------------------------------
+// Join hint (reference Â§1.2). Drawing is the overlay's job; this is the decision.
+const wchar_t* UTSplit_JoinHintText(int Pad)
+{
+    static wchar_t Buf[UTS_MAX_PADS + 1][96];
+    if (!gEnabled || gHintMode == 0 || !gMatchUp) return nullptr;
+    int Next = LowestFreeSlot();
+    if (!Next) return nullptr;                       // max players: no hint
+    if (UTSplit_NoteText(1)) return nullptr;         // a note in P1's view suppresses the hint
+    ULONGLONG Now = GetTickCount64();
+    const wchar_t* Verb = gJoinHoldMs > 0 ? L"hold" : L"press";
+    if (Pad < 0)
+    {
+        if (gHintMode != 2 || Now - gWorldMs > 12000) return nullptr;   // ~10 s after the match world is up (2 s settle)
+        _snwprintf_s(Buf[UTS_MAX_PADS], _countof(Buf[UTS_MAX_PADS]), _TRUNCATE, L"Press %s on a controller to join",
+                     Input_KeyLabel(gJoinKey));
+        return Buf[UTS_MAX_PADS];
+    }
+    if (gHintMode != 1 || Pad >= UTS_MAX_PADS) return nullptr;
+    const FPadState* P = Input_Pad(Pad);
+    if (!P || !P->LastRealMs || Now - P->LastRealMs > 10000) return nullptr;   // real input in the last 10 s only
+    if (Players_OwnerSlot(Pad)) return nullptr;
+    if (pFindLocalPlayer && gGI && pFindLocalPlayer(gGI, Players_EffectiveControllerId(Pad))) return nullptr;
+    _snwprintf_s(Buf[Pad], _countof(Buf[Pad]), _TRUNCATE, L"Player %d: %s %s to join", Next, Verb, Input_KeyLabel(gJoinKey));
+    return Buf[Pad];
+}
+
+// ---------------------------------------------------------------------------
+// Input state machine (called from the input hooks on the game thread)
+bool Players_OnPadKey(int Pad, int Key, int Event, bool Synthetic)
+{
+    (void)Synthetic;
+    if (!gEnabled || Pad < 0 || Pad >= UTS_MAX_PADS) return false;
+    FPadJoin& J = gPadJ[Pad];
+    int Owner = Players_OwnerSlot(Pad);
+    if (Event == 0)
+    {
+        if (Key == gJoinKey)
+        {
+            // A fresh press of the join key on an unowned pad arms the join; nothing else may be held.
+            const FPadState* P = Input_Pad(Pad);
+            bool Others = P && (P->Down & ~(1ull << Key)) != 0;
+            J.JoinArmed = !Owner && !Others;
+            J.JoinFire = false;
+            if (J.JoinArmed && gJoinHoldMs == 0) J.JoinFire = true;
+        }
+        else if (J.JoinArmed)
+        {
+            J.JoinArmed = false;   // joinDone latch: another key while holding A never joins
+            UTSplit_Log(L"join: pad %d: %s pressed while holding %s; join cancelled until release", Pad, Input_KeyLabel(Key), Input_KeyLabel(gJoinKey));
+        }
+        if (Owner && (Key == PK_Back || Key == PK_Start) && Input_IsDown(Pad, PK_Back) && Input_IsDown(Pad, PK_Start))
+        {
+            J.LeaveArmed = true;
+            J.LeaveStartMs = GetTickCount64();
+            J.LeaveFire = false;
+            UTSplit_Log(L"leave: pad %d (P%d): Back+Start held; leaving in %d ms", Pad, Owner, gLeaveHoldMs);
+        }
+    }
+    else if (Event == 1)
+    {
+        if (Key == gJoinKey) { J.JoinArmed = false; J.JoinFire = false; }
+        if (Key == PK_Back || Key == PK_Start)
+        {
+            if (J.LeaveArmed && !J.LeaveFire) UTSplit_Log(L"leave: pad %d: released after %llu ms (< %d): stays", Pad,
+                                                          GetTickCount64() - J.LeaveStartMs, gLeaveHoldMs);
+            J.LeaveArmed = false;
+        }
+    }
+    // Start opens UT's full-window menu (ShowMenu binding) and pauses everyone; extra players must not reach it.
+    // (Their own pause menu is the overlay, T3.) P1 keeps UT's menu.
+    if (Key == PK_Start && Owner >= 2)
+    {
+        if (!J.StartSwallowLogged) { UTSplit_Log(L"input: pad %d Start swallowed for P%d (UT's menu stays P1's)", Pad, Owner); J.StartSwallowLogged = true; }
+        return true;
+    }
+    return false;
+}
+
+// ---------------------------------------------------------------------------
+static void FreeSlot(int s, const wchar_t* Why)
+{
+    UTSplit_Log(L"slot P%d freed (ControllerId %d): %s", s, gSlot[s].ControllerId, Why);
+    gSlot[s] = FSlotInfo{};
+}
+
+static void DoJoin(int Pad)
+{
+    int Cid = Players_EffectiveControllerId(Pad);
+    ULONGLONG Now = GetTickCount64();
+    if (!gMatchUp)
+    {
+        UTSplit_Log(L"join refused (pad %d): join needs player 1 in a match%s", Pad, gMenuWorld ? L" (main menu)" : L" (level loading)");
+        UTSplit_Note(1, L"Join needs a match: start a game first", 3.0f);
+        return;
+    }
+    if (SlotOfCid(Cid) || (pFindLocalPlayer && pFindLocalPlayer(gGI, Cid)))
+    {
+        UTSplit_Log(L"join: pad %d (ControllerId %d) already has a player", Pad, Cid);
+        return;
+    }
+    int s = LowestFreeSlot();
+    if (!s)
+    {
+        UTSplit_Log(L"join refused (pad %d): max players (%d)", Pad, gMaxPlayers);
+        return;
+    }
+    gPendingSlot = s; gPendingCid = Cid;
+    UTSplit_Log(L"join: pad %d held %s %d ms -> P%d (ControllerId %d) as Guest \"Player %d\"", Pad, Input_KeyLabel(gJoinKey),
+                gJoinHoldMs, s, Cid, s);
+    void* LP = UTSplit_AddPlayer(gGI, Cid);
+    gPendingSlot = 0; gPendingCid = -1;
+    if (!LP)
+    {
+        UTSplit_Log(L"join FAILED (pad %d): CreateLocalPlayer(%d) returned null", Pad, Cid);
+        UTSplit_Note(1, L"Join failed", 3.0f);
+        return;
+    }
+    gSlot[s].Used = true; gSlot[s].Missing = false; gSlot[s].ControllerId = Cid; gSlot[s].LP = LP; gSlot[s].JoinMs = Now;
+    wchar_t Msg[64];
+    _snwprintf_s(Msg, _countof(Msg), _TRUNCATE, L"Player %d joined", s);
+    UTSplit_Log(L"P%d JOINED: pad %d, ControllerId %d, LP %p", s, Pad, Cid, LP);
+    UTSplit_Note(s, Msg, 3.0f);
+}
+
+static void DoLeave(int Pad)
+{
+    int s = Players_OwnerSlot(Pad);
+    if (s == 1 || (!s && Players_EffectiveControllerId(Pad) == 0))
+    {
+        UTSplit_Log(L"leave: pad %d is P1's: P1 cannot leave this way (end the game from its menu)", Pad);
+        return;
+    }
+    if (!s) return;
+    int Cid = gSlot[s].ControllerId;
+    bool Ok = UTSplit_RemovePlayer(gGI, Cid);
+    if (Ok)
+    {
+        wchar_t Msg[64];
+        _snwprintf_s(Msg, _countof(Msg), _TRUNCATE, L"Player %d left", s);
+        UTSplit_Log(L"P%d LEFT: pad %d, ControllerId %d (Back+Start %d ms)", s, Pad, Cid, gLeaveHoldMs);
+        FreeSlot(s, L"left");
+        UTSplit_Note(1, Msg, 3.0f);
+    }
+    else
+    {
+        UTSplit_Log(L"leave FAILED for P%d (ControllerId %d)", s, Cid);
+    }
+}
+
+// Track local players the engine has (pre-joined via -utsplit=N, utsplit.add, re-added after travel).
+static void Reconcile(void* GI, void* LP0)
+{
+    gSlot[1].Used = true; gSlot[1].LP = LP0; gSlot[1].ControllerId = pGetControllerId(LP0);
+    bool Stable = gMatchUp && !gTravelPending;
+    for (int s = 2; s <= UTS_MAX_SLOTS; ++s)
+    {
+        FSlotInfo& S = gSlot[s];
+        if (!S.Used) continue;
+        void* LP = pFindLocalPlayer(GI, S.ControllerId);
+        if (LP) { if (S.Missing) UTSplit_Log(L"P%d is back (LP %p)", s, LP); S.LP = LP; S.Missing = false; continue; }
+        if (S.Missing) continue;
+        if (Stable) FreeSlot(s, L"local player removed");
+        else { S.Missing = true; UTSplit_Log(L"P%d (ControllerId %d): local player gone during travel; will re-add on the next match", s, S.ControllerId); }
+    }
+    for (int Cid = 0; Cid < 8; ++Cid)
+    {
+        void* LP = pFindLocalPlayer(GI, Cid);
+        if (!LP || LP == LP0 || SlotOfCid(Cid)) continue;
+        int s = LowestFreeSlot();
+        if (!s) { UTSplit_Log(L"players: ControllerId %d has a local player but no slot is free", Cid); continue; }
+        gSlot[s].Used = true; gSlot[s].Missing = false; gSlot[s].ControllerId = Cid; gSlot[s].LP = LP; gSlot[s].JoinMs = GetTickCount64();
+        UTSplit_Log(L"P%d adopted: ControllerId %d, LP %p", s, Cid, LP);
+    }
+}
+
+void Players_Tick(void* ViewportClient, void* GI, void* World)
+{
+    if (!gEnabled || !GI || !World) return;
+    Input_SetViewportClient(ViewportClient);
+    gGI = GI;
+    ULONGLONG Now = GetTickCount64();
+    void* LP0 = pGetFirstGamePlayer(GI);
+    if (!LP0) return;
+    bool Menu = pIsMenuGame(LP0);
+
+    if (World != gWorld)
+    {
+        UTSplit_Log(L"players: world %p -> %p (%s)", gWorld, World, Menu ? L"menu" : L"game");
+        if (gWorld) gTravelPending = true;
+        gWorld = World; gWorldMs = Now; gMatchUp = false;
+    }
+    if (Menu != gMenuWorld)
+    {
+        gMenuWorld = Menu;
+        if (Menu)
+        {
+            for (int s = 2; s <= UTS_MAX_SLOTS; ++s)
+                if (gSlot[s].Used) FreeSlot(s, L"back at the main menu");
+        }
+    }
+    bool Up = !Menu && pGetGameState(World) && Now - gWorldMs >= 2000;
+    if (Up != gMatchUp)
+    {
+        gMatchUp = Up;
+        UTSplit_Log(L"players: match %s", Up ? L"up (join allowed)" : L"down (join refused)");
+    }
+
+    Reconcile(GI, LP0);
+
+    // Re-add players that were lost in travel, once the next match is up.
+    if (gTravelPending && gMatchUp)
+    {
+        gTravelPending = false;
+        for (int s = 2; s <= UTS_MAX_SLOTS; ++s)
+        {
+            FSlotInfo& S = gSlot[s];
+            if (!S.Used) continue;
+            if (!S.Missing) { UTSplit_Log(L"travel: P%d kept its local player (ControllerId %d)", s, S.ControllerId); continue; }
+            gPendingSlot = s; gPendingCid = S.ControllerId;
+            void* LP = UTSplit_AddPlayer(GI, S.ControllerId);
+            gPendingSlot = 0; gPendingCid = -1;
+            if (LP) { S.LP = LP; S.Missing = false; UTSplit_Log(L"travel: P%d re-added (ControllerId %d, LP %p)", s, S.ControllerId, LP); }
+            else FreeSlot(s, L"re-add after travel failed");
+        }
+    }
+
+    // Synthetic hold releases
+    for (FHold& H : gHolds)
+    {
+        if (!H.Active || Now < H.ReleaseMs) continue;
+        H.Active = false;
+        for (int i = H.NumKeys - 1; i >= 0; --i) Input_SyntheticKey(H.Pad, H.Keys[i], false, H.ViaEngine);
+    }
+
+    // Hold timers
+    for (int Pad = 0; Pad < UTS_MAX_PADS; ++Pad)
+    {
+        FPadJoin& J = gPadJ[Pad];
+        const FPadState* P = Input_Pad(Pad);
+        if (J.JoinArmed && !J.JoinFire && Input_IsDown(Pad, gJoinKey) && Now - P->DownMs[gJoinKey] >= (ULONGLONG)gJoinHoldMs)
+            J.JoinFire = true;
+        if (J.JoinFire)
+        {
+            J.JoinFire = false; J.JoinArmed = false;   // latch until release
+            DoJoin(Pad);
+        }
+        if (J.LeaveArmed && !J.LeaveFire && Now - J.LeaveStartMs >= (ULONGLONG)gLeaveHoldMs)
+        {
+            J.LeaveFire = true; J.LeaveArmed = false;
+            DoLeave(Pad);
+        }
+        if (J.StartSwallowLogged && !Players_OwnerSlot(Pad)) J.StartSwallowLogged = false;
+    }
+
+    // Join hint decisions (logged on change)
+    for (int Pad = -1; Pad < UTS_MAX_PADS; ++Pad)
+    {
+        const wchar_t* T = UTSplit_JoinHintText(Pad);
+        wchar_t* Last = gHintLast[Pad < 0 ? UTS_MAX_PADS : Pad];
+        const wchar_t* Cur = T ? T : L"";
+        if (wcscmp(Cur, Last) != 0)
+        {
+            if (Pad < 0) UTSplit_Log(L"hint[level start]: %s", T ? T : L"(none)");
+            else UTSplit_Log(L"hint[pad %d]: %s", Pad, T ? T : L"(none)");
+            wcsncpy_s(Last, 96, Cur, _TRUNCATE);
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Console: utsplit.key <pad> <Key> <0|1> | utsplit.axis <pad> <Key> <value> |
+//          utsplit.hold <pad> <ms> <Key[+Key...]> [engine|direct] | utsplit.inject <pad> <Key> <0|1> | utsplit.players
+static bool StartsWithI(const wchar_t* S, const wchar_t* Prefix) { return _wcsnicmp(S, Prefix, wcslen(Prefix)) == 0; }
+
+static int NextTokens(const wchar_t* S, wchar_t Tok[][64], int Max)
+{
+    int N = 0;
+    while (*S && N < Max)
+    {
+        while (*S == L' ') ++S;
+        if (!*S) break;
+        int i = 0;
+        while (*S && *S != L' ' && i < 63) Tok[N][i++] = *S++;
+        Tok[N][i] = 0;
+        while (*S && *S != L' ') ++S;
+        ++N;
+    }
+    return N;
+}
+
+bool Players_Exec(const wchar_t* Rest)
+{
+    wchar_t T[8][64];
+    if (StartsWithI(Rest, L"players"))
+    {
+        for (int s = 1; s <= UTS_MAX_SLOTS; ++s)
+            UTSplit_Log(L"players: P%d used=%d missing=%d ControllerId=%d LP=%p", s, gSlot[s].Used, gSlot[s].Missing,
+                        gSlot[s].ControllerId, gSlot[s].LP);
+        return true;
+    }
+    bool IsKey = StartsWithI(Rest, L"key ") || StartsWithI(Rest, L"inject ");
+    if (IsKey)
+    {
+        bool Engine = StartsWithI(Rest, L"inject ");
+        int N = NextTokens(Rest + (Engine ? 7 : 4), T, 3);
+        int K = N >= 2 ? Input_KeyFromName(T[1]) : -1;
+        if (N < 3 || K < PK_NUM_AXES) { UTSplit_Log(L"usage: utsplit.%s <pad> <Gamepad_* button> <0|1>", Engine ? L"inject" : L"key"); return true; }
+        Input_SyntheticKey((int)wcstol(T[0], nullptr, 10), K, wcstol(T[2], nullptr, 10) != 0, Engine);
+        return true;
+    }
+    if (StartsWithI(Rest, L"axis "))
+    {
+        int N = NextTokens(Rest + 5, T, 3);
+        int K = N >= 2 ? Input_KeyFromName(T[1]) : -1;
+        if (N < 3 || K < 0 || K >= PK_NUM_AXES) { UTSplit_Log(L"usage: utsplit.axis <pad> <Gamepad_LeftX|...> <value>"); return true; }
+        Input_SyntheticAxis((int)wcstol(T[0], nullptr, 10), K, (float)wcstod(T[2], nullptr));
+        return true;
+    }
+    if (StartsWithI(Rest, L"hold "))
+    {
+        int N = NextTokens(Rest + 5, T, 4);
+        if (N < 3) { UTSplit_Log(L"usage: utsplit.hold <pad> <ms> <Key[+Key...]> [engine|direct]"); return true; }
+        FHold* H = nullptr;
+        for (FHold& X : gHolds) if (!X.Active) { H = &X; break; }
+        if (!H) { UTSplit_Log(L"utsplit.hold: too many holds"); return true; }
+        H->Pad = (int)wcstol(T[0], nullptr, 10);
+        int Ms = (int)wcstol(T[1], nullptr, 10);
+        H->ViaEngine = !(N >= 4 && _wcsicmp(T[3], L"direct") == 0);
+        H->NumKeys = 0;
+        wchar_t* Ctx = nullptr;
+        for (wchar_t* K = wcstok_s(T[2], L"+", &Ctx); K && H->NumKeys < 4; K = wcstok_s(nullptr, L"+", &Ctx))
+        {
+            int Idx = Input_KeyFromName(K);
+            if (Idx < PK_NUM_AXES) { UTSplit_Log(L"utsplit.hold: unknown button %s", K); return true; }
+            H->Keys[H->NumKeys++] = Idx;
+        }
+        UTSplit_Log(L"utsplit.hold: pad %d, %d ms, %d key(s), %s", H->Pad, Ms, H->NumKeys, H->ViaEngine ? L"via engine InputKey" : L"direct");
+        for (int i = 0; i < H->NumKeys; ++i) Input_SyntheticKey(H->Pad, H->Keys[i], true, H->ViaEngine);
+        H->ReleaseMs = GetTickCount64() + (ULONGLONG)(Ms > 0 ? Ms : 0);
+        H->Active = true;
+        return true;
+    }
+    return false;
+}

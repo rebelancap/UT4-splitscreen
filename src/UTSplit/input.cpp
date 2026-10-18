@@ -1,0 +1,274 @@
+// UTSplit M1 T1 — gamepad input hooks.
+//
+// UGameViewportClient::InputKey / InputAxis (Engine, virtual, not overridden by UUTGameViewportClient) see every key
+// with the raw ControllerId before the engine applies bOffsetPlayerGamepadIds and routes it to the local player with
+// that id (or drops it) — so a pad without a player is visible only here. Signatures (4.15 GameViewportClient.h):
+//   bool InputKey (FViewport*, int32 ControllerId, FKey Key, EInputEvent, float AmountDepressed, bool bGamepad)
+//   bool InputAxis(FViewport*, int32 ControllerId, FKey Key, float Delta, float DeltaTime, int32 NumSamples, bool bGamepad)
+// FKey = { FName KeyName (8 bytes, shipping); TSharedPtr<FKeyDetails> KeyDetails (16 bytes) } = 24 bytes, not trivially
+// copyable, so MSVC x64 passes it as a pointer to a caller-made temporary and the CALLEE destroys it. Our hooks forward
+// that pointer unchanged; when we swallow an event the original never runs and one FKeyDetails reference leaks (the
+// details objects live for the whole process, so that is harmless).
+
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <stdio.h>
+#include <string.h>
+#include <wchar.h>
+#include <math.h>
+#include <stdlib.h>
+
+#include "input.h"
+#include "players.h"
+
+struct FNameRaw { uint8_t B[8]; };
+struct alignas(8) FNameOut { uint8_t B[16]; };
+struct FKeyAbi { FNameRaw Name; void* DetailsObj; void* DetailsRef; };
+
+typedef bool  (*InputKey_t)(void* This, void* Viewport, int ControllerId, FKeyAbi* Key, int Event, float Amount, bool bGamepad);
+typedef bool  (*InputAxis_t)(void* This, void* Viewport, int ControllerId, FKeyAbi* Key, float Delta, float DeltaTime, int NumSamples, bool bGamepad);
+typedef void  (*FNameCtor_t)(FNameOut* This, const wchar_t* Name, int FindType);
+typedef void* (*VPGetGameViewport_t)(void* ViewportClient);   // FSceneViewport*
+
+static InputKey_t          pOrigInputKey;    // trampoline after prepare
+static InputAxis_t         pOrigInputAxis;
+static InputKey_t          pInputKeyEntry;   // the export itself (jumps into our hook once installed)
+static FNameCtor_t         pFNameCtor;
+static VPGetGameViewport_t pGetGameViewport;
+static void*               pSceneVPGetMouseX; // ?GetMouseX@FSceneViewport@@ — used to verify the FViewport sub-object
+static bool                gReady = false;
+static void*               gVC = nullptr;
+static int                 gViewportCheck = 0;   // 0 unknown, 1 verified (+8), -1 failed
+
+static const wchar_t* kNames[PK_COUNT] = {
+    L"Gamepad_LeftX", L"Gamepad_LeftY", L"Gamepad_RightX", L"Gamepad_RightY", L"Gamepad_LeftTriggerAxis", L"Gamepad_RightTriggerAxis",
+    L"Gamepad_LeftThumbstick", L"Gamepad_RightThumbstick", L"Gamepad_Special_Left", L"Gamepad_Special_Right",
+    L"Gamepad_FaceButton_Bottom", L"Gamepad_FaceButton_Right", L"Gamepad_FaceButton_Left", L"Gamepad_FaceButton_Top",
+    L"Gamepad_LeftShoulder", L"Gamepad_RightShoulder", L"Gamepad_LeftTrigger", L"Gamepad_RightTrigger",
+    L"Gamepad_DPad_Up", L"Gamepad_DPad_Down", L"Gamepad_DPad_Right", L"Gamepad_DPad_Left",
+    L"Gamepad_LeftStick_Up", L"Gamepad_LeftStick_Down", L"Gamepad_LeftStick_Right", L"Gamepad_LeftStick_Left",
+    L"Gamepad_RightStick_Up", L"Gamepad_RightStick_Down", L"Gamepad_RightStick_Right", L"Gamepad_RightStick_Left",
+};
+static const wchar_t* kLabels[PK_COUNT] = {
+    L"LX", L"LY", L"RX", L"RY", L"LTaxis", L"RTaxis", L"L3", L"R3", L"Back", L"Start",
+    L"A", L"B", L"X", L"Y", L"LB", L"RB", L"LT", L"RT", L"Up", L"Down", L"Right", L"Left",
+    L"LS-Up", L"LS-Down", L"LS-Right", L"LS-Left", L"RS-Up", L"RS-Down", L"RS-Right", L"RS-Left",
+};
+static FNameRaw  gKeyFNames[PK_COUNT];
+static FPadState gPads[UTS_MAX_PADS];
+static bool      gAxisHot[UTS_MAX_PADS][PK_NUM_AXES];
+static bool      gInjecting = false;   // a synthetic event is going through the engine path
+
+// Rate limit: at most 25 logged events per second.
+static ULONGLONG gLogWindowMs = 0;
+static int       gLogInWindow = 0, gLogSuppressed = 0;
+static bool LogAllowed()
+{
+    ULONGLONG Now = GetTickCount64();
+    if (Now - gLogWindowMs >= 1000)
+    {
+        if (gLogSuppressed) UTSplit_Log(L"input: (%d gamepad events not logged, rate limit)", gLogSuppressed);
+        gLogWindowMs = Now; gLogInWindow = 0; gLogSuppressed = 0;
+    }
+    if (gLogInWindow >= 25) { ++gLogSuppressed; return false; }
+    ++gLogInWindow;
+    return true;
+}
+
+static int KeyIndex(const FNameRaw& N)
+{
+    for (int i = 0; i < PK_COUNT; ++i)
+        if (memcmp(&gKeyFNames[i], &N, sizeof(FNameRaw)) == 0) return i;
+    return -1;
+}
+
+const FPadState* Input_Pad(int Pad) { return (Pad >= 0 && Pad < UTS_MAX_PADS) ? &gPads[Pad] : nullptr; }
+bool Input_IsDown(int Pad, int Key)
+{
+    return Pad >= 0 && Pad < UTS_MAX_PADS && Key >= 0 && Key < PK_COUNT && (gPads[Pad].Down >> Key) & 1;
+}
+const wchar_t* Input_KeyName(int Key) { return (Key >= 0 && Key < PK_COUNT) ? kNames[Key] : L"?"; }
+const wchar_t* Input_KeyLabel(int Key) { return (Key >= 0 && Key < PK_COUNT) ? kLabels[Key] : L"?"; }
+int Input_KeyFromName(const wchar_t* Name)
+{
+    if (!Name || !*Name) return -1;
+    for (int i = 0; i < PK_COUNT; ++i)
+        if (_wcsicmp(Name, kNames[i]) == 0 || _wcsicmp(Name, kLabels[i]) == 0) return i;
+    // allow the name without the "Gamepad_" prefix
+    for (int i = 0; i < PK_COUNT; ++i)
+        if (_wcsicmp(Name, kNames[i] + 8) == 0) return i;
+    return -1;
+}
+void Input_SetViewportClient(void* VC) { gVC = VC; }
+
+static const wchar_t* EventName(int Ev)
+{
+    switch (Ev) { case 0: return L"pressed"; case 1: return L"released"; case 2: return L"repeat"; case 3: return L"double"; default: return L"other"; }
+}
+
+// The one handler for real and synthetic key events. Returns true = swallow.
+static bool HandleKey(int Pad, int Key, int Event, bool Synthetic, const wchar_t* Via)
+{
+    if (Pad < 0 || Pad >= UTS_MAX_PADS || Key < 0) return false;
+    FPadState& P = gPads[Pad];
+    ULONGLONG Now = GetTickCount64();
+    if (Event == 0)
+    {
+        if (!((P.Down >> Key) & 1)) P.DownMs[Key] = Now;
+        P.Down |= (1ull << Key);
+        ++P.Events;
+        P.LastRealMs = Now;   // synthetic events stand in for a person holding the pad
+    }
+    else if (Event == 1)
+    {
+        P.Down &= ~(1ull << Key);
+    }
+    else if (Event == 2)
+    {
+        P.LastRealMs = Now;
+    }
+    P.LastEventMs = Now;
+
+    int Owner = Players_OwnerSlot(Pad);
+    bool Swallow = Players_OnPadKey(Pad, Key, Event, Synthetic);
+    if (!Swallow && Players_ShouldSwallowPad(Pad) && Players_OwnerSlot(Pad) == 0) Swallow = true;
+    if (Event != 2 && LogAllowed())
+    {
+        int Eff = Players_EffectiveControllerId(Pad);
+        wchar_t OwnerBuf[32];
+        if (Owner) _snwprintf_s(OwnerBuf, _countof(OwnerBuf), _TRUNCATE, L"P%d", Owner);
+        else wcscpy_s(OwnerBuf, L"none (no local player)");
+        UTSplit_Log(L"input: pad %d %s (%s) %s -> ControllerId %d, owner %s%s%s%s", Pad, kNames[Key], kLabels[Key],
+                    EventName(Event), Eff, OwnerBuf, Synthetic ? L" [synthetic" : L"", Synthetic ? Via : L"",
+                    Synthetic ? L"]" : L"", Swallow ? L" [swallowed]" : L"");
+    }
+    return Swallow;
+}
+
+static bool HandleAxis(int Pad, int Key, float Delta, bool Synthetic)
+{
+    if (Pad < 0 || Pad >= UTS_MAX_PADS || Key < 0 || Key >= PK_NUM_AXES) return false;
+    FPadState& P = gPads[Pad];
+    ULONGLONG Now = GetTickCount64();
+    P.Axis[Key] = Delta;
+    P.LastEventMs = Now;
+    bool Hot = fabsf(Delta) > 0.3f;
+    if (Hot) P.LastRealMs = Now;
+    if (Hot != gAxisHot[Pad][Key])
+    {
+        gAxisHot[Pad][Key] = Hot;
+        if (LogAllowed())
+            UTSplit_Log(L"input: pad %d %s %s (%.2f) -> ControllerId %d, owner P%d%s", Pad, kNames[Key],
+                        Hot ? L"active" : L"centered", Delta, Players_EffectiveControllerId(Pad), Players_OwnerSlot(Pad),
+                        Synthetic ? L" [synthetic]" : L"");
+    }
+    return Players_ShouldSwallowPad(Pad) && Players_OwnerSlot(Pad) == 0;
+}
+
+// UGameViewportClient::InputKey
+static bool HookInputKey(void* This, void* Viewport, int ControllerId, FKeyAbi* Key, int Event, float Amount, bool bGamepad)
+{
+    if (gReady && Key && Players_Enabled())
+    {
+        gVC = This;
+        int Idx = KeyIndex(Key->Name);
+        if (Idx >= 0 && Idx >= PK_NUM_AXES)
+        {
+            if (HandleKey(ControllerId, Idx, Event, gInjecting, L" via engine InputKey")) return true;
+        }
+    }
+    return pOrigInputKey(This, Viewport, ControllerId, Key, Event, Amount, bGamepad);
+}
+
+// UGameViewportClient::InputAxis
+static bool HookInputAxis(void* This, void* Viewport, int ControllerId, FKeyAbi* Key, float Delta, float DeltaTime, int NumSamples, bool bGamepad)
+{
+    if (gReady && Key && Players_Enabled())
+    {
+        int Idx = KeyIndex(Key->Name);
+        if (Idx >= 0 && Idx < PK_NUM_AXES)
+        {
+            if (HandleAxis(ControllerId, Idx, Delta, false)) return true;
+        }
+    }
+    return pOrigInputAxis(This, Viewport, ControllerId, Key, Delta, DeltaTime, NumSamples, bGamepad);
+}
+
+// FSceneViewport : FViewportFrame (vptr only) , FViewport, ... => FViewport sub-object at +8. Verify by finding the
+// exported FSceneViewport::GetMouseX (an FViewport virtual) in that sub-object's vtable before using it.
+static void* GetFViewport()
+{
+    if (!gVC || !pGetGameViewport) return nullptr;
+    uint8_t* Scene = (uint8_t*)pGetGameViewport(gVC);
+    if (!Scene) return nullptr;
+    void* VP = Scene + 8;
+    if (gViewportCheck == 0)
+    {
+        gViewportCheck = -1;
+        void** VT = *(void***)VP;
+        for (int i = 0; VT && i < 80; ++i)
+            if (VT[i] == pSceneVPGetMouseX) { gViewportCheck = 1; UTSplit_Log(L"input: FViewport = FSceneViewport %p + 8 (GetMouseX at vtable slot %d)", Scene, i); break; }
+        if (gViewportCheck < 0) UTSplit_Log(L"input: could not verify the FViewport sub-object of FSceneViewport %p; engine-path injection disabled", Scene);
+    }
+    return gViewportCheck > 0 ? VP : nullptr;
+}
+
+void Input_SyntheticKey(int Pad, int Key, bool Pressed, bool ViaEngine)
+{
+    if (Key < PK_NUM_AXES || Key >= PK_COUNT) { UTSplit_Log(L"input: synthetic key: %d is not a button", Key); return; }
+    void* VP = ViaEngine ? GetFViewport() : nullptr;
+    if (VP && pInputKeyEntry)
+    {
+        FKeyAbi K = { gKeyFNames[Key], nullptr, nullptr };   // like FKey(FName): details are looked up on demand
+        gInjecting = true;
+        bool R = pInputKeyEntry(gVC, VP, Pad, &K, Pressed ? 0 : 1, Pressed ? 1.0f : 0.0f, true);   // callee destroys K
+        gInjecting = false;
+        if (LogAllowed()) UTSplit_Log(L"input: engine InputKey(pad %d, %s, %s) returned %d", Pad, kNames[Key], Pressed ? L"pressed" : L"released", R ? 1 : 0);
+        return;
+    }
+    if (ViaEngine) UTSplit_Log(L"input: no viewport yet; delivering pad %d %s directly", Pad, kNames[Key]);
+    HandleKey(Pad, Key, Pressed ? 0 : 1, true, L" direct");
+}
+
+void Input_SyntheticAxis(int Pad, int Key, float Value)
+{
+    HandleAxis(Pad, Key, Value, true);
+}
+
+bool Input_Init()
+{
+    HMODULE Core = GetModuleHandleW(L"UE4-Core-Win64-Shipping.dll");
+    HMODULE Eng = GetModuleHandleW(L"UE4-Engine-Win64-Shipping.dll");
+    pFNameCtor = Core ? (FNameCtor_t)GetProcAddress(Core, "??0FName@@QEAA@PEB_WW4EFindName@@@Z") : nullptr;
+    pInputKeyEntry = Eng ? (InputKey_t)GetProcAddress(Eng, "?InputKey@UGameViewportClient@@UEAA_NPEAVFViewport@@HUFKey@@W4EInputEvent@@M_N@Z") : nullptr;
+    pOrigInputAxis = Eng ? (InputAxis_t)GetProcAddress(Eng, "?InputAxis@UGameViewportClient@@UEAA_NPEAVFViewport@@HUFKey@@MMH_N@Z") : nullptr;
+    pGetGameViewport = Eng ? (VPGetGameViewport_t)GetProcAddress(Eng, "?GetGameViewport@UGameViewportClient@@QEAAPEAVFSceneViewport@@XZ") : nullptr;
+    pSceneVPGetMouseX = Eng ? (void*)GetProcAddress(Eng, "?GetMouseX@FSceneViewport@@UEBAHXZ") : nullptr;
+    pOrigInputKey = pInputKeyEntry;
+    if (!pFNameCtor || !pInputKeyEntry || !pOrigInputAxis)
+    {
+        UTSplit_Log(L"input: MISSING exports (FName ctor %p, InputKey %p, InputAxis %p); input hooks off", pFNameCtor, pInputKeyEntry, pOrigInputAxis);
+        return false;
+    }
+    for (int i = 0; i < PK_COUNT; ++i)
+    {
+        FNameOut N = {};
+        pFNameCtor(&N, kNames[i], 0 /*FNAME_Find*/);
+        memcpy(&gKeyFNames[i], &N, sizeof(FNameRaw));
+        if (gKeyFNames[i].B[0] == 0 && gKeyFNames[i].B[1] == 0 && gKeyFNames[i].B[2] == 0 && gKeyFNames[i].B[3] == 0)
+            UTSplit_Log(L"input: key FName %s not found", kNames[i]);
+    }
+    UTSplit_Log(L"input: %d gamepad key names resolved (A = index %u); GetGameViewport %p GetMouseX %p", PK_COUNT,
+                *(uint32_t*)gKeyFNames[PK_A].B, pGetGameViewport, pSceneVPGetMouseX);
+    return true;
+}
+
+int Input_PrepareHooks(funchook_t* Hooks)
+{
+    if (!Input_Init()) return -1;
+    int R1 = funchook_prepare(Hooks, (void**)&pOrigInputKey, (void*)&HookInputKey);
+    int R2 = funchook_prepare(Hooks, (void**)&pOrigInputAxis, (void*)&HookInputAxis);
+    UTSplit_Log(L"input: prepare InputKey=%d InputAxis=%d", R1, R2);
+    if (R1 == 0 && R2 == 0) gReady = true;
+    return (R1 == 0 && R2 == 0) ? 0 : -2;
+}

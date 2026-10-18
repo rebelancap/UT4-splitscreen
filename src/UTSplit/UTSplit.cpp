@@ -17,6 +17,8 @@
 
 #include "funchook.h"
 #include "version.h"
+#include "input.h"
+#include "players.h"
 
 // ---------------------------------------------------------------------------
 // Minimal UE4 ABI pieces
@@ -166,7 +168,7 @@ static void*    gLastWorld = nullptr;
 
 // Per-slot monitor (ControllerId 0..3)
 struct FSlot { void* LP; void* Pawn; bool HadPawn; bool RestartTried; ULONGLONG JoinMs; };
-static FSlot     gSlots[4];
+static FSlot     gSlots[5];
 static bool      gInProgress = false;
 static ULONGLONG gInProgressMs = 0;
 static ULONGLONG gAllPawnsMs = 0;
@@ -294,10 +296,12 @@ static void ApplyPadMode(const wchar_t* When)
 // UUTLocalPlayer::GetNickname() const -> FString (feeds ?Name= in ULocalPlayer::SpawnPlayActor)
 static FString* HookGetNickname(const void* This, FString* Ret)
 {
-    int Id = (gWantPlayers >= 2 && pGetControllerId) ? pGetControllerId((void*)This) : 0;
-    if (Id >= 1 && Id <= 3 && gNames[Id][0])
+    int Id = (gWantPlayers >= 1 && pGetControllerId) ? pGetControllerId((void*)This) : 0;
+    int Slot = Id >= 1 ? Players_SlotForControllerId(Id) : 0;   // M1: name by slot ("Player N"), not by ControllerId
+    int Ni = (Slot >= 2 && Slot <= 4) ? Slot - 1 : Id;
+    if (Id >= 1 && Ni >= 1 && Ni <= 3 && gNames[Ni][0])
     {
-        SetFString(*Ret, gNames[Id]);
+        SetFString(*Ret, gNames[Ni]);
         return Ret;
     }
     return pOrigGetNickname(This, Ret);
@@ -325,7 +329,7 @@ static int NameFixFind(void* PS)
 static void HookSetPlayerName(void* PS, const FString* Name)
 {
     pOrigSetPlayerName(PS, Name);
-    if (gWantPlayers < 2 || gInNameFix || !Name) return;
+    if (gWantPlayers < 1 || gInNameFix || !Name) return;
     const wchar_t* N = FStr(*Name);
     int Slot = 0;
     // URL options lose spaces ("Player 2" arrives as "Player2"): compare without spaces.
@@ -356,7 +360,7 @@ static void HookSetPlayerName(void* PS, const FString* Name)
 static FString* HookValidatePlayerName(void* PS, FString* Ret)
 {
     pOrigValidatePlayerName(PS, Ret);
-    int Idx = gWantPlayers >= 2 ? NameFixFind(PS) : -1;
+    int Idx = gWantPlayers >= 1 ? NameFixFind(PS) : -1;
     if (Idx < 0 || gInNameFix) return Ret;
     const wchar_t* Want = gNames[gNameFix[Idx].Slot];
     if (wcscmp(FStr(*Ret), Want) != 0)
@@ -497,7 +501,7 @@ static void MonitorMatch(void* ViewportClient, void* GI, void* World)
     }
 
     int NumWithPawn = 0, NumLP = 0;
-    for (int Id = 0; Id < 4; ++Id)
+    for (int Id = 0; Id < 5; ++Id)
     {
         FSlot& S = gSlots[Id];
         void* LP = pFindLocalPlayer(GI, Id);
@@ -532,7 +536,7 @@ static void MonitorMatch(void* ViewportClient, void* GI, void* World)
             // then starts once every non-bot player is ready. (?ForceWarmup=1 on the URL did not ready anyone in run2.)
             Log(L"slot %d: autostart: ServerToggleWarmup (ready up)", Id);
             pServerToggleWarmup(PC);
-            if (Id == 3 || !pFindLocalPlayer(GI, Id + 1)) gWarmupFallbackDone = true;
+            if (Id == 4 || !pFindLocalPlayer(GI, Id + 1)) gWarmupFallbackDone = true;
         }
     }
 
@@ -583,7 +587,8 @@ static void HookTick(void* This, float DeltaTime)
         gWorldTick = (int64_t)gTick;
         gInProgress = false;
     }
-    if (gWantPlayers < 2) return;
+    Players_Tick(This, GI, World);   // M1: join/leave/hint state machine
+    if (gWantPlayers < 1) return;
 
     void* LP0 = pGetFirstGamePlayer(GI);
     if (!LP0) return;
@@ -656,6 +661,9 @@ static bool HookExec(void* This, void* World, const wchar_t* Cmd, void* Ar)
             {
                 if (gViewportClient) TakeShot(gViewportClient, L"");
             }
+            else if (Players_Exec(Rest))
+            {
+            }
             else
             {
                 Log(L"utsplit: unknown command \"%s\" (use utsplit.add <id>, utsplit.remove <id>, utsplit.shot)", C);
@@ -665,6 +673,21 @@ static bool HookExec(void* This, void* World, const wchar_t* Cmd, void* Ar)
     }
     return pOrigExec(This, World, Cmd, Ar);
 }
+
+// ---------------------------------------------------------------------------
+// M1 bridge for input.cpp / players.cpp
+// ---------------------------------------------------------------------------
+void UTSplit_Log(const wchar_t* Fmt, ...)
+{
+    wchar_t Buf[1024];
+    va_list Args;
+    va_start(Args, Fmt);
+    _vsnwprintf_s(Buf, _countof(Buf), _TRUNCATE, Fmt, Args);
+    va_end(Args);
+    Log(L"%s", Buf);
+}
+void* UTSplit_AddPlayer(void* GI, int ControllerId) { return AddPlayer(GI, ControllerId); }
+bool  UTSplit_RemovePlayer(void* GI, int ControllerId) { return RemovePlayer(GI, ControllerId); }
 
 // ---------------------------------------------------------------------------
 // Module
@@ -725,7 +748,7 @@ public:
 
         const wchar_t* CmdLine = GetCommandLineW();
         gWantPlayers = ParseIntParam(CmdLine, L"-utsplit", 0);
-        if (gWantPlayers != 0 && (gWantPlayers < 2 || gWantPlayers > 4)) gWantPlayers = gWantPlayers < 2 ? 0 : 4;
+        if (gWantPlayers != 0 && (gWantPlayers < 1 || gWantPlayers > 4)) gWantPlayers = gWantPlayers < 1 ? 0 : 4;   // 1 = join only
         gShot = ParseIntParam(CmdLine, L"-utsplit_shot", 0);
         gDelayTicks = ParseIntParam(CmdLine, L"-utsplit_delay", 120);
         ParseStrParam(CmdLine, L"-utsplit_map", gMapUrl, _countof(gMapUrl));
@@ -811,10 +834,13 @@ public:
         int R6 = funchook_prepare(gHooks, (void**)&pOrigSetPlayerName, (void*)&HookSetPlayerName);
         int R7 = funchook_prepare(gHooks, (void**)&pOrigReadyToStart, (void*)&HookReadyToStart);
         int R8 = funchook_prepare(gHooks, (void**)&pOrigShowMenu, (void*)&HookShowMenu);
+        Players_Init(CmdLine, gWantPlayers, gPadOffset);
+        int R9 = Input_PrepareHooks(gHooks);   // non-fatal: join/leave need it, the rest does not
         int R3 = (R8 == 0 && R7 == 0 && R1 == 0 && R2 == 0 && R4 == 0 && R5 == 0 && R6 == 0) ? funchook_install(gHooks, 0) : -100;
         Log(L"hooks: prepare Tick=%d Exec=%d GetNickname=%d ValidatePlayerName=%d SetPlayerName=%d install=%d (%S)",
             R1, R2, R4, R5, R6, R3, R3 == 0 ? "ok" : funchook_error_message(gHooks));
-        if (R3 == 0 && gWantPlayers >= 2) ApplyPadMode(L"startup");
+        Log(L"hooks: input (InputKey/InputAxis) prepare=%d", R9);
+        if (R3 == 0 && gWantPlayers >= 1) ApplyPadMode(L"startup");
         if (R3 != 0)
         {
             funchook_destroy(gHooks);

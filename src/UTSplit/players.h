@@ -1,0 +1,29 @@
+// UTSplit M1 T2 — player slots P1..P4, join (hold A) / leave (hold Back+Start), re-add after travel, join hint.
+#pragma once
+#include <stdint.h>
+
+// ---- Bridge: implemented in UTSplit.cpp ----
+void  UTSplit_Log(const wchar_t* Fmt, ...);
+void* UTSplit_AddPlayer(void* GameInstance, int ControllerId);     // CreateLocalPlayer(Id, Err, true) + pad mode
+bool  UTSplit_RemovePlayer(void* GameInstance, int ControllerId);  // RemoveLocalPlayer (refuses the primary player)
+
+// ---- Players module ----
+enum { UTS_MAX_SLOTS = 4 };   // P1..P4
+
+void Players_Init(const wchar_t* CmdLine, int WantPlayers, int PadOffset);
+bool Players_Enabled();                                  // -utsplit=N (N >= 1) and not -utsplit_join=0
+void Players_Tick(void* ViewportClient, void* GameInstance, void* World);
+bool Players_Exec(const wchar_t* Rest);                  // "utsplit." already stripped; true = handled
+
+// Called by the input hooks for every tracked gamepad key event (after the pad state was updated).
+// Event: 0 pressed, 1 released, 2 repeat. Returns true if the event must be swallowed.
+bool Players_OnPadKey(int Pad, int Key, int Event, bool Synthetic);
+bool Players_ShouldSwallowPad(int Pad);                  // unowned pad in kbm mode (would otherwise drive P1)
+int  Players_EffectiveControllerId(int Pad);             // Pad + 1 with the kbm offset, else Pad
+int  Players_OwnerSlot(int Pad);                         // 1..4, 0 = no player
+int  Players_SlotForControllerId(int ControllerId);      // tracked/reserved slot, else the slot a new player would get
+
+// ---- Overlay API (drawing is overlay.cpp's job) ----
+void           UTSplit_Note(int Slot, const wchar_t* Text, float Seconds);  // a short note in that player's view
+const wchar_t* UTSplit_NoteText(int Slot);                                  // current note or nullptr
+const wchar_t* UTSplit_JoinHintText(int Pad);   // raw pad id; -1 = the level-start hint (mode 2). nullptr = none
