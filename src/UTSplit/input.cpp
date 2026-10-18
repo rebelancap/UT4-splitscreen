@@ -20,6 +20,7 @@
 
 #include "input.h"
 #include "players.h"
+#include "overlay.h"
 
 struct FNameRaw { uint8_t B[8]; };
 struct alignas(8) FNameOut { uint8_t B[16]; };
@@ -133,8 +134,22 @@ static bool HandleKey(int Pad, int Key, int Event, bool Synthetic, const wchar_t
     P.LastEventMs = Now;
 
     int Owner = Players_OwnerSlot(Pad);
+    // Join/leave first: the Back+Start leave gesture must be seen even while this player's menu is open.
     bool Swallow = Players_OnPadKey(Pad, Key, Event, Synthetic);
     if (!Swallow && Players_ShouldSwallowPad(Pad) && Players_OwnerSlot(Pad) == 0) Swallow = true;
+    // Then the player's overlay menu (Start toggles it; while open it owns the pad).
+    if (Owner >= 1 && Owner == Players_OwnerSlot(Pad))
+    {
+        bool LeaveCombo = Key == PK_Start && Event == 0 && Input_IsDown(Pad, PK_Back);   // Back+Start = leave, not menu
+        if (LeaveCombo) Swallow = true;
+        else if (Event == 0 || Event == 1)
+        {
+            bool Ov = UTSplit_OverlayKey(Owner, kNames[Key], Event == 0);
+            // Releases go on to the game (a button held when the menu opened must not stick), except Start's.
+            if (Ov && (Event == 0 || Key == PK_Start)) Swallow = true;
+        }
+        else if (UTSplit_OverlayIsOpen(Owner)) Swallow = true;   // repeat/double while the menu is open
+    }
     if (Event != 2 && LogAllowed())
     {
         int Eff = Players_EffectiveControllerId(Pad);
@@ -148,9 +163,10 @@ static bool HandleKey(int Pad, int Key, int Event, bool Synthetic, const wchar_t
     return Swallow;
 }
 
-static bool HandleAxis(int Pad, int Key, float Delta, bool Synthetic)
+// Returns 0 = pass, 1 = swallow, 2 = pass a centred value (the player's menu is open: the pawn sees a released stick)
+static int HandleAxis(int Pad, int Key, float Delta, bool Synthetic)
 {
-    if (Pad < 0 || Pad >= UTS_MAX_PADS || Key < 0 || Key >= PK_NUM_AXES) return false;
+    if (Pad < 0 || Pad >= UTS_MAX_PADS || Key < 0 || Key >= PK_NUM_AXES) return 0;
     FPadState& P = gPads[Pad];
     ULONGLONG Now = GetTickCount64();
     P.Axis[Key] = Delta;
@@ -165,7 +181,9 @@ static bool HandleAxis(int Pad, int Key, float Delta, bool Synthetic)
                         Hot ? L"active" : L"centered", Delta, Players_EffectiveControllerId(Pad), Players_OwnerSlot(Pad),
                         Synthetic ? L" [synthetic]" : L"");
     }
-    return Players_ShouldSwallowPad(Pad) && Players_OwnerSlot(Pad) == 0;
+    int Owner = Players_OwnerSlot(Pad);
+    if (Owner >= 1 && UTSplit_OverlayAxis(Owner, kNames[Key], Delta)) return 2;
+    return (Players_ShouldSwallowPad(Pad) && Owner == 0) ? 1 : 0;
 }
 
 // UGameViewportClient::InputKey
@@ -190,7 +208,9 @@ static bool HookInputAxis(void* This, void* Viewport, int ControllerId, FKeyAbi*
         int Idx = KeyIndex(Key->Name);
         if (Idx >= 0 && Idx < PK_NUM_AXES)
         {
-            if (HandleAxis(ControllerId, Idx, Delta, false)) return true;
+            int R = HandleAxis(ControllerId, Idx, Delta, false);
+            if (R == 1) return true;
+            if (R == 2) Delta = 0.f;
         }
     }
     return pOrigInputAxis(This, Viewport, ControllerId, Key, Delta, DeltaTime, NumSamples, bGamepad);

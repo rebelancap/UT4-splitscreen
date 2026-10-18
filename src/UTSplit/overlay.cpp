@@ -1,0 +1,747 @@
+// UTSplit overlay — per-player menu renderer + pause page (M1 T3).
+//
+// Drawing: hook AUTHUD::PostRender (UT's override; it calls AHUD::PostRender -> DrawHUD). After the
+// original returns, AHUD::Canvas is still the player's own canvas (UGameViewportClient::Draw sets it
+// around PostRender and pushes a translation to the player's view rect), so (0,0)..(ClipX,ClipY) is
+// that player's cell. We draw with the exported AHUD::DrawRect / DrawText / DrawLine / GetTextSize and
+// UT's own HUD fonts (AUTHUD::GetFontFromSizeIndex).
+//
+// Offsets/exports (see docs/DESIGN.md §1.5):
+//   AHUD::Canvas          via ?__PPO__Canvas@AHUD@@SAIXZ (property-offset export, read at startup)
+//   AHUD -> PC            via ?GetOwningPlayerController@AHUD@@IEBAPEAVAPlayerController@@XZ (no raw offset)
+//   UCanvas::ClipX/ClipY  +0x30 / +0x34 (Canvas.h: UObject 0x28, OrgX, OrgY, ClipX, ClipY; logged at runtime)
+//   UPlayer::PlayerController +0x30 (S1)
+
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <stdio.h>
+#include <stdarg.h>
+#include <wchar.h>
+#include <stdint.h>
+#include <math.h>
+#include <stdlib.h>
+
+#include "funchook.h"
+#include "overlay.h"
+
+namespace
+{
+struct FString { wchar_t* Data; int32_t Num; int32_t Max; };
+struct FLinearColor { float R, G, B, A; };
+
+static const size_t OFF_UPlayer_PlayerController = 0x30;
+static const size_t OFF_UCanvas_ClipX = 0x30;
+static const size_t OFF_UCanvas_ClipY = 0x34;
+// Team lookup. AUTBasePlayerController::GetTeamNum is an IUTTeamInterface override (its `this` is the interface
+// subobject, not the PC), so it cannot be called with a PC. Offsets read from the shipped
+// AUTPlayerController::ServerSwitchTeam_Implementation (0x180405690): UTPlayerState = PC+0x6c0,
+// AUTPlayerState::Team = +0x440, AUTTeamInfo::TeamIndex (uint8) = +0x390.
+static const size_t OFF_UTPC_UTPlayerState = 0x6c0;
+static const size_t OFF_UTPS_Team = 0x440;
+static const size_t OFF_UTTeam_TeamIndex = 0x390;
+
+typedef void  (*HUDVoid_t)(void* HUD);
+typedef void* (*HUDGetPC_t)(const void* HUD);
+typedef void* (*PCGetLP_t)(const void* PC);
+typedef int   (*LPGetControllerId_t)(const void* LP);
+typedef uint32_t (*PPO_t)();
+typedef void* (*GetFont_t)(const void* HUD, int SizeIndex);
+typedef void  (*DrawRect_t)(void* HUD, FLinearColor Color, float X, float Y, float W, float H);
+typedef void  (*DrawText_t)(void* HUD, const FString* Text, FLinearColor Color, float X, float Y, void* Font, float Scale, bool bScalePosition);
+typedef void  (*DrawLine_t)(void* HUD, float X0, float Y0, float X1, float Y1, FLinearColor Color, float Thickness);
+typedef void  (*GetTextSize_t)(const void* HUD, const FString* Text, float* W, float* H, void* Font, float Scale);
+typedef void* (*GIFindLP_t)(void* GI, int ControllerId);
+typedef void* (*GIFirstLP_t)(void* GI);
+typedef void  (*PCVoid_t)(void* PC);
+typedef void  (*LPVoid_t)(void* LP);
+
+FOverlayHost  H;
+int GetTeamNum(const void* PC)
+{
+    void* PS = PC ? *(void**)((const uint8_t*)PC + OFF_UTPC_UTPlayerState) : nullptr;
+    void* Team = PS ? *(void**)((uint8_t*)PS + OFF_UTPS_Team) : nullptr;
+    return Team ? *(uint8_t*)((uint8_t*)Team + OFF_UTTeam_TeamIndex) : 255;
+}
+HUDVoid_t     pOrigPostRender;
+HUDGetPC_t    pHUDGetPC;
+PCGetLP_t     pPCGetLP;
+LPGetControllerId_t pGetControllerId;
+GetFont_t     pGetFont;
+DrawRect_t    pDrawRect;
+DrawText_t    pDrawText;
+DrawLine_t    pDrawLine;
+GetTextSize_t pGetTextSize;
+GIFindLP_t    pFindLP;
+GIFirstLP_t   pFirstLP;
+PCVoid_t      pSwitchTeam;        // AUTPlayerController::ServerSwitchTeam_Implementation (standalone = authority)
+PCVoid_t      pSuicide;           // AUTPlayerController::ServerSuicide_Implementation
+LPVoid_t      pReturnToMainMenu;  // UUTLocalPlayer::ReturnToMainMenu
+size_t        gOffCanvas = 0;
+bool          gReady = false;
+bool          gLoggedCanvas[5];
+
+void Log(const wchar_t* Fmt, ...)
+{
+    if (!H.Log) return;
+    wchar_t Buf[1024];
+    va_list A; va_start(A, Fmt);
+    _vsnwprintf_s(Buf, _countof(Buf), _TRUNCATE, Fmt, A);
+    va_end(A);
+    H.Log(L"%s", Buf);
+}
+
+template <typename T>
+bool Resolve(T& Out, HMODULE Mod, const char* Name)
+{
+    Out = Mod ? (T)GetProcAddress(Mod, Name) : nullptr;
+    if (!Out) Log(L"overlay: MISSING export %S", Name);
+    return Out != nullptr;
+}
+
+FString Str(const wchar_t* S) { int N = (int)wcslen(S) + 1; return FString{ (wchar_t*)S, N, N }; }
+
+// ---------------------------------------------------------------------------
+// Menu model
+// ---------------------------------------------------------------------------
+enum ERowKind { RK_Action, RK_Choice, RK_Slider, RK_Submenu, RK_Disabled, RK_Text };
+enum EAction { A_None, A_Resume, A_SwitchTeam, A_Suicide, A_LeaveAsk, A_LeaveYes, A_EndAsk, A_EndYes, A_Cancel,
+               A_TestPage, A_TestChoice, A_TestSlider };
+enum EPage { P_Pause, P_LeaveConfirm, P_EndConfirm, P_Test };
+
+struct FRow
+{
+    ERowKind Kind;
+    const wchar_t* Label;
+    const wchar_t* Help;      // one-line help (selected row)
+    const wchar_t* Reason;    // RK_Disabled: shown greyed beside the label
+    int Action;
+    // Choice
+    const wchar_t* const* Choices; int NumChoices; int* ChoiceVal;
+    // Slider
+    float* SliderVal; float Min, Max, Step; const wchar_t* Fmt;
+};
+
+struct FPage
+{
+    wchar_t Title[64];
+    FRow Rows[16];
+    int NumRows;
+};
+
+struct FSlotUI
+{
+    bool Open;
+    int Stack[8];        // EPage
+    int Sel[8];          // selected row per level
+    int Depth;           // number of pages on the stack (0 = closed)
+    int HeldDir;         // 0 none, 1 up, 2 down, 3 left, 4 right
+    ULONGLONG NextRepeat;
+    bool StartDown;      // Start press we consumed (swallow its release too)
+    int AxisYDir, AxisXDir;   // stick direction currently 'held' (0 none, 1..4 as HeldDir)
+    int TestChoice;
+    float TestSlider;
+    wchar_t Hint[128];
+};
+FSlotUI gUI[5];
+
+const wchar_t* const kTestChoices[] = { L"Off", L"Low", L"Medium", L"High" };
+
+void* FindLPForSlot(int Slot)
+{
+    void* GI = H.GetGameInstance ? H.GetGameInstance() : nullptr;
+    if (!GI || !pFindLP) return nullptr;
+    for (int Id = 0; Id < 8; ++Id)
+    {
+        void* LP = pFindLP(GI, Id);
+        if (LP && gUTSplitSlotForLocalPlayer(LP) == Slot) return LP;
+    }
+    return nullptr;
+}
+
+void* PCForSlot(int Slot)
+{
+    void* LP = FindLPForSlot(Slot);
+    return LP ? *(void**)((uint8_t*)LP + OFF_UPlayer_PlayerController) : nullptr;
+}
+
+FRow MakeRow(ERowKind K, const wchar_t* Label, int Action, const wchar_t* Help, const wchar_t* Reason = nullptr)
+{
+    FRow R = {};
+    R.Kind = K; R.Label = Label; R.Action = Action; R.Help = Help; R.Reason = Reason;
+    return R;
+}
+
+void BuildPage(int Slot, int PageId, FPage& P)
+{
+    P.NumRows = 0;
+    auto Add = [&](const FRow& R) { if (P.NumRows < 16) P.Rows[P.NumRows++] = R; };
+    switch (PageId)
+    {
+    case P_Pause:
+    {
+        _snwprintf_s(P.Title, _countof(P.Title), _TRUNCATE, L"Player %d", Slot);
+        void* PC = PCForSlot(Slot);
+        bool Team = PC && GetTeamNum(PC) != 255;
+        if (Team)
+        {
+            Add(MakeRow(pSwitchTeam ? RK_Action : RK_Disabled, L"Switch team", A_SwitchTeam,
+                        L"Move to the other team.", L"not available"));
+        }
+        Add(MakeRow(RK_Action, L"Resume", A_Resume, L"Back to the game."));
+        if (Slot == 1)
+            Add(MakeRow(RK_Disabled, L"Game menu", A_None, L"UT's own menu.", L"Player 1 uses Esc"));
+        Add(MakeRow(RK_Disabled, L"Controls", A_None, nullptr, L"coming soon"));
+        Add(MakeRow(RK_Disabled, L"Profile", A_None, nullptr, L"coming soon"));
+        if (Slot == 1)
+        {
+            Add(MakeRow(RK_Disabled, L"Splitscreen settings", A_None, nullptr, L"coming soon"));
+            Add(MakeRow(RK_Disabled, L"Match options", A_None, nullptr, L"coming soon"));
+        }
+        if (Team) Add(MakeRow(RK_Disabled, L"Spectate", A_None, nullptr, L"coming soon"));
+        Add(MakeRow(pSuicide ? RK_Action : RK_Disabled, L"Suicide", A_Suicide, L"Respawn now (counts as a suicide).",
+                    L"not available"));
+        if (Slot == 1)
+            Add(MakeRow(pReturnToMainMenu ? RK_Submenu : RK_Disabled, L"End game", A_EndAsk,
+                        L"Everyone leaves; back to the main menu.", L"not available"));
+        else
+            Add(MakeRow(RK_Submenu, L"Leave game", A_LeaveAsk, L"Only you leave; the others keep playing."));
+        break;
+    }
+    case P_LeaveConfirm:
+        _snwprintf_s(P.Title, _countof(P.Title), _TRUNCATE, L"Player %d: leave the game?", Slot);
+        Add(MakeRow(RK_Text, L"The others keep playing.", A_None, nullptr));
+        Add(MakeRow(RK_Action, L"Cancel", A_Cancel, nullptr));
+        Add(MakeRow(RK_Action, L"Leave game", A_LeaveYes, L"Your view closes; join again with your pad."));
+        break;
+    case P_EndConfirm:
+        _snwprintf_s(P.Title, _countof(P.Title), _TRUNCATE, L"End the game?");
+        Add(MakeRow(RK_Text, L"Everyone leaves; back to the main menu.", A_None, nullptr));
+        Add(MakeRow(RK_Action, L"Cancel", A_Cancel, nullptr));
+        Add(MakeRow(RK_Action, L"End game for everyone", A_EndYes, nullptr));
+        break;
+    case P_Test:
+    {
+        _snwprintf_s(P.Title, _countof(P.Title), _TRUNCATE, L"Player %d - Overlay test", Slot);
+        FRow C = MakeRow(RK_Choice, L"Test choice", A_TestChoice, L"Left/right cycles the values.");
+        C.Choices = kTestChoices; C.NumChoices = 4; C.ChoiceVal = &gUI[Slot].TestChoice;
+        Add(C);
+        FRow S = MakeRow(RK_Slider, L"Test slider", A_TestSlider, L"Left/right steps 0.05.");
+        S.SliderVal = &gUI[Slot].TestSlider; S.Min = 0.5f; S.Max = 1.5f; S.Step = 0.05f; S.Fmt = L"%.2fx";
+        Add(S);
+        Add(MakeRow(RK_Text, L"Text rows are not selectable.", A_None, nullptr));
+        Add(MakeRow(RK_Disabled, L"Disabled row", A_None, nullptr, L"with a reason"));
+        Add(MakeRow(RK_Action, L"Back", A_Cancel, nullptr));
+        break;
+    }
+    }
+}
+
+bool Selectable(const FRow& R) { return R.Kind != RK_Text && R.Kind != RK_Disabled; }
+
+void FixSel(int Slot, const FPage& P, int Dir)
+{
+    FSlotUI& U = gUI[Slot];
+    int& S = U.Sel[U.Depth - 1];
+    if (P.NumRows == 0) { S = 0; return; }
+    if (S < 0) S = 0;
+    if (S >= P.NumRows) S = P.NumRows - 1;
+    for (int i = 0; i < P.NumRows && !Selectable(P.Rows[S]); ++i)
+        S = (S + (Dir < 0 ? P.NumRows - 1 : 1)) % P.NumRows;
+}
+
+void PushPage(int Slot, int PageId)
+{
+    FSlotUI& U = gUI[Slot];
+    if (U.Depth >= 8) return;
+    U.Stack[U.Depth] = PageId;
+    U.Sel[U.Depth] = 0;
+    ++U.Depth;
+    U.Open = true;
+    FPage P; BuildPage(Slot, PageId, P);
+    FixSel(Slot, P, 1);
+    Log(L"overlay: slot %d page %d (\"%s\") depth %d sel %d", Slot, PageId, P.Title, U.Depth, U.Sel[U.Depth - 1]);
+}
+
+void CloseMenu(int Slot, const wchar_t* Why)
+{
+    FSlotUI& U = gUI[Slot];
+    if (!U.Open) return;
+    U.Open = false; U.Depth = 0; U.HeldDir = 0; U.AxisYDir = U.AxisXDir = 0;
+    Log(L"overlay: slot %d menu closed (%s)", Slot, Why);
+}
+
+void PopPage(int Slot)
+{
+    FSlotUI& U = gUI[Slot];
+    if (U.Depth <= 1) { CloseMenu(Slot, L"back at top level"); return; }
+    --U.Depth;
+    Log(L"overlay: slot %d back to page %d depth %d sel %d", Slot, U.Stack[U.Depth - 1], U.Depth, U.Sel[U.Depth - 1]);
+}
+
+// Notes live in players.cpp (one store for join/leave notes and ours).
+void SetNote(int Slot, const wchar_t* Text, float Seconds) { UTSplit_Note(Slot, Text ? Text : L"", Seconds); }
+const wchar_t* NoteNow(int Slot) { const wchar_t* N = UTSplit_NoteText(Slot); return (N && N[0]) ? N : nullptr; }
+const wchar_t* HintText(int Slot);
+
+void DoAction(int Slot, const FRow& R)
+{
+    FSlotUI& U = gUI[Slot];
+    switch (R.Action)
+    {
+    case A_Resume: CloseMenu(Slot, L"Resume"); break;
+    case A_Cancel: PopPage(Slot); break;
+    case A_SwitchTeam:
+    {
+        void* PC = PCForSlot(Slot);
+        Log(L"overlay: slot %d Switch team (PC=%p team %d)", Slot, PC, PC ? GetTeamNum(PC) : -1);
+        if (PC) { pSwitchTeam(PC); SetNote(Slot, L"Switching team", 3.f); }
+        CloseMenu(Slot, L"Switch team");
+        break;
+    }
+    case A_Suicide:
+    {
+        void* PC = PCForSlot(Slot);
+        Log(L"overlay: slot %d Suicide (PC=%p)", Slot, PC);
+        if (PC) pSuicide(PC);
+        CloseMenu(Slot, L"Suicide");
+        break;
+    }
+    case A_LeaveAsk: PushPage(Slot, P_LeaveConfirm); U.Sel[U.Depth - 1] = 1; break;   // "Cancel" preselected
+    case A_EndAsk: PushPage(Slot, P_EndConfirm); U.Sel[U.Depth - 1] = 1; break;
+    case A_LeaveYes:
+        CloseMenu(Slot, L"Leave game");
+        UTSplit_RequestLeave(Slot);
+        break;
+    case A_EndYes:
+    {
+        CloseMenu(Slot, L"End game");
+        void* LP = FindLPForSlot(1);
+        Log(L"overlay: End game -> UUTLocalPlayer::ReturnToMainMenu(LP=%p)", LP);
+        if (LP) pReturnToMainMenu(LP);
+        break;
+    }
+    default: break;
+    }
+}
+
+void Change(int Slot, FRow& R, int Dir)
+{
+    if (R.Kind == RK_Choice && R.ChoiceVal && R.NumChoices > 0)
+    {
+        *R.ChoiceVal = (*R.ChoiceVal + Dir + R.NumChoices) % R.NumChoices;
+        Log(L"overlay: slot %d \"%s\" = %s", Slot, R.Label, R.Choices[*R.ChoiceVal]);
+    }
+    else if (R.Kind == RK_Slider && R.SliderVal)
+    {
+        float V = *R.SliderVal + Dir * R.Step;
+        if (V < R.Min) V = R.Min;
+        if (V > R.Max) V = R.Max;
+        *R.SliderVal = floorf(V / R.Step + 0.5f) * R.Step;
+        Log(L"overlay: slot %d \"%s\" = %.2f", Slot, R.Label, *R.SliderVal);
+    }
+}
+
+// Dir: 1 up, 2 down, 3 left, 4 right
+void Nav(int Slot, int Dir, bool Repeat)
+{
+    FSlotUI& U = gUI[Slot];
+    if (!U.Open || U.Depth == 0) return;
+    FPage P; BuildPage(Slot, U.Stack[U.Depth - 1], P);
+    int& S = U.Sel[U.Depth - 1];
+    if (Dir == 1 || Dir == 2)
+    {
+        int Step = Dir == 1 ? -1 : 1;
+        int Old = S;
+        for (int i = 0; i < P.NumRows; ++i)
+        {
+            S = (S + Step + P.NumRows) % P.NumRows;
+            if (Selectable(P.Rows[S])) break;
+        }
+        Log(L"overlay: slot %d %s%s row %d -> %d (\"%s\")", Slot, Dir == 1 ? L"up" : L"down", Repeat ? L" (repeat)" : L"",
+            Old, S, P.Rows[S].Label);
+    }
+    else if (S >= 0 && S < P.NumRows)
+    {
+        Change(Slot, P.Rows[S], Dir == 3 ? -1 : 1);
+    }
+}
+
+void Accept(int Slot)
+{
+    FSlotUI& U = gUI[Slot];
+    if (!U.Open || U.Depth == 0) return;
+    FPage P; BuildPage(Slot, U.Stack[U.Depth - 1], P);
+    int S = U.Sel[U.Depth - 1];
+    if (S < 0 || S >= P.NumRows) return;
+    FRow& R = P.Rows[S];
+    Log(L"overlay: slot %d accept row %d \"%s\"", Slot, S, R.Label);
+    if (R.Kind == RK_Choice || R.Kind == RK_Slider) { Change(Slot, R, 1); return; }
+    if (R.Kind == RK_Action || R.Kind == RK_Submenu) DoAction(Slot, R);
+}
+
+int DirForKey(const wchar_t* K)
+{
+    // The left stick navigates through UTSplit_OverlayAxis (Gamepad_LeftX/LeftY, with hysteresis). The engine also emits
+    // Gamepad_LeftStick_* virtual buttons for the same motion; they are swallowed but do not navigate (no double step).
+    if (!_wcsicmp(K, L"Gamepad_DPad_Up") || !_wcsicmp(K, L"Up")) return 1;
+    if (!_wcsicmp(K, L"Gamepad_DPad_Down") || !_wcsicmp(K, L"Down")) return 2;
+    if (!_wcsicmp(K, L"Gamepad_DPad_Left") || !_wcsicmp(K, L"Left")) return 3;
+    if (!_wcsicmp(K, L"Gamepad_DPad_Right") || !_wcsicmp(K, L"Right")) return 4;
+    return 0;
+}
+
+void DirInput(int Slot, int Dir, bool Pressed)
+{
+    FSlotUI& U = gUI[Slot];
+    if (Pressed)
+    {
+        Nav(Slot, Dir, false);
+        U.HeldDir = Dir;
+        U.NextRepeat = GetTickCount64() + 400;
+    }
+    else if (U.HeldDir == Dir)
+    {
+        U.HeldDir = 0;
+    }
+}
+
+void TickRepeat(int Slot)
+{
+    FSlotUI& U = gUI[Slot];
+    if (!U.Open || !U.HeldDir) return;
+    ULONGLONG Now = GetTickCount64();
+    int N = 0;
+    while (Now >= U.NextRepeat && N < 4)   // at most a few steps per frame after a hitch
+    {
+        Nav(Slot, U.HeldDir, true);
+        U.NextRepeat += 100;
+        ++N;
+    }
+    if (Now >= U.NextRepeat) U.NextRepeat = Now + 100;
+}
+
+// ---------------------------------------------------------------------------
+// Drawing
+// ---------------------------------------------------------------------------
+const FLinearColor kAccent = { 1.f, 0.8f, 0.f, 1.f };   // UT yellow
+const FLinearColor kWhite = { 1.f, 1.f, 1.f, 1.f };
+const FLinearColor kGrey = { 0.45f, 0.45f, 0.45f, 1.f };
+const FLinearColor kLight = { 0.8f, 0.8f, 0.8f, 1.f };
+const FLinearColor kBlack = { 0.f, 0.f, 0.f, 1.f };
+const FLinearColor kPlate = { 0.f, 0.f, 0.f, 0.6f };
+const FLinearColor kSelBg = { 1.f, 0.8f, 0.f, 0.22f };
+
+struct FDraw
+{
+    void* HUD; void* Font; float Scale; float LineH;
+    float TextW(const wchar_t* T, float Mul = 1.f) const
+    {
+        FString S = Str(T); float W = 0, Ht = 0;
+        pGetTextSize(HUD, &S, &W, &Ht, Font, Scale * Mul);
+        return W;
+    }
+    void Text(const wchar_t* T, float X, float Y, FLinearColor C, float Mul = 1.f, bool Shadow = true) const
+    {
+        FString S = Str(T);
+        if (Shadow)
+        {
+            FLinearColor Sh = { 0.f, 0.f, 0.f, C.A * 0.8f };
+            float O = fmaxf(1.f, LineH * 0.05f);
+            pDrawText(HUD, &S, Sh, X + O, Y + O, Font, Scale * Mul, false);
+        }
+        pDrawText(HUD, &S, C, X, Y, Font, Scale * Mul, false);
+    }
+    void Rect(FLinearColor C, float X, float Y, float W, float Hh) const { pDrawRect(HUD, C, X, Y, W, Hh); }
+};
+
+void DrawMenu(int Slot, const FDraw& D, float CW, float CH, float U)
+{
+    FSlotUI& UI = gUI[Slot];
+    FPage P; BuildPage(Slot, UI.Stack[UI.Depth - 1], P);
+    FixSel(Slot, P, 1);
+    int Sel = UI.Sel[UI.Depth - 1];
+
+    const float RowH = 30.f * U, TitleH = 40.f * U, Pad = 12.f * U, HelpH = 26.f * U, FootH = 28.f * U;
+    float PW = fminf(CW * 0.92f, 560.f * U);
+    float PH = TitleH + Pad + P.NumRows * RowH + Pad + HelpH + FootH + Pad * 0.5f;
+    if (PH > CH * 0.96f) PH = CH * 0.96f;
+    float X0 = floorf((CW - PW) * 0.5f), Y0 = floorf((CH - PH) * 0.5f);
+    float TY = (RowH - D.LineH) * 0.5f;   // text offset inside a row
+
+    D.Rect(kPlate, X0, Y0, PW, PH);
+    D.Rect(kAccent, X0, Y0, PW, TitleH);
+    D.Text(P.Title, X0 + Pad, Y0 + (TitleH - D.LineH * 1.15f) * 0.5f, kBlack, 1.15f, false);
+
+    float Y = Y0 + TitleH + Pad;
+    for (int i = 0; i < P.NumRows; ++i, Y += RowH)
+    {
+        const FRow& R = P.Rows[i];
+        bool IsSel = (i == Sel) && Selectable(R);
+        if (IsSel)
+        {
+            D.Rect(kSelBg, X0 + 4.f * U, Y, PW - 8.f * U, RowH);
+            D.Rect(kAccent, X0 + 4.f * U, Y, 4.f * U, RowH);
+        }
+        FLinearColor C = R.Kind == RK_Disabled ? kGrey : (R.Kind == RK_Text ? kLight : (IsSel ? kAccent : kWhite));
+        D.Text(R.Label, X0 + Pad + 6.f * U, Y + TY, C);
+        wchar_t Right[96] = L"";
+        float RMul = 1.f;
+        if (R.Kind == RK_Disabled && R.Reason) { _snwprintf_s(Right, _countof(Right), _TRUNCATE, L"%s", R.Reason); RMul = 0.85f; }
+        else if (R.Kind == RK_Submenu) wcscpy_s(Right, L">");
+        else if (R.Kind == RK_Choice && R.ChoiceVal) _snwprintf_s(Right, _countof(Right), _TRUNCATE, L"<  %s  >", R.Choices[*R.ChoiceVal]);
+        else if (R.Kind == RK_Slider && R.SliderVal)
+        {
+            wchar_t V[32]; _snwprintf_s(V, _countof(V), _TRUNCATE, R.Fmt ? R.Fmt : L"%.2f", *R.SliderVal);
+            _snwprintf_s(Right, _countof(Right), _TRUNCATE, L"<  %s  >", V);
+        }
+        if (Right[0])
+        {
+            float W = D.TextW(Right, RMul);
+            D.Text(Right, X0 + PW - Pad - 6.f * U - W, Y + TY + (1.f - RMul) * D.LineH * 0.5f, R.Kind == RK_Disabled ? kGrey : C, RMul);
+        }
+    }
+
+    // Help line + footer
+    Y = Y0 + PH - Pad * 0.5f - FootH - HelpH;
+    pDrawLine(D.HUD, X0 + Pad, Y, X0 + PW - Pad, Y, FLinearColor{ 1.f, 0.8f, 0.f, 0.5f }, fmaxf(1.f, U));
+    const FRow* SR = (Sel >= 0 && Sel < P.NumRows) ? &P.Rows[Sel] : nullptr;
+    if (SR && SR->Help) D.Text(SR->Help, X0 + Pad, Y + (HelpH - D.LineH * 0.85f) * 0.5f, kLight, 0.85f);
+    Y += HelpH;
+    if (const wchar_t* Note = NoteNow(Slot))
+    {
+        D.Text(Note, X0 + Pad, Y + (FootH - D.LineH * 0.85f) * 0.5f, kAccent, 0.85f);
+    }
+    else
+    {
+        bool Change = SR && (SR->Kind == RK_Choice || SR->Kind == RK_Slider);
+        D.Text(Change ? L"A select   B back   <> change" : L"A select   B back", X0 + Pad, Y + (FootH - D.LineH * 0.85f) * 0.5f,
+               kGrey, 0.85f);
+    }
+}
+
+void DrawPlateText(const FDraw& D, const wchar_t* T, float CW, float Y, float U, FLinearColor C, float Mul)
+{
+    float W = D.TextW(T, Mul);
+    float PadX = 14.f * U, PH = D.LineH * Mul + 10.f * U;
+    float X = floorf((CW - W) * 0.5f);
+    D.Rect(kPlate, X - PadX, Y, W + 2.f * PadX, PH);
+    D.Text(T, X, Y + 5.f * U, C, Mul);
+}
+
+void DrawSlot(void* HUD, int Slot)
+{
+    FSlotUI& UI = gUI[Slot];
+    const wchar_t* Hint = HintText(Slot);
+    const wchar_t* Note = NoteNow(Slot);
+    bool NoteOn = Note != nullptr;
+    if (!UI.Open && !NoteOn && !(Hint && Hint[0])) return;
+
+    void* Canvas = *(void**)((uint8_t*)HUD + gOffCanvas);
+    if (!Canvas) return;
+    float CW = *(float*)((uint8_t*)Canvas + OFF_UCanvas_ClipX);
+    float CH = *(float*)((uint8_t*)Canvas + OFF_UCanvas_ClipY);
+    if (!gLoggedCanvas[Slot])
+    {
+        gLoggedCanvas[Slot] = true;
+        Log(L"overlay: slot %d HUD=%p Canvas=%p (PPO %u) ClipX=%.0f ClipY=%.0f", Slot, HUD, Canvas, (unsigned)gOffCanvas, CW, CH);
+    }
+    if (CW < 16.f || CH < 16.f || CW > 16384.f || CH > 16384.f) return;
+
+    float U = CH / 450.f;   // layout unit: 1 at a 450 px tall cell (two players stacked at 900p)
+    FDraw D;
+    D.HUD = HUD;
+    D.Font = pGetFont ? pGetFont(HUD, 1) : nullptr;   // UT SmallFont
+    D.Scale = 1.f;
+    float W0 = 0, H0 = 0;
+    FString Probe = Str(L"Ag");
+    pGetTextSize(HUD, &Probe, &W0, &H0, D.Font, 1.f);
+    float WantH = 21.f * U;
+    D.Scale = H0 > 1.f ? WantH / H0 : 1.f;
+    D.LineH = WantH;
+
+    if (UI.Open && UI.Depth > 0) DrawMenu(Slot, D, CW, CH, U);
+    else if (NoteOn) DrawPlateText(D, Note, CW, CH * 0.62f, U, kAccent, 0.9f);
+    if (Hint && Hint[0] && !UI.Open) DrawPlateText(D, Hint, CW, CH - D.LineH * 0.8f - 10.f * U - 16.f * U, U, kWhite, 0.8f);
+}
+
+int DefaultSlotForLP(void* LP) { return (LP && pGetControllerId) ? pGetControllerId(LP) + 1 : 0; }
+void DefaultLeave(int Slot) { Log(L"overlay: UTSplit_RequestLeave(%d) [stub: the join code removes the player]", Slot); }
+const wchar_t* DefaultHint(int Slot) { return (Slot >= 1 && Slot <= 4) ? gUI[Slot].Hint : nullptr; }
+
+// AUTHUD::PostRender()
+void HookPostRender(void* HUD)
+{
+    pOrigPostRender(HUD);
+    if (!gReady || !HUD) return;
+    void* PC = pHUDGetPC(HUD);
+    void* LP = PC ? pPCGetLP(PC) : nullptr;
+    if (!LP) return;
+    int Slot = gUTSplitSlotForLocalPlayer(LP);
+    if (Slot < 1 || Slot > 4) return;
+    TickRepeat(Slot);
+    DrawSlot(HUD, Slot);
+}
+
+bool ValidSlot(int Slot) { return Slot >= 1 && Slot <= 4; }
+} // namespace
+
+int (*gUTSplitSlotForLocalPlayer)(void* LocalPlayer) = DefaultSlotForLP;
+void (*gUTSplitLeaveHandler)(int Slot) = DefaultLeave;
+const wchar_t* (*gUTSplitJoinHintProvider)(int Slot) = DefaultHint;
+
+void UTSplit_RequestLeave(int Slot)
+{
+    Log(L"overlay: leave requested for slot %d", Slot);
+    if (gUTSplitLeaveHandler) gUTSplitLeaveHandler(Slot);
+}
+
+namespace { const wchar_t* HintText(int Slot) { return gUTSplitJoinHintProvider ? gUTSplitJoinHintProvider(Slot) : nullptr; } }
+
+void UTSplit_SetJoinHint(int Slot, const wchar_t* Text)
+{
+    if (!ValidSlot(Slot)) return;
+    wcsncpy_s(gUI[Slot].Hint, Text ? Text : L"", _TRUNCATE);
+    Log(L"overlay: slot %d join hint \"%s\"", Slot, gUI[Slot].Hint);
+}
+
+bool UTSplit_OverlayIsOpen(int Slot) { return ValidSlot(Slot) && gUI[Slot].Open; }
+void UTSplit_OverlayClose(int Slot) { if (ValidSlot(Slot)) CloseMenu(Slot, L"closed by caller"); }
+
+bool UTSplit_OverlayKey(int Slot, const wchar_t* Key, bool Pressed)
+{
+    if (!gReady || !ValidSlot(Slot) || !Key) return false;
+    FSlotUI& U = gUI[Slot];
+    bool IsStart = !_wcsicmp(Key, L"Gamepad_Special_Right");
+    if (IsStart)
+    {
+        if (Pressed)
+        {
+            if (U.Open) CloseMenu(Slot, L"Start");
+            else
+            {
+                if (!FindLPForSlot(Slot)) { Log(L"overlay: slot %d Start ignored (no local player)", Slot); return false; }
+                U.Depth = 0;
+                PushPage(Slot, P_Pause);
+                Log(L"overlay: slot %d menu opened (Start)", Slot);
+            }
+            U.StartDown = true;
+            return true;
+        }
+        bool Was = U.StartDown;
+        U.StartDown = false;
+        return Was || U.Open;
+    }
+    if (!U.Open) return false;
+    int Dir = DirForKey(Key);
+    if (Dir) DirInput(Slot, Dir, Pressed);
+    else if (Pressed && (!_wcsicmp(Key, L"Gamepad_FaceButton_Bottom") || !_wcsicmp(Key, L"Enter"))) Accept(Slot);
+    else if (Pressed && (!_wcsicmp(Key, L"Gamepad_FaceButton_Right") || !_wcsicmp(Key, L"BackSpace"))) PopPage(Slot);
+    return true;   // the open menu owns all of this player's input
+}
+
+bool UTSplit_OverlayAxis(int Slot, const wchar_t* Key, float Value)
+{
+    if (!gReady || !ValidSlot(Slot) || !Key) return false;
+    FSlotUI& U = gUI[Slot];
+    if (!U.Open) return false;
+    const float On = 0.5f, Off = 0.35f;
+    bool Y = !_wcsicmp(Key, L"Gamepad_LeftY"), X = !_wcsicmp(Key, L"Gamepad_LeftX");
+    if (!X && !Y) return true;   // swallow other axes while the menu is open
+    int& State = Y ? U.AxisYDir : U.AxisXDir;
+    int Neg = Y ? 2 : 3, Pos = Y ? 1 : 4;   // stick up (+Y) = row up; stick left (-X) = left
+    int Now = Value >= On ? Pos : (Value <= -On ? Neg : 0);
+    if (!Now && State && ((State == Pos && Value > Off) || (State == Neg && Value < -Off))) Now = State;   // hysteresis
+    if (Now != State)
+    {
+        if (State) DirInput(Slot, State, false);
+        if (Now) DirInput(Slot, Now, true);
+        State = Now;
+    }
+    return true;
+}
+
+bool Overlay_Exec(const wchar_t* Rest)
+{
+    auto Starts = [](const wchar_t* S, const wchar_t* P) { return _wcsnicmp(S, P, wcslen(P)) == 0; };
+    if (Starts(Rest, L"okey "))
+    {
+        int Slot = 0, Pressed = 0; wchar_t Key[64] = L"";
+        if (swscanf_s(Rest + 5, L"%d %63s %d", &Slot, Key, (unsigned)_countof(Key), &Pressed) >= 2)
+        {
+            bool R = UTSplit_OverlayKey(Slot, Key, Pressed != 0);   // 2 = tap (press + release)
+            if (Pressed == 2) R = UTSplit_OverlayKey(Slot, Key, false) || R;
+            Log(L"overlay: okey slot %d %s %d -> %s", Slot, Key, Pressed, R ? L"consumed" : L"passed");
+        }
+        return true;
+    }
+    if (Starts(Rest, L"oaxis "))
+    {
+        int Slot = 0; float V = 0; wchar_t Key[64] = L"";
+        if (swscanf_s(Rest + 6, L"%d %63s %f", &Slot, Key, (unsigned)_countof(Key), &V) == 3)
+        {
+            bool R = UTSplit_OverlayAxis(Slot, Key, V);
+            Log(L"overlay: oaxis slot %d %s %.2f -> %s", Slot, Key, V, R ? L"consumed" : L"passed");
+        }
+        return true;
+    }
+    if (Starts(Rest, L"opage "))   // dev only: utsplit.opage <slot> dev (the test page is not in the shipping menu)
+    {
+        wchar_t* End = nullptr;
+        int Slot = (int)wcstol(Rest + 6, &End, 10);
+        while (End && *End == L' ') ++End;
+        bool Dev = End && (!_wcsnicmp(End, L"dev", 3) || !_wcsnicmp(End, L"test", 4));
+        if (ValidSlot(Slot) && Dev) { if (!gUI[Slot].Open) gUI[Slot].Depth = 0; PushPage(Slot, P_Test); }
+        else Log(L"usage: utsplit.opage <slot 1..4> dev");
+        return true;
+    }
+    if (Starts(Rest, L"note "))
+    {
+        wchar_t* End = nullptr;
+        int Slot = (int)wcstol(Rest + 5, &End, 10);
+        float Sec = End ? (float)wcstod(End, &End) : 3.f;
+        while (End && *End == L' ') ++End;
+        SetNote(Slot, End ? End : L"", Sec > 0 ? Sec : 3.f);
+        return true;
+    }
+    if (Starts(Rest, L"hint"))
+    {
+        wchar_t* End = nullptr;
+        int Slot = (int)wcstol(Rest + 4, &End, 10);
+        while (End && *End == L' ') ++End;
+        UTSplit_SetJoinHint(Slot, End ? End : L"");
+        return true;
+    }
+    return false;
+}
+
+int Overlay_Prepare(funchook* Hooks, const FOverlayHost& Host)
+{
+    H = Host;
+    HMODULE Eng = GetModuleHandleW(L"UE4-Engine-Win64-Shipping.dll");
+    HMODULE UT = GetModuleHandleW(L"UE4-UnrealTournament-Win64-Shipping.dll");
+    PPO_t PPOCanvas = nullptr;
+    bool Ok = true;
+    Ok &= Resolve(pOrigPostRender, UT, "?PostRender@AUTHUD@@UEAAXXZ");
+    Ok &= Resolve(PPOCanvas, Eng, "?__PPO__Canvas@AHUD@@SAIXZ");
+    Ok &= Resolve(pHUDGetPC, Eng, "?GetOwningPlayerController@AHUD@@IEBAPEAVAPlayerController@@XZ");
+    Ok &= Resolve(pPCGetLP, Eng, "?GetLocalPlayer@APlayerController@@QEBAPEAVULocalPlayer@@XZ");
+    Ok &= Resolve(pGetControllerId, Eng, "?GetControllerId@ULocalPlayer@@QEBAHXZ");
+    Ok &= Resolve(pDrawRect, Eng, "?DrawRect@AHUD@@QEAAXUFLinearColor@@MMMM@Z");
+    Ok &= Resolve(pDrawText, Eng, "?DrawText@AHUD@@QEAAXAEBVFString@@UFLinearColor@@MMPEAVUFont@@M_N@Z");
+    Ok &= Resolve(pDrawLine, Eng, "?DrawLine@AHUD@@QEAAXMMMMUFLinearColor@@M@Z");
+    Ok &= Resolve(pGetTextSize, Eng, "?GetTextSize@AHUD@@QEBAXAEBVFString@@AEAM1PEAVUFont@@M@Z");
+    Ok &= Resolve(pFindLP, Eng, "?FindLocalPlayerFromControllerId@UGameInstance@@QEBAPEAVULocalPlayer@@H@Z");
+    Ok &= Resolve(pFirstLP, Eng, "?GetFirstGamePlayer@UGameInstance@@QEBAPEAVULocalPlayer@@XZ");
+    Resolve(pGetFont, UT, "?GetFontFromSizeIndex@AUTHUD@@UEBAPEAVUFont@@H@Z");   // optional (null font = engine medium)
+    Resolve(pSwitchTeam, UT, "?ServerSwitchTeam_Implementation@AUTPlayerController@@UEAAXXZ");
+    Resolve(pSuicide, UT, "?ServerSuicide_Implementation@AUTPlayerController@@UEAAXXZ");
+    Resolve(pReturnToMainMenu, UT, "?ReturnToMainMenu@UUTLocalPlayer@@UEAAXXZ");
+    if (!Ok) { Log(L"overlay: disabled (missing exports)"); return -1; }
+    gOffCanvas = PPOCanvas();
+    for (int i = 1; i <= 4; ++i) { gUI[i].TestSlider = 1.f; }
+    int R = funchook_prepare(Hooks, (void**)&pOrigPostRender, (void*)&HookPostRender);
+    gReady = (R == 0) && gOffCanvas > 0 && gOffCanvas < 0x2000;
+    Log(L"overlay: prepare PostRender=%d AHUD::Canvas offset 0x%x font=%p switch=%p suicide=%p menu=%p -> %s", R,
+        (unsigned)gOffCanvas, pGetFont, pSwitchTeam, pSuicide, pReturnToMainMenu, gReady ? L"ready" : L"OFF");
+    return R;
+}

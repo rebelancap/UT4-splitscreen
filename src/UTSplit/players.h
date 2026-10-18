@@ -22,6 +22,9 @@ bool Players_ShouldSwallowPad(int Pad);                  // unowned pad in kbm m
 int  Players_EffectiveControllerId(int Pad);             // Pad + 1 with the kbm offset, else Pad
 int  Players_OwnerSlot(int Pad);                         // 1..4, 0 = no player
 int  Players_SlotForControllerId(int ControllerId);      // tracked/reserved slot, else the slot a new player would get
+int  Players_SlotForLocalPlayer(void* LocalPlayer);      // 1..4 by LP / ControllerId (not by view cell), 0 = unknown
+void Players_RequestLeave(int Slot);                     // deferred to the next Tick (never removes inside an input hook)
+void Players_WireOverlay();                              // install the overlay hooks (slot map, leave, join hint)
 
 // ---- Overlay API (drawing is overlay.cpp's job) ----
 void           UTSplit_Note(int Slot, const wchar_t* Text, float Seconds);  // a short note in that player's view

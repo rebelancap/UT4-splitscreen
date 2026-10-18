@@ -13,6 +13,7 @@
 
 #include "players.h"
 #include "input.h"
+#include "overlay.h"
 
 typedef void* (*GIFindLocalPlayer_t)(void* GameInstance, int ControllerId);
 typedef void* (*GIGetFirstGamePlayer_t)(void* GameInstance);
@@ -55,6 +56,9 @@ struct FPadJoin
     bool      StartSwallowLogged;
 };
 static FPadJoin gPadJ[UTS_MAX_PADS];
+
+// Leave requests from the overlay ("Leave game" confirmed), done in Players_Tick
+static bool gLeaveReq[UTS_MAX_SLOTS + 1];
 
 // Pending reservation while CreateLocalPlayer runs (GetNickname is called inside it)
 static int gPendingSlot = 0, gPendingCid = -1;
@@ -290,6 +294,8 @@ static void FreeSlot(int s, const wchar_t* Why)
 {
     UTSplit_Log(L"slot P%d freed (ControllerId %d): %s", s, gSlot[s].ControllerId, Why);
     gSlot[s] = FSlotInfo{};
+    gLeaveReq[s] = false;
+    UTSplit_OverlayClose(s);   // no menu may outlive its player
 }
 
 static void DoJoin(int Pad)
@@ -331,6 +337,25 @@ static void DoJoin(int Pad)
     UTSplit_Note(s, Msg, 3.0f);
 }
 
+static void LeaveSlot(int s, const wchar_t* How)
+{
+    if (s < 2 || s > UTS_MAX_SLOTS || !gSlot[s].Used || gSlot[s].Missing || !gGI) return;
+    int Cid = gSlot[s].ControllerId;
+    bool Ok = UTSplit_RemovePlayer(gGI, Cid);
+    if (Ok)
+    {
+        wchar_t Msg[64];
+        _snwprintf_s(Msg, _countof(Msg), _TRUNCATE, L"Player %d left", s);
+        UTSplit_Log(L"P%d LEFT: ControllerId %d (%s)", s, Cid, How);
+        FreeSlot(s, L"left");
+        UTSplit_Note(1, Msg, 3.0f);
+    }
+    else
+    {
+        UTSplit_Log(L"leave FAILED for P%d (ControllerId %d)", s, Cid);
+    }
+}
+
 static void DoLeave(int Pad)
 {
     int s = Players_OwnerSlot(Pad);
@@ -340,20 +365,49 @@ static void DoLeave(int Pad)
         return;
     }
     if (!s) return;
-    int Cid = gSlot[s].ControllerId;
-    bool Ok = UTSplit_RemovePlayer(gGI, Cid);
-    if (Ok)
+    wchar_t How[64];
+    _snwprintf_s(How, _countof(How), _TRUNCATE, L"pad %d Back+Start %d ms", Pad, gLeaveHoldMs);
+    LeaveSlot(s, How);
+}
+
+void Players_RequestLeave(int Slot)
+{
+    if (Slot < 2 || Slot > UTS_MAX_SLOTS || !gSlot[Slot].Used)
     {
-        wchar_t Msg[64];
-        _snwprintf_s(Msg, _countof(Msg), _TRUNCATE, L"Player %d left", s);
-        UTSplit_Log(L"P%d LEFT: pad %d, ControllerId %d (Back+Start %d ms)", s, Pad, Cid, gLeaveHoldMs);
-        FreeSlot(s, L"left");
-        UTSplit_Note(1, Msg, 3.0f);
+        UTSplit_Log(L"leave request for P%d ignored (%s)", Slot, Slot == 1 ? L"P1 ends the game instead" : L"no player");
+        return;
     }
-    else
-    {
-        UTSplit_Log(L"leave FAILED for P%d (ControllerId %d)", s, Cid);
-    }
+    gLeaveReq[Slot] = true;
+    UTSplit_Log(L"leave: P%d requested from its menu; removing on the next tick", Slot);
+}
+
+int Players_SlotForLocalPlayer(void* LP)
+{
+    if (!LP) return 0;
+    for (int s = 1; s <= UTS_MAX_SLOTS; ++s)
+        if (gSlot[s].Used && gSlot[s].LP == LP) return s;
+    int Cid = pGetControllerId ? pGetControllerId(LP) : -1;
+    int s = SlotOfCid(Cid);
+    if (s) return s;
+    if (gGI && pGetFirstGamePlayer && pGetFirstGamePlayer(gGI) == LP) return 1;
+    return 0;
+}
+
+// Overlay join-hint provider: the hint is drawn only in P1's view (bottom centre), while the decision says so.
+static const wchar_t* HintForSlot(int Slot)
+{
+    if (Slot != 1) return nullptr;
+    for (int Pad = 0; Pad < UTS_MAX_PADS; ++Pad)
+        if (const wchar_t* T = UTSplit_JoinHintText(Pad)) return T;
+    return UTSplit_JoinHintText(-1);
+}
+
+void Players_WireOverlay()
+{
+    gUTSplitSlotForLocalPlayer = &Players_SlotForLocalPlayer;
+    gUTSplitLeaveHandler = &Players_RequestLeave;
+    gUTSplitJoinHintProvider = &HintForSlot;
+    UTSplit_Log(L"players: overlay wired (slot by LP/ControllerId, leave -> RemoveLocalPlayer, hint in P1's view)");
 }
 
 // Track local players the engine has (pre-joined via -utsplit=N, utsplit.add, re-added after travel).
@@ -432,6 +486,10 @@ void Players_Tick(void* ViewportClient, void* GI, void* World)
             else FreeSlot(s, L"re-add after travel failed");
         }
     }
+
+    // Leave requests from the overlay menus
+    for (int s = 2; s <= UTS_MAX_SLOTS; ++s)
+        if (gLeaveReq[s]) { gLeaveReq[s] = false; LeaveSlot(s, L"menu: Leave game"); }
 
     // Synthetic hold releases
     for (FHold& H : gHolds)

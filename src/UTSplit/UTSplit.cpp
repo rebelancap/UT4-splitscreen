@@ -19,6 +19,7 @@
 #include "version.h"
 #include "input.h"
 #include "players.h"
+#include "overlay.h"
 
 // ---------------------------------------------------------------------------
 // Minimal UE4 ABI pieces
@@ -124,20 +125,15 @@ static GSGetMatchState_t      pGetMatchState;
 static FNameToString_t        pFNameToString;
 static wchar_t                gMatchState[64];
 typedef bool (*GMBool_t)(void* GameMode);
-static GMBool_t               pOrigReadyToStart;
 typedef bool (*WorldIsPaused_t)(const void* World);
-typedef void (*LPShowMenu_t)(void* LP, const FString* Params);
 typedef void*(*WorldGetAuthGameMode_t)(const void* World);
 static WorldIsPaused_t        pWorldIsPaused;
-static LPShowMenu_t           pOrigShowMenu;
 static PCVoid_t               pHideMenu;           // UUTLocalPlayer::HideMenu (void(this))
 static GMBool_t               pClearPause;         // AGameModeBase::ClearPause
 static WorldGetAuthGameMode_t pGetAuthGameMode;
 static int                    gPausedLast = -1;
 static int                    gUnpauseTries = 0;
 static ULONGLONG              gUnpauseMs = 0;
-static int                    gReadyCalls = 0, gReadyLast = -1;
-static ULONGLONG              gReadyLogMs = 0;
 
 static FNameBuf  gLogCategory;
 static bool      gLogCategoryOk = false;
@@ -154,7 +150,7 @@ static int64_t gWorldTick = 0;   // tick at which the current world appeared
 static int gPadOffset = 1;       // -utsplit_p1=kbm (default, 1: P1 = keyboard/mouse, pad N -> player N+1) | pad (0: pad 0 = P1)
 static int gAutoStart = 0;       // -utsplit_start=1: close the pre-match menu (it pauses standalone), ready every local player, spawn late joiners
 static wchar_t gNames[4][64];    // [1..3] names for ControllerId 1..3 (-utsplit_names=a,b,c)
-static wchar_t gCmdList[1024];   // -utsplit_cmds=cmd1,cmd2,...  (run after the match is in progress)
+static wchar_t gCmdList[4096];   // -utsplit_cmds=cmd1,cmd2,...  (run after the match is in progress)
 static int gCmdDelayS = 20;      // -utsplit_cmddelay=<s> after match in progress
 static int gCmdGapS = 8;         // -utsplit_cmdgap=<s> between commands
 
@@ -176,7 +172,7 @@ static ULONGLONG gLastBeatMs = 0;
 static bool      gWarmupFallbackDone = false;
 static int       gCmdNext = 0;      // index into gCmds
 static ULONGLONG gCmdNextMs = 0;
-static wchar_t   gCmds[16][128];
+static wchar_t   gCmds[64][160];
 static int       gNumCmds = 0;
 
 // PlayerState -> forced name (extra local players only)
@@ -417,26 +413,6 @@ static void TakeShot(void* ViewportClient, const wchar_t* Args)
 static void* gViewportClient = nullptr;
 static bool HookExec(void* This, void* World, const wchar_t* Cmd, void* Ar);
 
-// UUTLocalPlayer::ShowMenu(const FString&) (diagnostic pass-through: the menu pauses a standalone match)
-static void HookShowMenu(void* LP, const FString* Params)
-{
-    Log(L"ShowMenu(LP=%p ControllerId=%d, \"%s\")", LP, pGetControllerId ? pGetControllerId(LP) : -1, Params ? FStr(*Params) : L"");
-    pOrigShowMenu(LP, Params);
-}
-
-// AUTGameMode::ReadyToStartMatch_Implementation (diagnostic pass-through)
-static bool HookReadyToStart(void* GM)
-{
-    bool R = pOrigReadyToStart(GM);
-    ++gReadyCalls;
-    ULONGLONG Now = GetTickCount64();
-    if ((int)R != gReadyLast || Now - gReadyLogMs > 10000)
-    {
-        Log(L"ReadyToStartMatch(GM=%p) -> %d (calls=%d)", GM, R ? 1 : 0, gReadyCalls);
-        gReadyLast = R; gReadyLogMs = Now;
-    }
-    return R;
-}
 
 static void RunCommand(void* World, const wchar_t* Cmd)
 {
@@ -661,7 +637,7 @@ static bool HookExec(void* This, void* World, const wchar_t* Cmd, void* Ar)
             {
                 if (gViewportClient) TakeShot(gViewportClient, L"");
             }
-            else if (Players_Exec(Rest))
+            else if (Players_Exec(Rest) || Overlay_Exec(Rest))
             {
             }
             else
@@ -771,10 +747,10 @@ public:
         gCmdGapS = ParseIntParam(CmdLine, L"-utsplit_cmdgap", 8);
         if (gCmdList[0])
         {
-            wchar_t Tmp[1024];
+            static wchar_t Tmp[4096];
             wcscpy_s(Tmp, gCmdList);
             wchar_t* Ctx = nullptr;
-            for (wchar_t* T = wcstok_s(Tmp, L",", &Ctx); T && gNumCmds < 16; T = wcstok_s(nullptr, L",", &Ctx))
+            for (wchar_t* T = wcstok_s(Tmp, L",", &Ctx); T && gNumCmds < 64; T = wcstok_s(nullptr, L",", &Ctx))
                 wcsncpy_s(gCmds[gNumCmds++], T, _TRUNCATE);
         }
 
@@ -813,9 +789,7 @@ public:
         Ok &= Resolve(pServerToggleWarmup, gUT, "?ServerToggleWarmup_Implementation@AUTPlayerController@@UEAAXXZ");
         Ok &= Resolve(pGetMatchState, gEngine, "?GetMatchState@AGameState@@QEBA?AVFName@@XZ");
         Ok &= Resolve(pFNameToString, gCore, "?ToString@FName@@QEBAXAEAVFString@@@Z");
-        Ok &= Resolve(pOrigReadyToStart, gUT, "?ReadyToStartMatch_Implementation@AUTGameMode@@UEAA_NXZ");
         Ok &= Resolve(pWorldIsPaused, gEngine, "?IsPaused@UWorld@@QEBA_NXZ");
-        Ok &= Resolve(pOrigShowMenu, gUT, "?ShowMenu@UUTLocalPlayer@@UEAAXAEBVFString@@@Z");
         Ok &= Resolve(pHideMenu, gUT, "?HideMenu@UUTLocalPlayer@@UEAAXXZ");
         Ok &= Resolve(pClearPause, gEngine, "?ClearPause@AGameModeBase@@UEAA_NXZ");
         Ok &= Resolve(pGetAuthGameMode, gEngine, "?GetAuthGameMode@UWorld@@QEBAPEAVAGameModeBase@@XZ");
@@ -832,14 +806,15 @@ public:
         int R4 = funchook_prepare(gHooks, (void**)&pOrigGetNickname, (void*)&HookGetNickname);
         int R5 = funchook_prepare(gHooks, (void**)&pOrigValidatePlayerName, (void*)&HookValidatePlayerName);
         int R6 = funchook_prepare(gHooks, (void**)&pOrigSetPlayerName, (void*)&HookSetPlayerName);
-        int R7 = funchook_prepare(gHooks, (void**)&pOrigReadyToStart, (void*)&HookReadyToStart);
-        int R8 = funchook_prepare(gHooks, (void**)&pOrigShowMenu, (void*)&HookShowMenu);
         Players_Init(CmdLine, gWantPlayers, gPadOffset);
         int R9 = Input_PrepareHooks(gHooks);   // non-fatal: join/leave need it, the rest does not
-        int R3 = (R8 == 0 && R7 == 0 && R1 == 0 && R2 == 0 && R4 == 0 && R5 == 0 && R6 == 0) ? funchook_install(gHooks, 0) : -100;
+        FOverlayHost OvHost = { &Log, []() -> void* { return gViewportClient ? pVPGetGameInstance(gViewportClient) : nullptr; } };
+        int R10 = Overlay_Prepare(gHooks, OvHost);   // overlay is optional: a failure only disables it
+        Players_WireOverlay();   // M1: overlay <-> players (slot map, leave, hint)
+        int R3 = (R1 == 0 && R2 == 0 && R4 == 0 && R5 == 0 && R6 == 0) ? funchook_install(gHooks, 0) : -100;
         Log(L"hooks: prepare Tick=%d Exec=%d GetNickname=%d ValidatePlayerName=%d SetPlayerName=%d install=%d (%S)",
             R1, R2, R4, R5, R6, R3, R3 == 0 ? "ok" : funchook_error_message(gHooks));
-        Log(L"hooks: input (InputKey/InputAxis) prepare=%d", R9);
+        Log(L"hooks: input (InputKey/InputAxis) prepare=%d, overlay (PostRender) prepare=%d", R9, R10);
         if (R3 == 0 && gWantPlayers >= 1) ApplyPadMode(L"startup");
         if (R3 != 0)
         {
