@@ -1,0 +1,25 @@
+M2 T1 match options (0.0.0.6), 2026-10-17. Windowed 1280x720, -utsplit=1 -utsplit_p1=pad -utsplit_start=1,
+start map DM-Chill?Game=DM?BotFill=3?TimeLimit=0?ForceRespawn=1. Launched by schtasks /it (task utsplit-m2t1 deleted).
+Generator: mkrun.py (engine InputKey path, pad 0 = P1, pad 1 = P2). Up 23:24:22-23:30:08 (about 6 min), killed by the
+agent; no crash, no engine Error lines. Logs: run1/UTSplit.log, run1/UnrealTournament.log; run1/matchopts.txt = the
+last-used file as written by the plugin (removed from Documents afterwards). PNGs stay local (gitignored).
+
+run1
+  P2 joined from pad 1 (hold A, Guest).
+  01 pad 0 Start, Down, A -> "Match options" (live values read from the DM game; "On leaving: nothing changes")
+  02 Game type -> Team Deathmatch (next); time/goal to TDM defaults
+  03 Change map -> DM-Chiller (next)
+  04 Bots 1 -> 2, Instagib On (next); Weapon arena greyed "(instagib)"
+     B -> log: ONE travel: open DM-Chiller?Game=/Script/UnrealTournament.UTTeamDMGameMode?TimeLimit=15?GoalScore=0?
+        BotFill=4?Difficulty=3?ForceRespawn=1?RespawnWait=2?StartArmor=1?BalanceTeams=1?Mutator=Instagib
+        UnrealTournament.log LoadMap shows the same options. "travel: P2 kept its local player", auto start re-armed,
+        both ready, match IN PROGRESS 17 s after the load, all 2 local players have pawns; commands resumed after 20 s.
+  05 new map, 2 views, instagib rifles
+  06 P1 holds Back (ShowScores): TEAM DEATHMATCH in DM-CHILLER, Riker + Jakob (2 bots) vs Player 2 + rebelancap
+  07 page again: "On leaving: nothing changes", DM-Chiller (now), Team Deathmatch, 15 min, Bots 2 (live mutators:
+     Mutator_Instagib_C)
+  08 Save match settings... -> keyboard; 09 "test"; Start -> matchsets\test.txt saved (log)
+  10 Reset to defaults -> pending: no BotFill (Auto), no Instagib, RespawnWait 2 (log)
+  11 Select match settings list; 12 "test" loaded -> pending identical to the saved values again (log)
+  13 Delete test? (Delete selected) -> deleted (log), 14 back on the page; B -> "page left; nothing to restart"
+  15 idle, 2 views

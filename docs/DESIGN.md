@@ -370,73 +370,59 @@ and the four axis configs with DeadZone 0.25 — buttons may be only in
 ---------------------------------------------------------------------------
 ## 6. Match options page (P1, standalone)
 
-### 6.1 Game modes (verified `DisplayName` in source; class paths = `/Script/UnrealTournament.<Class>`)
-| Row value | Class | Notes |
-|---|---|---|
-| Deathmatch | UTDMGameMode | `?Game=DM` short alias works (S1 used it) |
-| Team Deathmatch | UTTeamDMGameMode | `?Game=TDM`? UNVERIFIED alias; use the class path |
-| Capture the Flag | UTCTFGameMode | `HalftimeDuration` |
-| Duel | UTDuelGame | 2 players |
-| Duel Showdown / Showdown | UTShowdownGame / UTTeamShowdownGame | round-based |
-| Blitz | UTFlagRunGame | round-based, `Boost`, powerup kill counts |
+### 6.1 Game modes (built in M2 T1, `src/UTSplit/matchopts.cpp`; class paths = `/Script/UnrealTournament.<Class>`)
+| Row value | Class | Map prefix | Notes |
+|---|---|---|---|
+| Deathmatch | UTDMGameMode | DM- | |
+| Team Deathmatch | UTTeamDMGameMode | DM- | `?Game=TDM` alias exists (DefaultEngine.ini `GameModeClassAliases`) |
+| Capture the Flag | UTCTFGameMode | CTF- | `?TimeLimit` is the whole match; InitGame halves it per half |
+| Duel | UTDuelGame | DM- | |
+| Duel Showdown | UTShowdownGame | DM- | (DESIGN said "Duel Showdown / Showdown" the other way round) |
+| Showdown | UTTeamShowdownGame | DM- | round-based |
+| Blitz | UTFlagRunGame | **FR-** | round-based (DESIGN omitted the FR prefix) |
+There is no C++ Elimination mode (only community blueprint mutators/HUDs mention it); not listed.
 
 ### 6.2 URL options parsed by `AUTGameMode::InitGame` (verified)
-`TimeLimit`, `GoalScore`, `BotFill` (humans count toward it) / `Bots`
-(extra bots, `+1`), `Difficulty` (0..7; UT UI words: Novice … Inhuman —
-UNVERIFIED label list), `ForceRespawn`, `RespawnWait`, `RequireReady`,
-`MaxPlayerWait`, `ForceNoBots`, `MaxPlayers`, `Mutator=a,b`, `StartArmor`,
-`VSAI`; team modes: `NumTeams`, `BotTeam`, `BalanceTeams`, `MercyScore`;
-CTF: `HalftimeDuration`; round games: `RoundLives`, `FlagDelay`,
-`PerPlayerLives`, `OwnFlag`, `FlagReturn`, `SlowFC`; Showdown:
-`XRayBreaker`, `PowerupBreaker`.
+`TimeLimit` (minutes), `GoalScore`, `BotFill` (**humans count toward it**; `BotFill` 0 or absent = UT fills a
+standalone match itself, so "no bots" needs `ForceNoBots=1`) / `Bots` (= BotFill N+1, assumes one human),
+`Difficulty` (0..7: Novice, Average, Experienced, Skilled, Adept, Masterful, Inhuman, Godlike — `GetBotSkillName`),
+`ForceRespawn`, `RespawnWait` (int s), `StartArmor` (**bool**, not an amount), `MaxPlayerWait`, `ForceNoBots`, `VSAI`,
+`Mutator=a,b` (short names resolve to blueprint asset `Mutator_<a>` or native `UTMutator_<a>`); team modes
+`BalanceTeams`, `NumTeams`, `BotTeam`, `MercyScore`; CTF `HalftimeDuration`; Showdown `XRayBreaker`, `PowerupBreaker`.
+Not a URL option: team damage (`AUTTeamGameMode::TeamDamagePct`, a reflected field — the plugin writes it after its
+own travel).
 
-### 6.3 Rows (reference §4.2 pruned)
-| # | Row | Values | Applies |
-|---|---|---|---|
-| 1 | Restart match | action: `open <current URL>` | now |
-| 2 | Change map | list (§6.5) | on exit |
-| 3 | Game type | §6.1 | on exit |
-| 4 | Time limit | None, 5..60 by 5 (`TimeLimit`) | on exit (field write = UNVERIFIED offset; keep on-exit) |
-| 5 | Goal score / Capture limit | None, 1..100 (`GoalScore`) | on exit |
-| 6 | Instagib | Off/On → `?Mutator=Instagib` (UT resolves the short name through its mutator asset list, `AddMutator`) | on exit |
-| 7 | Weapon arena | Default, one "X only" per weapon → `Mutator=WeaponArena` + its config (UNVERIFIED how the arena weapon is passed; `AUTMutator_WeaponArena` has a config class — read before M2) | on exit |
-| 8 | Bots | Off, 1..15 (`BotFill` = humans + n; we compute from live human count) | on exit (bot add/remove "now" needs `AddBot` export — UNVERIFIED) |
-| 9 | Bot skill | 0..7 (`Difficulty`) | on exit |
-| 10 | Force respawn | Off/On (`ForceRespawn`) | on exit |
-| 11 | Respawn wait | Default, 0..10 s (`RespawnWait`) | on exit |
-| 12 | Game speed | 50..200 % → `Mutator=GameSpeed` (`AUTMutator_GameSpeed`, config value UNVERIFIED) | on exit |
-| 13 | Big head | Off/On → `Mutator=BigHead` (UNVERIFIED that a BigHead mutator ships; it is referenced in rulesets) | on exit |
-| 14 | Start armor | Default, 0..100 (`StartArmor`) | on exit |
-| 15 | Team balance / Mercy score (team modes) | `BalanceTeams`, `MercyScore` | on exit |
-| 16 | Reset to defaults | | |
-| 17 | Select / Save / Delete match settings | text files `Saved\UTSplit\matchsettings\<key>.txt` | on exit |
+### 6.3 Rows (as built)
+On leaving line ("On leaving: nothing changes / restart on <map> / restart as <mode> / with the new settings"), Restart
+match (now: one travel with the shown settings), Change map (<> cycles the mode's maps, A opens the list; "(now)" /
+"(next)"), Game type (time limit and goal reset to the new mode's class defaults), Time limit (None, 1-5, 10..60),
+Goal score / Frag / Capture limit / Rounds to win (None, 1..100), Bots (Auto, Off, 1..15), Bot skill, Force respawn,
+Respawn wait (0..10 s), Start with armor, Balance teams + Team damage (Off/50%/100%) greyed "team games only", Instagib
+(`Mutator=Instagib`, blueprint Mutator_Instagib), Weapon arena (`Mutator=WeaponArena?ArenaWeaponPath=<weapon class
+path>`, greyed "(instagib)" when Instagib is on; all 12 weapon paths were found in the asset registry), Game speed
+(`Mutator=GameSpeed?GameSpeed=<f>`, UT clamps 0.5-2.0), Big head (`Mutator=BigHead`, ships), Reset to defaults (every row
+to the mode's class default object; map and game type stay), Select / Save... / Delete match settings.
+Values on entry are read from the **running** game mode by UE reflection (not from our file), so "(now)" is honest.
+Shipped mutator assets seen in the scan (for later rows): AddImpactHammer, AddTrans, AllowBehindView, BigHead,
+FriendlyFire, Instagib, LowGrav, WeaponsStayOff/On, LeapFrag, LetsBounce (+ UT4UU/community ones on Austin's install).
 
-Dropped from the reference (no UT lever): infinite ammo, self-damage,
-god mode (UT has `God` cheat but cheats are off in shipping — UNVERIFIED),
-player health, low gravity (no stock mutator), power-ups off, quad, wave
-respawn, UrT rounds, game volume (lives in UT's own settings).
+### 6.4 Apply semantics (verified run1, `work/m2/t1/`)
+Leaving the page (B, Start, or closing the menu) with any difference from the live game → exactly one
+`open <Map>?Game=<class>?TimeLimit=..?GoalScore=..?BotFill=..|ForceNoBots=1?Difficulty=..?ForceRespawn=..?RespawnWait=..
+?StartArmor=..[?BalanceTeams=..][?Mutator=..][?ArenaWeaponPath=..][?GameSpeed=..]` through `UUTGameEngine::Exec`, on the
+next tick, after P1's menu closes. **Local players survive `open` travel** (DESIGN's "the plugin must re-add P2..P4"
+was wrong; players.cpp's re-add path is only a fallback). `-utsplit_start=1` re-arms after every travel.
+"Now" rows — exported setters exist (DESIGN said none): Time limit and Goal score in DM/TDM/Duel
+(`AUTGameState::SetTimeLimit` + `SetRemainingTime` keeping the elapsed time, `SetGoalScore`, plus the game mode's
+reflected `TimeLimit`/`GoalScore`), Bots (`AUTGameMode::SetBotCount`, BotFillCount = NumPlayers + n) — only while the
+pending game type is the running one. Everything else is on exit. Last used options:
+`Saved\UTSplit\matchopts.txt`; `-utsplit_map=last` opens them. Saved sets: `Saved\UTSplit\matchsets\<key>.txt`.
 
-### 6.4 Apply semantics
-Leaving the page with any "on exit" change → exactly one
-`open <Map>?Game=<class>?TimeLimit=..?...` through the Exec hook path
-(S1's `-utsplit_map` mechanism), which re-creates the world and players:
-**the plugin must re-add P2..P4 after the travel** (S1 already tracks the
-world pointer per tick; on a new non-menu world, re-create the joined
-slots with their ControllerIds and re-apply profiles/names). The rows apply
-"now" only where an exported setter exists (none in M2 — all on exit).
-Settings persist in `Saved\UTSplit\matchsettings\_last.txt` and are used
-when P1 starts a match through our menu; UT's own "Create match" UI is
-untouched.
-
-### 6.5 Map list
-`GetAllAssetData(UWorld::StaticClass(), TArray<FAssetData>&, bool
-bRequireEntitlements)` is **exported** from the UT module (used by
-`UUTGameInstance` and `SUTCreateGamePanel`). `FAssetData` layout is
-UNVERIFIED header-free (PackageName FName, AssetName FName, TagsAndValues
-map with `MapInfo_Title`…); M2 task: read `AssetData.h` (4.15) + Ghidra
-once, extract PackageName/AssetName, filter by prefix (DM-, CTF-, …) per
-game mode (`AUTGameMode::MapPrefix`, e.g. "DM"). Fallback: a static list in
-`Saved\UTSplit\maps.txt` seeded from the first scan's log.
+### 6.5 Map list (verified)
+`GetAllAssetData(UWorld::StaticClass(), Arr, false)` works header-free; FAssetData (4.15 shipping) is 0x58 bytes: six
+FNames (ObjectPath, PackageName, PackagePath, GroupNames, AssetName, AssetClass), TSharedMapView (16), ChunkIDs
+TArray, PackageFlags. One scan per process (the array is leaked on purpose: no FAssetData destructor header-free).
+Austin's install lists 129 maps (stock + community), so the list page shows at most 63 per mode; <> cycling covers all.
 
 ---------------------------------------------------------------------------
 ## 7. Splitscreen settings page (P1; also Start at the main menu if a HUD exists there — §2.2)

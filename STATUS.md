@@ -2,6 +2,11 @@
 
 ## Current state
 
+**M2 T1 match options is on `main` (2026-10-17, build 0.0.0.6, branch `m2-match`).** P1's pause page has "Match
+options": map / game type / time / goal / bots / skill / respawn / armor / team rows / Instagib / Weapon arena / Game
+speed / Big head, Reset to defaults and saved sets. Leaving with changes restarts once via `open <URL>`; Time limit,
+Goal score (DM/TDM/Duel) and Bots apply at once. Verified in a windowed run (`work/m2/t1/SHOTS.txt`). Details: DESIGN §6.
+
 **M1 T1–T4 are on `main` (2026-10-17, build 0.0.0.5, installed in `Plugins\UTSplit`).** Join/leave, the per-player
 overlay and profiles v1 run as one build.
 
@@ -32,26 +37,24 @@ S1/S2/T1 facts still hold:
 
 ## Last round
 
-M1 T4 profiles v1 (2026-10-17, Opus executor), branch `m1-profiles` merged into `main`, build 0.0.0.5.
+M2 T1 match options (2026-10-17, Opus executor), branch `m2-match`, build 0.0.0.6, merged into `main`.
 
-- **Code:** new `profiles.cpp/.h` (store, slots, UT apply, save guards). `players.cpp`: hold A reserves the slot and
-  opens the picker; `FinishJoin` runs on the next tick (name set before `CreateLocalPlayer`, then the profile
-  duplicate). `overlay.cpp`: picker, 5x10 keyboard, Profile/Delete pages, scrolling for long lists, a reserved slot's
-  picker drawn by P1's HUD. `input.cpp`: a pad with an open picker is routed to it. `UTSplit.cpp`:
-  `UTSplit_SetSlotName` bridge into the existing GetNickname/SetPlayerName name path.
-- **Run1** (windowed, about 4 min, no crash, no engine errors), all passed:
-  - picker at join; New profile -> keyboard -> "Ann" -> P2 joined as Ann (scoreboard shows Ann);
-  - the log shows UT's own profile object replaced by the duplicate, and ApplyAllSettings done;
-  - Profile page: Invert On and FOV 110 applied at once, and `ann.txt` was autosaved after each;
-  - Leave, then hold A: the picker preselects Ann. B cancels (no player). Hold A, then Guest: "Player 2".
-  - `user_profile_2.local` hash and mtime did not change.
-- **DESIGN corrections** (written into §3.1/§3.3):
-  - UT already gives every extra local player its own profile object, loaded from `user_profile_2.local`, so the
-    "null pointer crash" premise was wrong. The real risk was P2 saving over P1's file.
-  - `AUTBasePlayerController::SetName` is an empty stub.
-  - `SetGamepadSensitivityRight` and the `FOV` exec both write global ini files, so neither is used.
-  - Field offsets come from UE reflection, not Ghidra.
-  - The `PlayerAdded` hook was not needed.
+- **Code:** new `matchopts.cpp/.h`. `overlay.cpp/.h`: a small external-page API (`FUTSExtProvider`, pages >= 100,
+  choice / choice-menu / submenu rows, a keyboard for providers, `Left` when a page leaves the stack); the pause page's
+  "Match options" row. `UTSplit.cpp`: `UTSplit_EngineExec` bridge, `MatchOpts_Tick/Exec`, `-utsplit_start` re-armed
+  after every travel, scripted commands held during a travel (resume 20 s after the next match starts), up to 192
+  commands, `-utsplit_map=last`.
+- **Run1** (windowed, about 6 min, no crash, no engine errors), all passed: P2 joined; page shows live values; TDM +
+  DM-Chiller + Bots 2 + Instagib -> leaving gave exactly one `open DM-Chiller?Game=...UTTeamDMGameMode?...?BotFill=4
+  ...?Mutator=Instagib`; P2 kept its local player, auto start readied both, 2 views, scoreboard 2 humans + 2 bots;
+  page again shows "(now)" values; Save "test" -> file; Reset -> defaults; Select "test" -> values back; Delete.
+- **DESIGN corrections** (written into §6): local players survive `open` (no re-add needed); exported "now" setters
+  exist (`AUTGameState::SetTimeLimit/SetGoalScore/SetRemainingTime`, `AUTGameMode::SetBotCount`); `BotFill` 0 means UT
+  auto-fills, so Off = `ForceNoBots=1`; `StartArmor` is a bool; Blitz maps are `FR-`; Duel Showdown/Showdown names
+  were swapped; no C++ Elimination mode; Instagib/BigHead are blueprint mutators, the arena weapon is
+  `?ArenaWeaponPath=<class>`; team damage has no URL option (field write after our travel); CTF halves TimeLimit.
+- **Not verified by run:** Weapon arena and Game speed URLs (built, not driven), the "now" rows (Time/Goal/Bots
+  applied live; the run's changes all went through the travel), Team damage 50/100 %, `-utsplit_map=last`.
 
 ## Next steps
 
@@ -84,9 +87,18 @@ M1 T4 profiles v1 (2026-10-17, Opus executor), branch `m1-profiles` merged into 
    - [ ] Second pad: your profile shows greyed "(player 2)" in its picker. Switch profile, Save as new profile and
      Delete a profile (own -> "You go on as a Guest") work.
    - [ ] P1's own UT settings (Esc menu) are unchanged after a session with profiles.
-2. Known gap: a rejoiner is appended to the engine's LocalPlayers array, so its view cell can differ from its slot
+2. **Austin, match options pass for 0.0.0.6 (about 10 min)** — in a match with `-utsplit=1`, pad 0 Start (or
+   `-utsplit_p1=pad`) -> "Match options":
+   - [ ] Values match the running game; P2's pause page shows "Match options" greyed "host only".
+   - [ ] Change Game type + map + Bots + Instagib: "On leaving: ..." says what will happen; B -> one restart, all
+     players come back with their views and profiles, Instagib on, the bot count right.
+   - [ ] In DM: change Time limit / Goal score / Bots -> they apply at once (clock, bots join/leave), no restart.
+   - [ ] Weapon arena (e.g. Rocket launcher) and Game speed 150 % -> restart -> only that weapon / faster game.
+   - [ ] CTF: map list shows CTF- maps; Blitz shows FR- maps.
+   - [ ] Save / Select / Delete a set; Reset to defaults.
+3. Known gap: a rejoiner is appended to the engine's LocalPlayers array, so its view cell can differ from its slot
    number. The menu follows the player, but the cell order does not follow the slot. Decide in §8 (layout).
-3. M2 (DESIGN §10): match options, splitscreen settings, Controls/Buttons pages. Profile fields grow with them (the
+4. M2 (DESIGN §10): splitscreen settings, Controls/Buttons pages (branch `m2-settings`, in flight). Profile fields grow with them (the
    reference's feel settings, bindings).
 
 ## Open questions
@@ -107,11 +119,16 @@ M1 T4 profiles v1 (2026-10-17, Opus executor), branch `m1-profiles` merged into 
 - **Test profiles in your Documents?** The agent runs create profiles in your real
   `Saved\UTSplit\profiles`. *Default: agent runs delete their test profiles afterwards (as done for "Ann").*
 
+- **Match-options test files?** Agent runs delete their test sets and `matchopts.txt` from your Documents
+  (done for run1; a copy is in `work/m2/t1/run1/`). *Default: keep doing that.*
+- **Map list size:** your install has 129 maps; the list page shows up to 63 per game type (<> cycles all).
+  *Default: leave it; add paging if you want.*
+
 ## Live claims
 
-- `Plugins\UTSplit` **0.0.0.5** is installed (BUILD-INFO names the merge commit). It is inert without the
-  `-utsplit*` switches.
-- `Documents\UnrealTournament\Saved\UTSplit\profiles\_guest.txt` exists (the guest defaults, created on the first
-  run). The test profile `ann.txt` and `_padlast.txt` were deleted; a copy of `ann.txt` is in `work/m1/t4/run1/`.
-- No game is running: run1 was killed and schtasks task `utsplit-t4` was deleted. No agents are in flight. The tree
-  is committed on `main`; branch `m1-profiles` is kept.
+- `Plugins\UTSplit`: the last install is **0.0.0.6-settings** (the other executor's `m2-settings` build, installed
+  23:28 while their game was running). Main's 0.0.0.6 (match options) was installed for run1; reinstall it with
+  `scripts\install.ps1` once no game is running, or after `m2-settings` merges.
+- Documents: `Saved\UTSplit\profiles\_guest.txt` only (run1's `matchopts.txt` and `matchsets\test.txt` removed).
+- My game run (task `utsplit-m2t1`) is killed and deleted. A UT4 instance started 23:30 by another session was left
+  alone. Branch `m2-match` is kept.
