@@ -1,4 +1,4 @@
-﻿// UTSplit M1 T2 â€” player slots, join / leave state machine, re-add after travel, join hint, notes.
+// UTSplit M1 T2 â€” player slots, join / leave state machine, re-add after travel, join hint, notes.
 // DESIGN.md Â§2. Slots P1..P4 are sparse and never renumber. A slot owns one ControllerId (the engine id after the kbm
 // offset: pad n -> n+1 with -utsplit_p1=kbm, pad n -> n with -utsplit_p1=pad). P1 = the game instance's first player.
 //
@@ -389,7 +389,7 @@ void Players_Tick(void* ViewportClient, void* GI, void* World)
     gGI = GI;
     ULONGLONG Now = GetTickCount64();
     void* LP0 = pGetFirstGamePlayer(GI);
-    if (!LP0) return;
+    if (!LP0 || !*(void**)((uint8_t*)LP0 + 0x30 /*UPlayer::PlayerController*/)) return;   // as S2: IsMenuGame needs a live world
     bool Menu = pIsMenuGame(LP0);
 
     if (World != gWorld)

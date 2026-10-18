@@ -37,7 +37,10 @@ static FNameCtor_t         pFNameCtor;
 static VPGetGameViewport_t pGetGameViewport;
 static void*               pSceneVPGetMouseX; // ?GetMouseX@FSceneViewport@@ — used to verify the FViewport sub-object
 static bool                gReady = false;
-static void*               gVC = nullptr;
+static void*               gVC = nullptr;        // UGameViewportClient (UObject base, from the Tick hook)
+// InputKey/InputAxis are FViewportClient virtuals: their 'this' is the FViewportClient sub-object at UObject+0x28
+// (UGameViewportClient::InputKey does 'lea rcx,[this-0x28]' to get back to the UObject; crash of run1 confirmed it).
+static const size_t        OFF_UGVC_FViewportClient = 0x28;
 static int                 gViewportCheck = 0;   // 0 unknown, 1 verified (+8), -1 failed
 
 static const wchar_t* kNames[PK_COUNT] = {
@@ -170,7 +173,6 @@ static bool HookInputKey(void* This, void* Viewport, int ControllerId, FKeyAbi* 
 {
     if (gReady && Key && Players_Enabled())
     {
-        gVC = This;
         int Idx = KeyIndex(Key->Name);
         if (Idx >= 0 && Idx >= PK_NUM_AXES)
         {
@@ -221,7 +223,7 @@ void Input_SyntheticKey(int Pad, int Key, bool Pressed, bool ViaEngine)
     {
         FKeyAbi K = { gKeyFNames[Key], nullptr, nullptr };   // like FKey(FName): details are looked up on demand
         gInjecting = true;
-        bool R = pInputKeyEntry(gVC, VP, Pad, &K, Pressed ? 0 : 1, Pressed ? 1.0f : 0.0f, true);   // callee destroys K
+        bool R = pInputKeyEntry((uint8_t*)gVC + OFF_UGVC_FViewportClient, VP, Pad, &K, Pressed ? 0 : 1, Pressed ? 1.0f : 0.0f, true);   // callee destroys K
         gInjecting = false;
         if (LogAllowed()) UTSplit_Log(L"input: engine InputKey(pad %d, %s, %s) returned %d", Pad, kNames[Key], Pressed ? L"pressed" : L"released", R ? 1 : 0);
         return;
