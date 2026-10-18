@@ -1,0 +1,553 @@
+# UT4 splitscreen — implementation design (M1–M3)
+
+Status: draft, 2026-10-17, written after S1 (two local players render) and
+during S2 (pads, match start, P2 name). Maps `docs/REFERENCE-Q3E-UX.md`
+(the Quake3e-splitscreen UX) onto Unreal Tournament 4 (UE 4.15, CL 3525360)
+as a **header-free funchook plugin** (`src/UTSplit`, base = the S1 plugin).
+
+Every claim marked **UNVERIFIED** has not been checked in the UT source
+(`work/ut4-src/`, `release` branch CL 3436913, a little older than the
+shipped CL 3525360) or in the shipped export tables
+(`work/rea/engine-exports.txt`, `work/rea/ut-exports.txt`, regenerated with
+the parser in `work/rea/tools/pe.py`). Everything else was read in the
+source or found in the exports.
+
+---------------------------------------------------------------------------
+## 0. Scope and non-goals
+
+In scope: 2–4 local players on one window, each with its own view, HUD,
+gamepad, profile and pause menu; standalone (offline) matches with bots
+first; LAN/listen games later (M3). UT's own menus stay player 1's.
+
+Non-goals: online hubs/matchmaking/Epic login (dead anyway; UT4UU's
+community master is P1-only), the reference's Independent mode (one window
+per player), more than 4 players (the engine allows 6, the UX does not
+need it), Slate/UMG widgets, rebuilding UT with its source.
+
+---------------------------------------------------------------------------
+## 1. Plugin architecture
+
+### 1.1 Module
+- `UnrealTournament\Plugins\UTSplit\` with `UTSplit.uplugin` (4.15.0,
+  Runtime) and `Binaries\Win64\UE4-UTSplit-Win64-Shipping.dll`. The DLL
+  exports `InitializeModule` returning an `IModuleInterface`-shaped object
+  and carries the RCDATA id-191 module-API resource ("3525109"); both are
+  required by the 4.15 module loader (S1).
+- All engine/UT calls go through decorated exports resolved with
+  `GetProcAddress` (`Resolve(...)` in UTSplit.cpp). Raw field offsets are
+  the exception and each one is listed in §1.5 with how it was verified.
+- funchook 1.1.1 (vendored, with license) for inline hooks. UT4UU hooks 59
+  functions the same way; stacking two funchook hooks on one function is
+  untested (STATUS open question) — our hook list avoids UT4UU's known
+  targets (`UUTLocalPlayer::ShowMenu/OpenDialog`,
+  `AUTPlayerController::SetupInputComponent`, `AUTHUD::DrawHUD`, GameMode
+  login) where an alternative exists; see the table.
+
+### 1.2 Hook table
+
+| Hook (decorated export) | Why | Note |
+|---|---|---|
+| `?Tick@UUTGameViewportClient@@UEAAXM@Z` | per-frame state machine (S1) | already in |
+| `?Exec@UUTGameEngine@@UEAA_NPEAVUWorld@@PEB_WAEAVFOutputDevice@@@Z` | our `utsplit.*` console commands (S1) | already in |
+| `?InputKey@UGameViewportClient@@UEAA_NPEAVFViewport@@HUFKey@@W4EInputEvent@@M_N@Z` | every key with ControllerId before routing: join gesture, leave gesture, menu navigation, swallow while a player's menu is open | engine class; UT does not override it (export table has no `InputKey@UUTGameViewportClient`) |
+| `?InputAxis@UGameViewportClient@@UEAA_NPEAVFViewport@@HUFKey@@MMH_N@Z` | stick axes per ControllerId: aim-feel rewrite (M3), menu cursor/repeat, phantom-pad detection | same |
+| `?PostRender@AUTHUD@@UEAAXXZ` | draw our overlay on that player's canvas after UT's HUD | UT4UU hooks `DrawHUD`, not `PostRender`; `AHUD::PostRender` sets up `Canvas` then calls `DrawHUD` — our hook runs the original first, then draws on `this->Canvas` (field offset, §1.5) |
+| `?UpdateActiveSplitscreenType@UUTGameViewportClient@@UEAAXXZ` | "Two players: top/bottom vs side by side"; 3-player favour top/bottom | after original, overwrite `ActiveSplitscreenType` (§8) |
+| `?PlayerAdded@UUTLocalPlayer@@UEAAXPEAVUGameViewportClient@@H@Z` | give P2..P4 a profile object before anything reads it (§3.3) | UNVERIFIED that this is exported; else hook `?PlayerAdded@ULocalPlayer@@` in Engine and test `IsA(UUTLocalPlayer)` |
+| `?GetProfileSettings@UUTLocalPlayer@@UEAAPEAVUUTProfileSettings@@XZ` | fallback only: return P1's profile when ours is null | virtual, exported; use only if §3.3 fails |
+| `?ShowMenu@UUTLocalPlayer@@UEAAXAEBVFString@@@Z` | block UT's full-window menu for players ≠ P1 | UT4UU hooks this too — prefer swallowing the Esc/Start key for P2..P4 in `InputKey` and keep this hook off |
+
+### 1.3 Per-player state (`SplitPlayer`, index = slot 1..4)
+
+```
+struct SplitPlayer {
+  int   Slot;            // 1..4, sparse, never renumbered (ref §1.1)
+  int   ControllerId;    // -1 = not joined; 0 = kb/m (+pad0 unless offset)
+  void* LocalPlayer;     // ULocalPlayer* (null until CreateLocalPlayer)
+  Profile* Profile;      // null = Guest (in-memory copy of guest defaults)
+  MenuState Menu;        // page stack, row, note timer, keyboard state
+  JoinState Join;        // hold start time, latch, picker open
+  float Sticks[4]; bool Keys[32]; double LastRealInput; // for hint/heal
+};
+struct SplitState { SplitPlayer P[5]; SplitSettings Host; MatchOptions Srv; }
+```
+
+### 1.4 Flow per frame
+1. `InputKey/InputAxis` hooks (event-driven, any thread? — no: Slate feeds
+   them on the game thread) update `SplitPlayer` input state, run join /
+   leave / menu state machines, and return `true` (consumed) when that
+   player's menu or picker owns the input; otherwise call the original.
+2. `Tick` hook: pending actions (create/remove player, `open` URL,
+   screenshot, profile autosave debounce 1000 ms, join-hint timers).
+3. `AUTHUD::PostRender` hook: find the `SplitPlayer` for `this->PlayerOwner`
+   (`AHUD::PlayerOwner` → `APlayerController::Player` → compare with
+   `LocalPlayer`) and draw its overlay inside its own canvas (the canvas is
+   already the player's viewport rect, see §8).
+
+### 1.5 Raw offsets (keep this list complete)
+
+| Field | Offset | Verified by |
+|---|---|---|
+| `UPlayer::PlayerController` | +0x30 | S1 (Ghidra + run) |
+| `UEngine` FExec sub-object for `Exec` | +0x28 | S1 (crash + Ghidra) |
+| `UGameViewportClient::ActiveSplitscreenType` (1 byte) | UNVERIFIED | Ghidra: `UUTGameViewportClient::UpdateActiveSplitscreenType` writes it (0x1802b7910) |
+| `UGameMapsSettings::bOffsetPlayerGamepadIds` | +0x5b (S1 note) | S2 verifies; the ini key is the fallback |
+| `AHUD::Canvas`, `AHUD::PlayerOwner` | UNVERIFIED | Ghidra: `AHUD::PostRender` / `DrawText` use them |
+| `UUTLocalPlayer::CurrentProfileSettings` | UNVERIFIED (REA said +0x5e0) | `?__PPO__CurrentProfileSettings@UUTLocalPlayer@@SAIXZ` is exported and returns the property offset — call it at startup instead of hard-coding |
+| `UUTLocalPlayer::PlayerNickname`, `bPlayingOffline`, `LoginPhase` | via `__PPO__` exports if present, else Ghidra | needed for naming/offline |
+| `APlayerController::PlayerInput` | UNVERIFIED | only for M3 axis properties |
+
+Rule: prefer an exported getter; where only a field exists, prefer the
+`__PPO__<Field>` export (UT builds export these for reflected properties);
+Ghidra last.
+
+---------------------------------------------------------------------------
+## 2. Join and leave flow (reference §1)
+
+### 2.1 Controller identity
+- UE4's XInput device gives ControllerId 0..3 = XInput slot; no GUID, no
+  device path. Pad identity = slot. "Replugged pad returns to its player"
+  holds as long as Windows keeps the slot (it usually does); duplicate
+  listings do not exist with XInput, so the reference's duplicate detection
+  is dropped. A pad that nobody holds but reports input (phantom) is still
+  filtered by the "real input in the last 10 s" rule.
+- `bOffsetPlayerGamepadIds` (GameMapsSettings, config) decides the
+  mapping: **on** (default, `-utsplit_p1=kbm`): keyboard/mouse = Controller
+  0 = P1, pad n → ControllerId n+1; **off** (`-utsplit_p1=pad`): pad 0 and
+  keyboard/mouse both = Controller 0 = P1. UT's menus and console stay with
+  P1 either way. The reference's "first pad to press a button becomes P1"
+  cannot be expressed (ids are fixed by slot), so P1-input is a host
+  setting only.
+- Verified: `UGameViewportClient::InputKey(FViewport*, int ControllerId,
+  FKey, EInputEvent, float, bool bGamepad)` and `InputAxis(FViewport*, int
+  ControllerId, FKey, float Delta, float DeltaTime, int NumSamples, bool
+  bGamepad)` are exported and virtual. The engine routes to the player
+  whose `ControllerId` matches, else drops the event — so a pad with no
+  player is **only** visible in our hook. `FKey` = `FName` (8 bytes) +
+  `TSharedPtr<FKeyDetails>` (16 bytes); compare by `FKey::GetFName()`
+  (exported) against the exported `EKeys::Gamepad_*` constants
+  (`?Gamepad_FaceButton_Bottom@EKeys@@2UFKey@@B` etc., 32 of them in
+  InputCore).
+
+### 2.2 Joining (hold A, 700 ms default)
+- Preconditions: a non-menu world (`UUTLocalPlayer::IsMenuGame()` false),
+  match not travelling, fewer than `Host.MaxPlayers` slots used, the
+  controller has no player (`UGameInstance::FindLocalPlayerFromControllerId`
+  returns null).
+- Gesture: `Gamepad_FaceButton_Bottom` pressed → start timer; released or
+  another key → reset (the `joinDone` latch as in the reference); after
+  `Host.JoinHoldMs` → open the **profile picker** in a reserved slot (§4.4)
+  without creating the player yet.
+- Picker accept → `CreateLocalPlayer(ControllerId, Err, true)` (standalone/
+  listen: spawns the PC at once; as a LAN client it sends a split-join —
+  M3). Then apply the profile (§3.4) and set the name (§3.5). Cancel (B /
+  Start / unplug) → drop the reservation, nothing else changes.
+- Cell/layout: UE4 re-lays the viewport the frame the player is added; the
+  picker for a reserved slot is drawn inside P1's canvas at the position the
+  new cell will occupy (compute from the layout table in §8). This keeps
+  the reference's "nothing restarts until the player connects" rule.
+- Join hint (reference §1.2): same three modes; text "Player N: hold A to
+  join"; drawn in P1's overlay in the empty cell (3 players) or bottom-right.
+  First-launch hint at the main menu requires drawing while `IsMenuGame()`
+  — UT's menu world has an `AUTHUD`? **UNVERIFIED**; if not, skip the
+  first-launch hint (log a line instead).
+
+### 2.3 Leaving
+- Hold Back+Start (`Gamepad_Special_Left` + `Gamepad_Special_Right`) 2000 ms
+  or pause row "Leave game" → confirm page → `RemoveLocalPlayer(LP)`
+  (exported). The engine destroys the PC (the game mode sees a Logout) and
+  re-lays the viewport. P1 cannot leave this way (reference: "End game" row
+  only, which runs `open UT-Entry` via the Exec path, i.e. back to UT's
+  menu). Slot numbers stay sparse.
+- Auto-heal (reference §1.4): a joined slot whose pad went away is detected
+  by XInput device-removed? UE4 does not surface it to us — UNVERIFIED;
+  design: a slot with no input for 30 s and a pad with input on a free
+  ControllerId: offer "press any button" to re-map by calling
+  `UEngine::SwapControllerId(LP, Old, New)` (exported).
+
+---------------------------------------------------------------------------
+## 3. Profiles
+
+### 3.1 Two layers
+1. **Our profile file** (the reference model): per person, text,
+   `%USERPROFILE%\Documents\UnrealTournament\Saved\UTSplit\profiles\<key>.txt`
+   (`keyword "value"` lines, tolerant reader, same name rules, max 64,
+   Guest = in-memory copy of `profiles\_guest.txt`, pad memory
+   `_padlast.txt` keyed by XInput slot — weaker than a GUID, see §2.1).
+   Fields: `name`, the 16 feel settings (§9), `fov`, `invert`,
+   `aimassist`, bindings (§5.3), and the UT identity fields below.
+2. **UT's `UUTProfileSettings`** (the object UT code reads): each local
+   player must own one, or `GetProfileSettings()` returns null and the
+   three unchecked callers crash (`SUTPlayerInfoDialog.cpp:958`,
+   `UTLocalPlayer.cpp:5602` matchmaking, `:5857` chat widget — the last
+   two are guarded in the `release` source we have; **UNVERIFIED** for
+   the shipped CL, treat as live risk). We write our profile's values into
+   it and let UT apply them.
+
+### 3.2 How UT fills it for P1 (verified in UTLocalPlayer.cpp)
+- `PlayerAdded` → `InitializeOnlineSubsystem()`; with `-playoffline`
+  sets `LoginPhase=Offline, bPlayingOffline=true`; otherwise `AutoLogin`.
+- `LoadProfileSettings()` only does cloud work when `IsLoggedIn()`.
+- `LoadLocalProfileSettings()` (exported, protected-virtual): if
+  `CurrentProfileSettings == NULL` it `NewObject<UUTProfileSettings>`s one,
+  loads `Saved/user_profile_2.local` if present (else `ResetProfile(All)`),
+  then `ApplyAllSettings(this)`. `SaveLocalProfileSettings()` writes the
+  same file. **One file for all players** (`GetProfileFilename()` returns
+  the constant `"user_profile_2"`), so P2 must never call
+  `SaveLocalProfileSettings` or it overwrites P1's.
+- Who calls `LoadLocalProfileSettings` for P1 in the offline flow —
+  UNVERIFIED (grep showed the login-complete path; the S1 log of P1 should
+  show whether a `.local` exists in Austin's Saved dir).
+
+### 3.3 Design for P2..P4
+Right after `CreateLocalPlayer` returns (same tick, before UT's next
+`Tick`), the plugin:
+1. Builds a fresh `UUTProfileSettings` via exported
+   `StaticConstructObject_Internal(UUTProfileSettings::StaticClass(),
+   GetTransientPackage(), NAME_None, RF_Transient, ...)` (both exported), or
+   `StaticDuplicateObject(P1->CurrentProfileSettings, GetTransientPackage())`
+   to inherit P1's HUD/weapon settings — duplicate is preferred so keybinds
+   (`GameActions`) and weapon priorities come along.
+2. Stores it in `CurrentProfileSettings` (offset from `__PPO__`), and sets
+   `PlayerName` from our profile.
+3. Calls `ApplyAllSettings(LP)` (exported). UNVERIFIED side effects on a
+   second player: `ApplyInputSettings` rewrites `PlayerInput` bindings for
+   that PC (good: binds are per player), HUD/crosshair settings are per PC.
+   Anything that touches `GEngine->GameUserSettings` (video) is global —
+   acceptable.
+4. Never calls `SaveProfileSettings`/`SaveLocalProfileSettings` on P2..P4;
+   marks `bNeedProfileWriteOnLevelChange=false`. Our own values persist in
+   our text file.
+Fallback if (1) is unstable: hook the virtual `GetProfileSettings` to
+return P1's object for players whose own is null (shared settings, no
+crash).
+
+### 3.4 Field mapping (our profile → UT)
+
+| Ours (reference §2.2) | UT field / call | Scope |
+|---|---|---|
+| name | `UUTProfileSettings::PlayerName`; `APlayerController::SetName` / `ServerChangeName` (exported) | per player |
+| fov (80..130, def 90? UT default 100) | `PlayerFOV`; UT's `FOV` exec on the PC | per player; default follows UT (100) |
+| invert look | `bInvertMouse` applies to mouse only — gamepad invert = `AxisProperties.bInvert` on `Gamepad_RightY` via `UPlayerInput::SetAxisProperties` (UT does this in `SetGamepadSensitivityRight`) | per PC |
+| look speed H/V, curve, boost, deadzones, smoothing, zoom sens | **ours**, in the InputAxis hook (§9); UT only has one `Sensitivity`/`DeadZone 0.25`/`Exponent` per axis | per player |
+| auto weapon switch, weapon priorities, crosshairs | `bAutoWeaponSwitch`, weapon customization (UT fields) — exposed as rows later (M2+) | per player |
+| character / hat / eyewear / taunts | `CharacterPath`, `HatPath`, `EyewearPath`, `TauntPath`, `Taunt2Path`; applied with exported `AUTPlayerState::ServerSetCharacter(FString)`, `ServerReceiveHatClass`, `ServerReceiveEyewearClass`, `ServerReceiveTauntClass`, `ServerReceiveTaunt2Class` (all exported, `QEAA`/`UEAA` on the PlayerState) | per player |
+| bindings | `GameActions` (`FKeyConfigurationInfo`, `FindGameAction` exported) — M2 §5.3 | per PC |
+| handicap, model (Q3) | no UT equivalent | dropped |
+
+### 3.5 Names
+`CreateLocalPlayer` has no name parameter in 4.15; the login URL comes from
+`ULocalPlayer::GetGameLoginOptions()` (UT returns the nickname? UNVERIFIED)
+so simplest is: after creation call `SetName(FString)` (exported, virtual)
+on the PC, which in standalone updates the PlayerState and the HUD
+scoreboard at once. S2 is testing this; fall back to `ServerChangeName`.
+Guest = "Player N". With no login every local player has an "invalid" net
+id — fine offline; LAN identity is an M3 problem (UT4UU's fix covers P1).
+
+---------------------------------------------------------------------------
+## 4. Overlay UI (menu engine)
+
+### 4.1 Drawing primitives (all exported from UE4-Engine)
+- Fonts: `UEngine::GetTinyFont/GetSmallFont/GetMediumFont/GetLargeFont()`
+  (static). UT's own HUD fonts via `AUTHUD::GetFontFromSizeIndex(int)`
+  (virtual, exported; -1 chat, 0 tiny, 1 small, 2 medium, 3 large) — use
+  these so the overlay matches UT's look.
+- Text: `UCanvas::DrawText(const UFont*, const FString&, float X, float Y,
+  float XScale, float YScale, const FFontRenderInfo&)` (returns height);
+  size: `UCanvas::TextSize(const UFont*, const FString&, float& W, float& H,
+  float XScale, float YScale)` and `StrLen(...)`; `UFont::GetMaxCharHeight`.
+  `FFontRenderInfo` is a small POD (bClipText, bEnableShadow, …) —
+  UNVERIFIED layout; construct zeroed with `bEnableShadow=1`, check in
+  Ghidra once.
+- Rects/plates: `UCanvas::DrawTile(UTexture*, X, Y, W, H, U, V, UL, VL,
+  EBlendMode)` with the engine's white texture — getting a `UTexture*`
+  header-free: `UCanvas::DrawTile` with `nullptr` texture draws nothing in
+  4.15 (UNVERIFIED); alternative `AHUD::DrawRect(FLinearColor, X, Y, W, H)`
+  (exported, uses `GWhiteTexture`) — **use `AHUD::DrawRect` and
+  `AHUD::DrawText(FString, FLinearColor, X, Y, UFont*, Scale, bool)`** from
+  the HUD hook; they need the HUD `this`, which we have. Colour via
+  `UCanvas::SetDrawColor(uint8 r,g,b,a)`.
+- Lines/boxes: `FCanvasLineItem`/`FCanvasBoxItem` + `UCanvas::DrawItem`
+  (exported ctors) for the keyboard grid.
+- Clipping: `UCanvas::SetClip(X, Y)`; `ClipX/ClipY` = the player's viewport
+  size (UT's HUD scales everything by `ClipX/1920`, same here).
+
+### 4.2 Menu model
+Pages of rows; row kinds: Action, Choice (cycles left/right), Slider,
+Submenu, Text, Separator; each row: label, help line, enabled flag with
+reason text. Page stack per player. Footer "A select  B back  <> change".
+Transient note replaces the footer for 3 s. Repeat: 400 ms then 100 ms.
+Text scale = cell height / 1080 × `Host.MenuSize`. Panel: 60 % black plate,
+accent colour UT yellow (`FLinearColor(1,0.8,0)`), title bar.
+
+### 4.3 Navigation (reference §3.4), in the InputKey/InputAxis hooks
+Left stick/D-pad up-down rows; left-right change; A accept; B back (top
+level closes); Start closes; RT = click? (no cursor in M1: dropped, the
+reference's right-stick cursor targets mod menus which do not exist here).
+Keyboard for P1 in kbm mode: arrows/Enter/Esc go to the same engine.
+While a player's menu is open, **all** its keys/axes are swallowed (return
+true before the original) except the Guide button; its pawn therefore
+stops receiving input (matches the reference: no simulation pause).
+
+### 4.4 Profile picker and on-screen keyboard
+Same pages as reference §2.5 (Guest / saved profiles with "(you)" and
+"(player N)" greyed / New profile… / later Switch, Rename, Save as,
+Delete). Keyboard 5×10 grid, A type, X delete, Y space, L3 shift, Start
+done, B cancel, max 20 chars, drawn with `DrawRect` cells and `DrawText`.
+
+### 4.5 Placement
+Everything draws in the owning player's canvas (per-viewport canvas is
+set by the engine before `PostRender`), so cell maths are only needed for
+the reserved-slot picker and the join hint (both drawn by P1's HUD).
+
+---------------------------------------------------------------------------
+## 5. Pause menu (reference §3, pruned)
+
+Open: Start (`Gamepad_Special_Right`) on that player's pad; P1 keyboard Esc
+keeps UT's own menu. Page "Player N" rows, in order:
+
+1. (team games, player on a team) **Switch team** — `AUTPlayerController::
+   ServerSwitchTeam()` (server RPC; in standalone the local call runs the
+   `_Implementation` directly: call the exported
+   `?ServerSwitchTeam_Implementation@AUTPlayerController@@...`? UNVERIFIED
+   that the `_Implementation` is exported; the base `ServerSwitchTeam`
+   thunk is the safe call); it picks the next team index. Reference's
+   "Join red/blue/auto" collapses to this plus "Spectate" (not in M1).
+2. **Resume**
+3. **Game menu** (P1 only) — UT's `ShowMenu` via Exec `ShowMenu`; for
+   P2..P4 the row is absent (their Esc/Start never reaches UT).
+4. **Controls >** (M2; M1 shows FOV and Invert only)
+5. **Profile: <name> >** (switch / rename / save as / delete; M1: switch)
+6. (P1) **Splitscreen settings >** (§7)
+7. (P1, standalone) **Match options >** (§6); greyed "host only" on a LAN
+   client (M3).
+8. **Suicide** — `AUTPlayerController::Suicide()` exec (exported?
+   UNVERIFIED — else Exec string `Suicide` through the PC's `ConsoleCommand`
+   (exported `APlayerController::ConsoleCommand(FString, bool)`), which
+   runs per player).
+9. P1: **End game >** (confirm → `open UT-Entry`); others: **Leave game >**
+   (confirm → `RemoveLocalPlayer`).
+
+### 5.3 Controls / Buttons pages (M2)
+Rows per reference §3.2 with the feel settings from §9; Buttons page: one
+row per UT action (Jump, Crouch/ToggleCrouch, Slide, StartFire,
+StartAltFire, NextWeapon, PrevWeapon, ThrowWeapon, ShowScores, PlayTaunt,
+PlayTaunt2, ToggleWeaponWheel, ActivateSpecial, DropCarriedObject,
+ToggleComMenu — the names UT binds in `SetupInputComponent`), stored in
+our profile as `bind Gamepad_X "Jump"` and applied by rewriting that
+player's `GameActions` (`FKeyConfigurationInfo.GamepadKey`) and calling
+`ApplyInputSettings(LP)` (exported). Default gamepad layout = UT's shipped
+DefaultInput.ini gamepad entries (UNVERIFIED that UT ships a full gamepad
+action set; DefaultInput.ini has `TurnRate/LookUpRate` on the right stick
+and the four axis configs with DeadZone 0.25 — buttons may be only in
+`GameActions` defaults: check `GetDefaultGameActions`, exported).
+
+---------------------------------------------------------------------------
+## 6. Match options page (P1, standalone)
+
+### 6.1 Game modes (verified `DisplayName` in source; class paths = `/Script/UnrealTournament.<Class>`)
+| Row value | Class | Notes |
+|---|---|---|
+| Deathmatch | UTDMGameMode | `?Game=DM` short alias works (S1 used it) |
+| Team Deathmatch | UTTeamDMGameMode | `?Game=TDM`? UNVERIFIED alias; use the class path |
+| Capture the Flag | UTCTFGameMode | `HalftimeDuration` |
+| Duel | UTDuelGame | 2 players |
+| Duel Showdown / Showdown | UTShowdownGame / UTTeamShowdownGame | round-based |
+| Blitz | UTFlagRunGame | round-based, `Boost`, powerup kill counts |
+
+### 6.2 URL options parsed by `AUTGameMode::InitGame` (verified)
+`TimeLimit`, `GoalScore`, `BotFill` (humans count toward it) / `Bots`
+(extra bots, `+1`), `Difficulty` (0..7; UT UI words: Novice … Inhuman —
+UNVERIFIED label list), `ForceRespawn`, `RespawnWait`, `RequireReady`,
+`MaxPlayerWait`, `ForceNoBots`, `MaxPlayers`, `Mutator=a,b`, `StartArmor`,
+`VSAI`; team modes: `NumTeams`, `BotTeam`, `BalanceTeams`, `MercyScore`;
+CTF: `HalftimeDuration`; round games: `RoundLives`, `FlagDelay`,
+`PerPlayerLives`, `OwnFlag`, `FlagReturn`, `SlowFC`; Showdown:
+`XRayBreaker`, `PowerupBreaker`.
+
+### 6.3 Rows (reference §4.2 pruned)
+| # | Row | Values | Applies |
+|---|---|---|---|
+| 1 | Restart match | action: `open <current URL>` | now |
+| 2 | Change map | list (§6.5) | on exit |
+| 3 | Game type | §6.1 | on exit |
+| 4 | Time limit | None, 5..60 by 5 (`TimeLimit`) | on exit (field write = UNVERIFIED offset; keep on-exit) |
+| 5 | Goal score / Capture limit | None, 1..100 (`GoalScore`) | on exit |
+| 6 | Instagib | Off/On → `?Mutator=Instagib` (UT resolves the short name through its mutator asset list, `AddMutator`) | on exit |
+| 7 | Weapon arena | Default, one "X only" per weapon → `Mutator=WeaponArena` + its config (UNVERIFIED how the arena weapon is passed; `AUTMutator_WeaponArena` has a config class — read before M2) | on exit |
+| 8 | Bots | Off, 1..15 (`BotFill` = humans + n; we compute from live human count) | on exit (bot add/remove "now" needs `AddBot` export — UNVERIFIED) |
+| 9 | Bot skill | 0..7 (`Difficulty`) | on exit |
+| 10 | Force respawn | Off/On (`ForceRespawn`) | on exit |
+| 11 | Respawn wait | Default, 0..10 s (`RespawnWait`) | on exit |
+| 12 | Game speed | 50..200 % → `Mutator=GameSpeed` (`AUTMutator_GameSpeed`, config value UNVERIFIED) | on exit |
+| 13 | Big head | Off/On → `Mutator=BigHead` (UNVERIFIED that a BigHead mutator ships; it is referenced in rulesets) | on exit |
+| 14 | Start armor | Default, 0..100 (`StartArmor`) | on exit |
+| 15 | Team balance / Mercy score (team modes) | `BalanceTeams`, `MercyScore` | on exit |
+| 16 | Reset to defaults | | |
+| 17 | Select / Save / Delete match settings | text files `Saved\UTSplit\matchsettings\<key>.txt` | on exit |
+
+Dropped from the reference (no UT lever): infinite ammo, self-damage,
+god mode (UT has `God` cheat but cheats are off in shipping — UNVERIFIED),
+player health, low gravity (no stock mutator), power-ups off, quad, wave
+respawn, UrT rounds, game volume (lives in UT's own settings).
+
+### 6.4 Apply semantics
+Leaving the page with any "on exit" change → exactly one
+`open <Map>?Game=<class>?TimeLimit=..?...` through the Exec hook path
+(S1's `-utsplit_map` mechanism), which re-creates the world and players:
+**the plugin must re-add P2..P4 after the travel** (S1 already tracks the
+world pointer per tick; on a new non-menu world, re-create the joined
+slots with their ControllerIds and re-apply profiles/names). The rows apply
+"now" only where an exported setter exists (none in M2 — all on exit).
+Settings persist in `Saved\UTSplit\matchsettings\_last.txt` and are used
+when P1 starts a match through our menu; UT's own "Create match" UI is
+untouched.
+
+### 6.5 Map list
+`GetAllAssetData(UWorld::StaticClass(), TArray<FAssetData>&, bool
+bRequireEntitlements)` is **exported** from the UT module (used by
+`UUTGameInstance` and `SUTCreateGamePanel`). `FAssetData` layout is
+UNVERIFIED header-free (PackageName FName, AssetName FName, TagsAndValues
+map with `MapInfo_Title`…); M2 task: read `AssetData.h` (4.15) + Ghidra
+once, extract PackageName/AssetName, filter by prefix (DM-, CTF-, …) per
+game mode (`AUTGameMode::MapPrefix`, e.g. "DM"). Fallback: a static list in
+`Saved\UTSplit\maps.txt` seeded from the first scan's log.
+
+---------------------------------------------------------------------------
+## 7. Splitscreen settings page (P1; also Start at the main menu if a HUD exists there — §2.2)
+
+| Row | Values | Default | Mechanism |
+|---|---|---|---|
+| Two players | Top / bottom, Side by side | Top / bottom | §8 |
+| Three players | Wide view on top / on bottom | bottom (engine FavorTop = 2 up, 1 wide below) | §8 |
+| Menu size | 0.50x..1.50x | 1.00x | ours |
+| Join button | A, B, X, Y, LB, RB, Back, Start | A | ours |
+| Join by | Press, Hold 0.3/0.5/0.7/1/1.5 s | Hold 0.7 s | ours |
+| Join hint | Off, When a pad is used, 10 s at start | When a pad is used | ours |
+| Max players | 2..4 | 4 | ours |
+| Player 1 uses | Keyboard + mouse, Gamepad | Keyboard + mouse | `bOffsetPlayerGamepadIds` (applies at next launch unless the CDO byte is patched live — S2 decides) |
+| Allow aim assist (local games) | Off/On | On | ours (M3) |
+| Guest defaults > | controls/buttons template | | ours |
+| Player 1 profile > | | | ours |
+
+Stored in `Saved\UTSplit\settings.txt`. Dropped: Fill screen vs Equal
+grid, wide-view player, HUD shape, session mode (no engine equivalents).
+
+---------------------------------------------------------------------------
+## 8. Layouts
+
+Engine 4.15 `ESplitScreenType` (UNVERIFIED exact numbering in this build;
+UT's `7 + (NumPlayers-4)` → 8 for 5 and 9 for 6 implies entries 0..7 exist:
+None, TwoPlayer_Horizontal, TwoPlayer_Vertical, ThreePlayer_FavorTop,
+ThreePlayer_FavorBottom, FourPlayer_Grid, FourPlayer_Vertical,
+FourPlayer_Horizontal — confirm with Ghidra on the engine's
+`UpdateActiveSplitscreenType` switch). UT's constructor sets
+`MaxSplitscreenPlayers = 6` and hijacks `SplitscreenInfo[8..9]` (verified).
+
+The engine's `UpdateActiveSplitscreenType` picks horizontal / favour-top /
+grid from `GameMapsSettings` (`TwoPlayerSplitscreenLayout`,
+`ThreePlayerSplitscreenLayout`, config keys). Two ways to honour our rows:
+(a) write those GameMapsSettings fields (config CDO, offsets UNVERIFIED) —
+clean, engine does the rest; (b) hook `UUTGameViewportClient::
+UpdateActiveSplitscreenType`, call the original, then overwrite
+`ActiveSplitscreenType` from our settings. (b) needs one byte offset and
+works live; choose (b), verify with a screenshot in M2.
+
+HUD: `AUTHUD` scales by `Canvas->ClipX/1920` and `SizeY/1080` and places
+the minimap at `SizeX - MapSize` — i.e. per-viewport, no splitscreen
+special-casing found in `UTHUD.cpp` (grep: no `IsSplitScreen`/`SafeZone`
+use). Two stacked 1600×450 views looked right in S1. No "4:3 centered"
+equivalent needed; a per-player HUD scale override already exists
+(`HUDWidgetScaleOverride` in the profile) if small cells need it.
+
+---------------------------------------------------------------------------
+## 9. Input and aim feel (M3 polish; M1 uses UT's stock gamepad path)
+
+Verified UT path: DefaultInput.ini maps `Gamepad_RightX → TurnRate`,
+`Gamepad_RightY → LookUpRate` (scale 1), axis properties DeadZone 0.25,
+Exponent 1, Sensitivity 1; `AUTPlayerController::TurnAtRate(Rate)` does
+`AddYawInput(Rate * BaseTurnRate(45) * DeltaSeconds)` — i.e. 45 °/s at
+full stick, with the engine's dead-zone/exponent applied in
+`UPlayerInput` before. That is slow and linear; the reference wants 320/200
+°/s with curves, turn boost, zoom sensitivity and radial deadzones.
+
+Design (M3): in the `InputAxis` hook, for `Gamepad_RightX/RightY` of a
+joined pad: read the raw delta (-1..1, pre-deadzone — UE4 XInput passes
+raw values; the deadzone is applied later in `UPlayerInput`, UNVERIFIED
+for 4.15), run the reference model (radial inner/outer deadzone, curve,
+boost, zoom factor from the PC's FOV, smoothing), then **swallow** the
+event (return true) and call exported `APlayerController::AddYawInput/
+AddPitchInput(float)` on that player's PC with `deg = speed × curve ×
+DeltaTime`. `UPlayerInput` then never sees the right stick, so UT's own
+sensitivity rows have no effect for pads (documented). Left stick, triggers
+and buttons stay with UT's bindings. `UTPlayerController::InputAxis` first
+offers the axis to `MyUTHUD->ProcessInputAxis` (radial/weapon-wheel menus)
+— our hook sits above the viewport client, so UT's weapon wheel still gets
+the right stick while it is open only if we pass through when the wheel is
+up (UNVERIFIED how to detect; M3 detail).
+
+Aim assist (M3, local matches only, default Off): targets = alive
+non-teammate `AUTCharacter`s visible from the player's camera (line trace
+through the world — `UWorld::LineTraceSingleByChannel` exported?
+UNVERIFIED; else screen-space test via `UCanvas::Project` / `APlayerController::
+ProjectWorldLocationToScreen`), slowdown bubble and rotational follow with
+the reference's numbers, applied after the curve inside the same hook;
+gated on `UWorld::GetNetMode()==NM_Standalone` and the host switch.
+
+---------------------------------------------------------------------------
+## 10. Milestones
+
+### M1 — join, profiles (minimal), pause menu, leave (after S2)
+Executor tasks (each a windowed-run-verified round, 0.0.0.N):
+1. **Input hooks** (`InputKey`/`InputAxis` on the viewport client): log
+   every gamepad event with ControllerId; prove a pad with no player is
+   seen. Scripted check: none possible without a pad — Austin checklist +
+   log evidence from `-utsplit_cmds` synthetic injection: add a
+   `utsplit.key <id> <keyname> <pressed>` console command that calls our
+   hook handler directly, so join/menu logic is testable headless.
+2. **Join/leave state machine + reserved-slot picker (Guest only)** with
+   `CreateLocalPlayer`/`RemoveLocalPlayer`; re-add after travel.
+3. **Overlay renderer** (`AUTHUD::PostRender` hook, DrawRect/DrawText,
+   fonts): pause page with Resume / Switch team / Suicide / Leave / End
+   game, navigation, confirm pages, notes; screenshots per state via
+   `utsplit.shot`.
+4. **Profiles v1**: text files, Guest, New profile… with the on-screen
+   keyboard, picker at join, `UUTProfileSettings` duplicate for P2..P4,
+   name via `SetName`; Profile page: switch.
+5. **Austin pad pass**: 2–3 pads, join by hold-A, menus on every pad,
+   leave, rejoin, 10-minute DM with bots, no crash; checklist in STATUS.
+Verification per task: build, install, windowed run via schtasks with
+`-utsplit_cmds` driving the synthetic keys, log + screenshots in
+`work/m1/<task>/`.
+
+### M2 — match options, splitscreen settings, controls/buttons pages
+1. `GetAllAssetData` map list + mutator list; URL builder; one-travel apply;
+   saved sets.
+2. Splitscreen settings page incl. the `UpdateActiveSplitscreenType` hook
+   (side-by-side screenshot as evidence).
+3. Controls page (FOV, invert, UT sensitivity rows) and Buttons page
+   rewriting `GameActions` + `ApplyInputSettings`.
+4. Guest defaults, profile rename/save-as/delete, pad→last-profile memory.
+
+### M3 — aim feel, aim assist, LAN
+1. Right-stick rewrite in `InputAxis` (reference curves/boost/zoom).
+2. Aim assist with the local-only gate and the name marker.
+3. LAN: joining a LAN listen server with extra local players
+   (`SendSplitJoin` path; `MaxSplitscreensPerConnection=6` in the shipped
+   DefaultGame.ini; invalid net ids for P2..P4 — expect UT4UU interplay).
+
+---------------------------------------------------------------------------
+## 11. Open questions for Austin (default if unanswered)
+
+1. **Player 1 input default**: keyboard+mouse (pads start at P2) — matches
+   how Austin plays Q3e? *Default: kbm.*
+2. **Keep UT4UU installed while developing** (two hook stacks on some
+   functions)? *Default: keep; our hook list avoids its targets.*
+3. **Keep UT's own in-game menu for P1 only** (Esc) and give P2..P4 only
+   our overlay? *Default: yes.*
+4. **Drop the reference rows with no UT lever** (god mode, infinite ammo,
+   gravity, power-ups off, HUD shape, fill/grid)? *Default: dropped, listed
+   in §6.3/§7.*
+5. **Aim feel replaces UT's gamepad sensitivity for pads** (UT's own rows
+   then do nothing for the right stick)? *Default: yes, in M3; M1/M2 keep
+   UT's stock 45 °/s path with a sensitivity multiplier row.*
