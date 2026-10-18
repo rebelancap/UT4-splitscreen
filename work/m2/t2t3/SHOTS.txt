@@ -1,0 +1,26 @@
+M2 T2+T3 settings/controls (0.0.0.6-settings, branch m2-settings), 2026-10-17. Windowed 1280x720 DM-Chill, 3 bots,
+-utsplit=1 -utsplit_p1=pad (pad 0 = P1, pad 1 = P2), launched by schtasks /it (task utsplit-m2t2t3 deleted).
+Generator: mkrun.py (engine InputKey path). PNG/log files stay local (gitignored).
+
+run0-aborted: mkrun bug (tap(key, 6) meant pad 6); killed after the layout steps. Side-by-side seen there too.
+run1-hang: same script; after "Reset buttons" and moving to the Crouch row the game hit
+  "GameThread timed out waiting for RenderThread after 30 s" (23:37:55, no plugin call in flight, no GPU TDR event).
+  NOT reproduced in run2 (same steps, same build). Unexplained; logged for Austin's pad pass.
+run2 (23:39:12 - 23:54:20, ~15 min up, killed by the agent; no crash, no engine Error lines except UT4UU's known login error):
+  shot01 P1 Start -> Splitscreen settings: all rows + "Join: hold A (0.7 s)" (Player 1 profile greyed in pad mode)
+  shot02 Two players: Side by side, menu closed -> left/right split, both HUDs (log: chose 1 -> 2, LayoutPlayers)
+  shot03 back to Top / bottom (log: 1 -> 1)
+  shot04 Join by: Press (settings.txt join_hold_ms "0")
+         P2 Back+Start leave, one A tap -> "join: pad 1 held A 0 ms -> P2 reserved; picker open"; A -> Guest joined
+  shot05 P2 Start -> Controls (Look sensitivity, Invert, Inner deadzone, Crouch, FOV, Auto switch, Button bindings, Reset)
+  shot06 Button bindings (UT's table: Jump A, Crouch L3, Dodge Down, Fire RT, ...)
+  shot07 A on Jump -> "press a button..."
+  shot08 B -> "Jump: B (swapped with A)"; log: P2 GameActions Jump=B ComsMenu=A, P1 GameActions Jump=A ComsMenu=B
+         Reset buttons -> P2 back to Jump=A ComsMenu=B
+  shot09 Controls: Crouch Toggle (log: 1 pad mapping -> ToggleCrouch on P2's PlayerInput)
+  shot10 P1: Splitscreen settings > Guest defaults - Controls: Invert On (_guest.txt saved, invert 1)
+         P2 leaves, presses A twice -> new Guest "applied (join) ... invert look 1"
+  shot11 P2 Profile page: Invert look On
+  shot12 idle
+user_profile_2.local sha256 f90c0921...befbc unchanged. Test settings.txt deleted and _guest.txt restored afterwards
+(copies: run2/settings.txt, run2/_guest-after.txt). Previously installed plugin (0.0.0.6 from the m2-match executor) restored.

@@ -166,6 +166,26 @@ void Players_Init(const wchar_t* CmdLine, int WantPlayers, int PadOffset)
 }
 
 bool Players_Enabled() { return gEnabled; }
+bool Players_InMenuWorld() { return gMenuWorld; }
+
+void Players_GetOptions(FUTSJoinOptions* Out)
+{
+    if (!Out) return;
+    Out->JoinKey = gJoinKey; Out->JoinHoldMs = gJoinHoldMs; Out->HintMode = gHintMode; Out->MaxPlayers = gMaxPlayers;
+    Out->LeaveHoldMs = gLeaveHoldMs;
+}
+
+void Players_SetOptions(const FUTSJoinOptions& In)
+{
+    if (In.JoinKey >= PK_NUM_AXES && In.JoinKey < PK_COUNT) gJoinKey = In.JoinKey;
+    gJoinHoldMs = In.JoinHoldMs < 0 ? 0 : (In.JoinHoldMs > 5000 ? 5000 : In.JoinHoldMs);
+    gHintMode = (In.HintMode >= 0 && In.HintMode <= 2) ? In.HintMode : 1;
+    gMaxPlayers = In.MaxPlayers < 1 ? 1 : (In.MaxPlayers > UTS_MAX_SLOTS ? UTS_MAX_SLOTS : In.MaxPlayers);
+    if (In.LeaveHoldMs >= 250 && In.LeaveHoldMs <= 10000) gLeaveHoldMs = In.LeaveHoldMs;
+    for (FPadJoin& J : gPadJ) { J.JoinArmed = false; J.JoinFire = false; }   // a half-done gesture does not carry over
+    UTSplit_Log(L"players: options now: join button %s, %s %d ms, hint mode %d, max %d players, leave %d ms",
+                Input_KeyLabel(gJoinKey), gJoinHoldMs ? L"hold" : L"press", gJoinHoldMs, gHintMode, gMaxPlayers, gLeaveHoldMs);
+}
 int  Players_EffectiveControllerId(int Pad) { return gPadOffset ? Pad + 1 : Pad; }
 
 static int SlotOfCid(int Cid)

@@ -22,6 +22,8 @@
 #include "overlay.h"
 #include "profiles.h"
 #include "matchopts.h"
+#include "settings.h"
+#include "controls.h"
 
 // ---------------------------------------------------------------------------
 // Minimal UE4 ABI pieces
@@ -152,7 +154,8 @@ static int64_t gWorldTick = 0;   // tick at which the current world appeared
 static int gPadOffset = 1;       // -utsplit_p1=kbm (default, 1: P1 = keyboard/mouse, pad N -> player N+1) | pad (0: pad 0 = P1)
 static int gAutoStart = 0;       // -utsplit_start=1: close the pre-match menu (it pauses standalone), ready every local player, spawn late joiners
 static wchar_t gNames[4][64];    // [1..3] names for ControllerId 1..3 (-utsplit_names=a,b,c)
-static wchar_t gCmdList[16384];  // -utsplit_cmds=cmd1,cmd2,...  (run after the match is in progress; held during travel)
+enum { UTS_MAX_CMDS = 192, UTS_CMDLIST_CHARS = 16384 };   // M2: scripted-run limits (one place)
+static wchar_t gCmdList[UTS_CMDLIST_CHARS];  // -utsplit_cmds=cmd1,cmd2,...  (run after the match is in progress; held during travel)
 static int gCmdDelayS = 20;      // -utsplit_cmddelay=<s> after match in progress
 static int gCmdGapS = 8;         // -utsplit_cmdgap=<s> between commands
 
@@ -174,7 +177,7 @@ static ULONGLONG gLastBeatMs = 0;
 static bool      gWarmupFallbackDone = false;
 static int       gCmdNext = 0;      // index into gCmds
 static ULONGLONG gCmdNextMs = 0;
-static wchar_t   gCmds[192][160];
+static wchar_t   gCmds[UTS_MAX_CMDS][160];
 static bool      gCmdHold = false;   // M2: a travel happened; resume the queue once the next match is in progress
 static ULONGLONG gWorldMs = 0;       // when the current world appeared
 static int       gNumCmds = 0;
@@ -664,7 +667,7 @@ static bool HookExec(void* This, void* World, const wchar_t* Cmd, void* Ar)
             {
                 if (gViewportClient) TakeShot(gViewportClient, L"");
             }
-            else if (Players_Exec(Rest) || Overlay_Exec(Rest) || MatchOpts_Exec(Rest))
+            else if (Players_Exec(Rest) || Overlay_Exec(Rest) || MatchOpts_Exec(Rest) || Settings_Exec(Rest) || Controls_Exec(Rest))
             {
             }
             else
@@ -699,6 +702,7 @@ bool UTSplit_EngineExec(const wchar_t* Cmd)
     Log(L"exec \"%s\" -> %d", Cmd, R ? 1 : 0);
     return R;
 }
+void* UTSplit_ViewportClient() { return gViewportClient; }   // M2 (settings.cpp, controls.cpp)
 bool  UTSplit_RemovePlayer(void* GI, int ControllerId) { return RemovePlayer(GI, ControllerId); }
 
 // Profiles (M1 T4): the slot's name feeds GetNickname (login URL); with a PlayerState the name is set now through the
@@ -785,7 +789,9 @@ public:
         gAutoStart = ParseIntParam(CmdLine, L"-utsplit_start", 0);
         wchar_t P1[16];
         ParseStrParam(CmdLine, L"-utsplit_p1", P1, _countof(P1));
-        gPadOffset = (_wcsicmp(P1, L"pad") == 0) ? 0 : 1;
+        if (gWantPlayers >= 1) Settings_Init(CmdLine);   // M2: Saved\UTSplit\settings.txt (switches override it)
+        if (P1[0]) gPadOffset = (_wcsicmp(P1, L"pad") == 0) ? 0 : 1;
+        else gPadOffset = (gWantPlayers >= 1 && Settings_P1UsesPad()) ? 0 : 1;   // M2: "Player 1 uses" (next launch)
         for (int i = 1; i <= 3; ++i) _snwprintf_s(gNames[i], _countof(gNames[i]), _TRUNCATE, L"Player %d", i + 1);
         wchar_t Names[256];
         ParseStrParam(CmdLine, L"-utsplit_names", Names, _countof(Names));
@@ -801,10 +807,10 @@ public:
         gCmdGapS = ParseIntParam(CmdLine, L"-utsplit_cmdgap", 8);
         if (gCmdList[0])
         {
-            static wchar_t Tmp[16384];
+            static wchar_t Tmp[UTS_CMDLIST_CHARS];
             wcscpy_s(Tmp, gCmdList);
             wchar_t* Ctx = nullptr;
-            for (wchar_t* T = wcstok_s(Tmp, L",", &Ctx); T && gNumCmds < 192; T = wcstok_s(nullptr, L",", &Ctx))
+            for (wchar_t* T = wcstok_s(Tmp, L",", &Ctx); T && gNumCmds < UTS_MAX_CMDS; T = wcstok_s(nullptr, L",", &Ctx))
                 wcsncpy_s(gCmds[gNumCmds++], T, _TRUNCATE);
         }
 
@@ -861,6 +867,7 @@ public:
         int R5 = funchook_prepare(gHooks, (void**)&pOrigValidatePlayerName, (void*)&HookValidatePlayerName);
         int R6 = funchook_prepare(gHooks, (void**)&pOrigSetPlayerName, (void*)&HookSetPlayerName);
         Players_Init(CmdLine, gWantPlayers, gPadOffset);
+        if (gWantPlayers >= 1) Settings_ApplyToPlayers();   // M2: join options from settings.txt unless a switch set them
         if (gWantPlayers >= 1) Profiles_Init();   // M1 T4 store (only with -utsplit: installed = inert)
         int R11 = Profiles_PrepareHooks(gHooks);  // P2..P4 never save user_profile_2.local
         int R9 = Input_PrepareHooks(gHooks);   // non-fatal: join/leave need it, the rest does not
@@ -868,10 +875,12 @@ public:
         int R10 = Overlay_Prepare(gHooks, OvHost);   // overlay is optional: a failure only disables it
         Players_WireOverlay();   // M1: overlay <-> players (slot map, leave, hint)
         if (gWantPlayers >= 1) MatchOpts_Init();  // M2 match options page (registers its overlay pages)
+        int R12 = gWantPlayers >= 1 ? Settings_PrepareHooks(gHooks) : -1;   // M2: layout hook (UpdateActiveSplitscreenType)
+        if (gWantPlayers >= 1) { Settings_InitPages(); Controls_Init(); }    // M2: Splitscreen settings, Controls, Buttons pages
         int R3 = (R1 == 0 && R2 == 0 && R4 == 0 && R5 == 0 && R6 == 0) ? funchook_install(gHooks, 0) : -100;
         Log(L"hooks: prepare Tick=%d Exec=%d GetNickname=%d ValidatePlayerName=%d SetPlayerName=%d install=%d (%S)",
             R1, R2, R4, R5, R6, R3, R3 == 0 ? "ok" : funchook_error_message(gHooks));
-        Log(L"hooks: input (InputKey/InputAxis) prepare=%d, overlay (PostRender) prepare=%d, profiles (save guards) prepare=%d", R9, R10, R11);
+        Log(L"hooks: input (InputKey/InputAxis) prepare=%d, overlay (PostRender) prepare=%d, profiles (save guards) prepare=%d, layout prepare=%d", R9, R10, R11, R12);
         if (R3 == 0 && gWantPlayers >= 1) ApplyPadMode(L"startup");
         if (R3 != 0)
         {

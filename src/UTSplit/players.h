@@ -30,6 +30,12 @@ int  Players_ReservedSlot(int Pad);
 void Players_PickerDone(int Slot, int ProfileIndex);     // -1 = Guest; the player is created on the next Tick
 void Players_PickerCancel(int Slot, const wchar_t* Why); // nothing is created                              // install the overlay hooks (slot map, leave, join hint)
 
+// M2 (settings.cpp): join options, live. JoinKey = EPadKey (input.h); HintMode 0 off | 1 when a pad is used | 2 10 s at start.
+struct FUTSJoinOptions { int JoinKey; int JoinHoldMs; int HintMode; int MaxPlayers; int LeaveHoldMs; };
+void Players_GetOptions(FUTSJoinOptions* Out);
+void Players_SetOptions(const FUTSJoinOptions& In);
+bool Players_InMenuWorld();                              // UT-Entry (main menu) world
+
 // ---- Overlay API (drawing is overlay.cpp's job) ----
 void           UTSplit_Note(int Slot, const wchar_t* Text, float Seconds);  // a short note in that player's view
 const wchar_t* UTSplit_NoteText(int Slot);                                  // current note or nullptr

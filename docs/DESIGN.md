@@ -90,7 +90,9 @@ struct SplitState { SplitPlayer P[5]; SplitSettings Host; MatchOptions Srv; }
 |---|---|---|
 | `UPlayer::PlayerController` | +0x30 | S1 (Ghidra + run) |
 | `UEngine` FExec sub-object for `Exec` | +0x28 | S1 (crash + Ghidra) |
-| `UGameViewportClient::ActiveSplitscreenType` (1 byte) | UNVERIFIED | Ghidra: `UUTGameViewportClient::UpdateActiveSplitscreenType` writes it (0x1802b7910) |
+| `UGameViewportClient::ActiveSplitscreenType` (1 byte) | +0x78 | M2: Ghidra, engine 0x1805673a0 + UT 0x1802b7910 (§8) |
+| `UPlayerInput::ActionMappings` (TArray, not reflected) | +0x140 | M2: Ghidra `ForceRebuildingKeyMaps` 0x180a9f6a0 |
+| `UStruct::PropertiesSize` / `MinAlignment` | +0x40 / +0x44 | M2: Class.h 4.15 (element stride of FKeyConfigurationInfo / FInputActionKeyMapping) |
 | `UGameMapsSettings::bOffsetPlayerGamepadIds` | +0x5b (S1 note) | S2 verifies; the ini key is the fallback |
 | `AHUD::Canvas`, `AHUD::PlayerOwner` | UNVERIFIED | Ghidra: `AHUD::PostRender` / `DrawText` use them |
 | `UUTLocalPlayer::CurrentProfileSettings` | UNVERIFIED (REA said +0x5e0) | `?__PPO__CurrentProfileSettings@UUTLocalPlayer@@SAIXZ` is exported and returns the property offset — call it at startup instead of hard-coding |
@@ -367,6 +369,23 @@ action set; DefaultInput.ini has `TurnRate/LookUpRate` on the right stick
 and the four axis configs with DeadZone 0.25 — buttons may be only in
 `GameActions` defaults: check `GetDefaultGameActions`, exported).
 
+**As built (M2 T3, controls.cpp):** the pad layout lives only in
+`GameActions[i].GamepadKey` (`GetDefaultGameActions`: A Jump, L3 Crouch,
+DPad-Down SingleTapDodge *and* GroupTaunt, RT Fire, LT AltFire, LB NextWeapon,
+RB PrevWeapon, DPad-Up weapon wheel, DPad-L/R Taunt1/2, Back ShowScores, Start
+ShowMenu, B ComsMenu, Y RequestRally). Action tags are UT's (`Fire`, `AltFire`,
+`ToggleWepaonWheel` with UT's typo), not the `SetupInputComponent` names above.
+`ApplyInputSettings(LP)` rebuilds only `LP->PlayerController->PlayerInput`
+(per PC); its global side effects are `UInputSettings` mouse smoothing +
+`SaveConfig()` and the console keys — written with the values of the player's
+duplicate of P1's profile, i.e. unchanged. There is no crouch-toggle setting in
+UT; `ToggleCrouch` is bound by the PC but used by no GameAction, so Crouch:
+Toggle renames that PlayerInput's pad "Crouch" mappings to "ToggleCrouch".
+Per-player inner deadzone = `FInputAxisProperties.DeadZone` on the 4 stick axes
+(axial, rescaled); UE 4.15 has **no outer deadzone** — row dropped.
+`UPlayerInput::ActionMappings` is not a UPROPERTY: +0x140 from the shipped
+`ForceRebuildingKeyMaps` @0x180a9f6a0. P1's Controls stay UT's own (Esc menu).
+
 ---------------------------------------------------------------------------
 ## 6. Match options page (P1, standalone)
 
@@ -463,6 +482,20 @@ clean, engine does the rest; (b) hook `UUTGameViewportClient::
 UpdateActiveSplitscreenType`, call the original, then overwrite
 `ActiveSplitscreenType` from our settings. (b) needs one byte offset and
 works live; choose (b), verify with a screenshot in M2.
+
+**M2 T2 finding (verified in the 4.15 headers and Ghidra):** the enum is
+`None 0, TwoPlayer_Horizontal 1, TwoPlayer_Vertical 2, ThreePlayer_FavorTop 3,
+ThreePlayer_FavorBottom 4, FourPlayer 5, SplitTypeCount 6` (there is no
+FourPlayer_Vertical/Horizontal; UT's 7+(N-4) skips 6 and 7).
+`ActiveSplitscreenType` is the byte at **UGameViewportClient+0x78** (the shipped
+engine `UpdateActiveSplitscreenType` @0x1805673a0 and UT's @0x1802b7910 both
+write `[this+0x78]`; GameMapsSettings TwoPlayer/ThreePlayer layout bytes are
++0x59/+0x5a). FavorTop = player 1 wide on top, players 2+3 below; FavorBottom =
+players 1+2 on top, player 3 wide below (the line above had it backwards). The
+engine calls `LayoutPlayers` only when a player is added/removed, so a live
+change calls the exported `UGameViewportClient::LayoutPlayers` itself. Built as
+option (b). UT's menu world uses `AUTMenuGameMode` (no HUDClass set = engine
+`AHUD`), so the overlay never draws at the main menu: no menu-world Start page.
 
 HUD: `AUTHUD` scales by `Canvas->ClipX/1920` and `SizeY/1080` and places
 the minimap at `SizeX - MapSize` — i.e. per-viewport, no splitscreen

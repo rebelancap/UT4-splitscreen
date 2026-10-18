@@ -2,6 +2,7 @@
 // Header-free like UTSplit.cpp: everything UE is resolved by decorated export name in overlay.cpp.
 #pragma once
 #include <stdint.h>
+#include <stddef.h>
 
 struct funchook;
 
@@ -54,18 +55,30 @@ void UTSplit_RequestLeave(int Slot);
 void UTSplit_SetJoinHint(int Slot, const wchar_t* Text);   // dev stub text (utsplit.hint), used by the default provider
 
 // ---------------------------------------------------------------------------
-// M2: external pages. A module (matchopts.cpp, ...) supplies the rows of page ids in [FirstPage, LastPage]
-// (>= UTS_PAGE_EXT); the overlay draws them and drives navigation like its own pages.
+// M2: external pages (one API for every module: matchopts.cpp, settings.cpp, controls.cpp). A provider supplies the
+// rows of page ids in [FirstPage, LastPage] (>= UTS_PAGE_EXT); the overlay owns the page stack, drawing, navigation
+// and notes. Rows are rebuilt from Build every frame.
 // ---------------------------------------------------------------------------
-enum { UTS_PAGE_EXT = 100, UTS_PAGE_MATCH = 100 };   // 100..119 = match options
+enum
+{
+    UTS_PAGE_EXT = 100,
+    UTS_PAGE_MATCH = 100,             // 100..119 = match options (matchopts.cpp)
+    UTS_PAGE_SETTINGS = 120,          // P1: Splitscreen settings (settings.cpp)
+    UTS_PAGE_CONTROLS = 130,          // that player's Controls (controls.cpp)
+    UTS_PAGE_CONTROLS_GUEST = 131,    // Guest defaults - Controls
+    UTS_PAGE_BUTTONS = 132,           // that player's Buttons
+    UTS_PAGE_BUTTONS_GUEST = 133,     // Guest defaults - Buttons
+};
 enum EUTSExtKind
 {
-    UTS_EXT_ACTION,       // A runs Accept
-    UTS_EXT_CHOICE,       // Value shown as "<  Value  >"; left/right (and A) run Change(+-1)
+    UTS_EXT_ACTION,       // A runs Accept; a non-empty Value is drawn in the right-hand column
+    UTS_EXT_CHOICE,       // "<  Value  >"; left/right (and A) run Change(+-1). Bound form: Choices/NumChoices/ChoiceVal set
+                          // -> the overlay steps *ChoiceVal itself and then calls Change
     UTS_EXT_CHOICEMENU,   // like CHOICE, but A runs Accept (e.g. opens a list page)
     UTS_EXT_SUBMENU,      // ">" on the right; A runs Accept
     UTS_EXT_DISABLED,     // greyed, Reason on the right, not selectable
     UTS_EXT_TEXT,         // plain text line, not selectable
+    UTS_EXT_SLIDER,       // bound: SliderVal/Min/Max/Step/Fmt; the overlay steps *SliderVal and then calls Change
 };
 enum { UTS_EXT_MAX_ROWS = 64 };
 struct FUTSExtRow
@@ -73,9 +86,12 @@ struct FUTSExtRow
     int     Kind;          // EUTSExtKind
     int     Id;            // the provider's row id (passed back to Change/Accept)
     wchar_t Label[48];
-    wchar_t Value[48];     // CHOICE / CHOICEMENU
+    wchar_t Value[48];     // CHOICE / CHOICEMENU (unbound), ACTION (right column)
     wchar_t Reason[40];    // DISABLED
     wchar_t Help[96];      // one-line help when selected ("" = none)
+    // bound CHOICE / SLIDER (pointers must outlive the frame: module globals or profile fields)
+    const wchar_t* const* Choices; int NumChoices; int* ChoiceVal;
+    float* SliderVal; float Min, Max, Step; const wchar_t* Fmt;
 };
 struct FUTSExtPage
 {
@@ -87,13 +103,20 @@ struct FUTSExtProvider
 {
     int FirstPage, LastPage;
     void (*Build)(int Slot, int Page, FUTSExtPage& Out);
-    void (*Change)(int Slot, int Page, int RowId, int Dir);   // Dir -1 / +1
+    void (*Change)(int Slot, int Page, int RowId, int Dir);   // Dir -1 / +1 (bound rows: the value is already written)
     void (*Accept)(int Slot, int Page, int RowId);            // may call UTSplit_OverlayPush/Pop/Keyboard
     void (*Left)(int Slot, int Page);                         // the page was removed from the stack (B, Start, close)
     bool (*KbDone)(int Slot, int Page, const wchar_t* Text);  // keyboard "done" for a keyboard it opened; true = close it
     const wchar_t* (*EntryReason)(int Slot);                  // pause-page entry row: nullptr = enabled, else greyed reason
+    bool (*Key)(int Slot, int Page, const wchar_t* Key, bool Pressed); // sees every key first while its page is on top; true = consumed
+    bool (*Capturing)(int Slot);                              // true = stick navigation is swallowed (button capture)
 };
 void UTSplit_OverlayAddProvider(const FUTSExtProvider& Provider);   // call before the first frame (up to 8)
+bool UTSplit_PageRegistered(int Page);
+// Append a row (strings are copied, truncated); returns a scratch row when the page is full.
+FUTSExtRow& UTSplit_ExtAdd(FUTSExtPage& P, int Kind, int Id, const wchar_t* Label, const wchar_t* Help = nullptr,
+                           const wchar_t* Reason = nullptr, const wchar_t* Value = nullptr);
 void UTSplit_OverlayPush(int Slot, int Page, int SelRow);
 void UTSplit_OverlayPop(int Slot);
 void UTSplit_OverlayKeyboard(int Slot, const wchar_t* Title);       // name keyboard; KbDone goes to the top page's provider
+int  UTSplit_OverlayTopPage(int Slot);    // -1 = closed

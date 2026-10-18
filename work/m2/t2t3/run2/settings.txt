@@ -1,0 +1,8 @@
+// UTSplit splitscreen settings (host). One `keyword "value"` per line; command-line switches override them.
+two_players "top_bottom"
+three_players "wide_bottom"
+join_button "A"
+join_hold_ms "0"
+join_hint "pad"
+max_players "4"
+p1_uses "kbm"

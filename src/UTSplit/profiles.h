@@ -9,7 +9,7 @@
 
 struct funchook;
 
-enum { UTS_MAX_PROFILES = 64, UTS_NAME_MAX = 20 };
+enum { UTS_MAX_PROFILES = 64, UTS_NAME_MAX = 20, UTS_BIND_ACTIONS = 24 };
 
 struct FUTSProfile
 {
@@ -20,6 +20,11 @@ struct FUTSProfile
     float     LookSens;                 // 0.25..3.0, multiplier on UT's right-stick sensitivity
     int       AutoSwitch;               // 0/1 (UUTProfileSettings::bAutoWeaponSwitch)
     uint64_t  DirtyMs;                  // first unsaved change (0 = clean); autosave 1000 ms later
+    // M2 controls (controls.cpp)
+    float     DeadZone;                 // 0..0.5, UE axis DeadZone on both sticks (UT default 0.25)
+    int       CrouchToggle;             // 0 hold, 1 toggle (the pad's crouch button maps to UT's ToggleCrouch action)
+    int       HasBinds;                 // 0 = keep the layout UT gave this player; 1 = Bind[] is the whole pad table
+    int8_t    Bind[UTS_BIND_ACTIONS];   // per Controls action (controls.cpp table): EPadKey, -1 = unbound
 };
 
 // ---- Bridge: implemented in UTSplit.cpp ----
@@ -32,6 +37,8 @@ void               Profiles_Init();
 int                Profiles_Count();
 const FUTSProfile* Profiles_At(int Index);
 const FUTSProfile* Profiles_GuestDefaults();
+FUTSProfile*       Profiles_GuestDefaultsEdit();   // M2: Guest defaults pages edit the template ...
+void               Profiles_GuestDefaultsSave();   // ... and save _guest.txt (affects players who join afterwards)
 // Cleans In into Out (UTS_NAME_MAX + 1). Returns 0 ok, 1 empty, 2 reserved, 3 exists (Out = the clean name), 4 full.
 int                Profiles_CheckName(const wchar_t* In, wchar_t* Out);
 int                Profiles_Create(const wchar_t* CleanName, const FUTSProfile* From);   // index or -1; saved at once
@@ -54,3 +61,4 @@ int  Profiles_PrepareHooks(funchook* Hooks);       // SaveProfileSettings / Save
 // Each tick for every used slot 2..4: duplicates P1's UUTProfileSettings for a new LP and applies the profile; re-applies
 // the per-PC part when the PC changes (travel). Force = apply now (after a join or profile switch).
 void Profiles_Watch(int Slot, void* LP, void* LP0, bool Force);
+void* Profiles_SlotLP(int Slot);                   // M2: the LP last applied to (slots 2..4), else null
