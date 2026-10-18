@@ -1,0 +1,2 @@
+#define DISASM_DISTORM 1
+#define SIZEOF_VOID_P 8

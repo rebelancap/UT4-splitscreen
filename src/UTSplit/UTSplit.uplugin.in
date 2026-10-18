@@ -1,0 +1,21 @@
+{
+  "FileVersion" : 3,
+  "FriendlyName" : "UTSplit",
+  "Version" : 1,
+  "VersionName" : "@VERSION@",
+  "CreatedBy" : "ut4-splitscreen",
+  "EngineVersion" : "4.15.0",
+  "Description" : "Local splitscreen for UT4 (spike)",
+  "Category" : "UnrealTournament.Mod",
+  "EnabledByDefault" : true,
+  "CanContainContent" : false,
+  "Modules" :
+  [
+    {
+      "Name" : "UTSplit",
+      "Type" : "Runtime",
+      "LoadingPhase" : "Default",
+      "WhitelistPlatforms" : [ "Win64" ]
+    }
+  ]
+}

@@ -6,3 +6,4 @@ work/**/Saved/
 work/ghidra/
 *.gpr
 *.rep/
+work/ut4-src/
