@@ -33,6 +33,9 @@ bool UTSplit_OverlayKey(int Slot, const wchar_t* Key, bool Pressed);
 // Stick axis (Gamepad_LeftY up/down rows, Gamepad_LeftX change). Same return rule.
 bool UTSplit_OverlayAxis(int Slot, const wchar_t* Key, float Value);
 bool UTSplit_OverlayIsOpen(int Slot);
+// M1 T4: open the join picker for a reserved slot (no player yet; drawn in P1's view). Preselect = profile index or -1.
+// Accept -> Players_PickerDone, B/Start -> Players_PickerCancel. False if the overlay is off.
+bool UTSplit_OverlayOpenPicker(int Slot, int PreselectProfile);
 void UTSplit_OverlayClose(int Slot);
 // Notes are stored by players.cpp (UTSplit_Note / UTSplit_NoteText); the overlay draws them (footer, or its own plate
 // if no menu is open).

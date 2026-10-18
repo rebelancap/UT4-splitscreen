@@ -1,4 +1,4 @@
-// UTSplit overlay — per-player menu renderer + pause page (M1 T3).
+// UTSplit overlay — per-player menu renderer + pause page (M1 T3); profile picker, keyboard, Profile page (M1 T4).
 //
 // Drawing: hook AUTHUD::PostRender (UT's override; it calls AHUD::PostRender -> DrawHUD). After the
 // original returns, AHUD::Canvas is still the player's own canvas (UGameViewportClient::Draw sets it
@@ -23,6 +23,8 @@
 
 #include "funchook.h"
 #include "overlay.h"
+#include "players.h"
+#include "profiles.h"
 
 namespace
 {
@@ -105,8 +107,14 @@ FString Str(const wchar_t* S) { int N = (int)wcslen(S) + 1; return FString{ (wch
 // ---------------------------------------------------------------------------
 enum ERowKind { RK_Action, RK_Choice, RK_Slider, RK_Submenu, RK_Disabled, RK_Text };
 enum EAction { A_None, A_Resume, A_SwitchTeam, A_Suicide, A_LeaveAsk, A_LeaveYes, A_EndAsk, A_EndYes, A_Cancel,
-               A_TestPage, A_TestChoice, A_TestSlider };
-enum EPage { P_Pause, P_LeaveConfirm, P_EndConfirm, P_Test };
+               A_TestPage, A_TestChoice, A_TestSlider,
+               // M1 T4 profiles
+               A_PickGuest, A_PickProfile, A_PickNew, A_ProfPage, A_ProfSwitch, A_ProfSaveAs, A_ProfDelList,
+               A_ProfDelAsk, A_ProfDelYes, A_ProfField };
+enum EPage { P_Pause, P_LeaveConfirm, P_EndConfirm, P_Test, P_Picker, P_Keyboard, P_Profile, P_DelList, P_DelConfirm };
+enum EKbPurpose { KB_NewJoin, KB_NewSwitch, KB_SaveAs };
+
+enum { MAX_ROWS = 72 };
 
 struct FRow
 {
@@ -115,6 +123,7 @@ struct FRow
     const wchar_t* Help;      // one-line help (selected row)
     const wchar_t* Reason;    // RK_Disabled: shown greyed beside the label
     int Action;
+    int Arg;                  // e.g. profile index
     // Choice
     const wchar_t* const* Choices; int NumChoices; int* ChoiceVal;
     // Slider
@@ -124,8 +133,20 @@ struct FRow
 struct FPage
 {
     wchar_t Title[64];
-    FRow Rows[16];
+    FRow Rows[MAX_ROWS];
     int NumRows;
+    wchar_t Buf[MAX_ROWS][48];   // labels built for this page
+    wchar_t Text[3][96];
+    int NumBuf;
+    const wchar_t* Use(const wchar_t* Fmt, ...)
+    {
+        if (NumBuf >= MAX_ROWS) return L"";
+        wchar_t* B = Buf[NumBuf++];
+        va_list A; va_start(A, Fmt);
+        _vsnwprintf_s(B, 48, _TRUNCATE, Fmt, A);
+        va_end(A);
+        return B;
+    }
 };
 
 struct FSlotUI
@@ -141,10 +162,18 @@ struct FSlotUI
     int TestChoice;
     float TestSlider;
     wchar_t Hint[128];
+    // M1 T4
+    bool Reserved;       // join picker: the slot is reserved, no player yet (drawn in P1's view)
+    wchar_t KbText[UTS_NAME_MAX + 1];
+    int KbRow, KbCol;
+    bool KbShift;        // one-shot shift (L3 / SHIFT key)
+    int KbPurpose;
+    wchar_t DelKey[UTS_NAME_MAX + 1];
 };
 FSlotUI gUI[5];
 
 const wchar_t* const kTestChoices[] = { L"Off", L"Low", L"Medium", L"High" };
+const wchar_t* const kOffOn[] = { L"Off", L"On" };
 
 void* FindLPForSlot(int Slot)
 {
@@ -158,23 +187,36 @@ void* FindLPForSlot(int Slot)
     return nullptr;
 }
 
+int NumLocalPlayers()
+{
+    void* GI = H.GetGameInstance ? H.GetGameInstance() : nullptr;
+    int N = 0;
+    for (int Id = 0; GI && pFindLP && Id < 8; ++Id) if (pFindLP(GI, Id)) ++N;
+    return N;
+}
+
 void* PCForSlot(int Slot)
 {
     void* LP = FindLPForSlot(Slot);
     return LP ? *(void**)((uint8_t*)LP + OFF_UPlayer_PlayerController) : nullptr;
 }
 
-FRow MakeRow(ERowKind K, const wchar_t* Label, int Action, const wchar_t* Help, const wchar_t* Reason = nullptr)
+FRow MakeRow(ERowKind K, const wchar_t* Label, int Action, const wchar_t* Help, const wchar_t* Reason = nullptr, int Arg = 0)
 {
     FRow R = {};
-    R.Kind = K; R.Label = Label; R.Action = Action; R.Help = Help; R.Reason = Reason;
+    R.Kind = K; R.Label = Label; R.Action = Action; R.Help = Help; R.Reason = Reason; R.Arg = Arg;
     return R;
 }
+
+int TopPage(int Slot) { const FSlotUI& U = gUI[Slot]; return U.Depth > 0 ? U.Stack[U.Depth - 1] : -1; }
+bool InPage(int Slot, int Page) { const FSlotUI& U = gUI[Slot]; for (int i = 0; i < U.Depth; ++i) if (U.Stack[i] == Page) return true; return false; }
 
 void BuildPage(int Slot, int PageId, FPage& P)
 {
     P.NumRows = 0;
-    auto Add = [&](const FRow& R) { if (P.NumRows < 16) P.Rows[P.NumRows++] = R; };
+    P.NumBuf = 0;
+    auto Add = [&](const FRow& R) { if (P.NumRows < MAX_ROWS) P.Rows[P.NumRows++] = R; };
+    FSlotUI& UI = gUI[Slot];
     switch (PageId)
     {
     case P_Pause:
@@ -191,7 +233,11 @@ void BuildPage(int Slot, int PageId, FPage& P)
         if (Slot == 1)
             Add(MakeRow(RK_Disabled, L"Game menu", A_None, L"UT's own menu.", L"Player 1 uses Esc"));
         Add(MakeRow(RK_Disabled, L"Controls", A_None, nullptr, L"coming soon"));
-        Add(MakeRow(RK_Disabled, L"Profile", A_None, nullptr, L"coming soon"));
+        if (Slot == 1)
+            Add(MakeRow(RK_Disabled, L"Profile", A_None, nullptr, L"UT's own (Esc menu)"));
+        else
+            Add(MakeRow(RK_Submenu, P.Use(L"Profile: %s", Profiles_SlotName(Slot)), A_ProfPage,
+                        L"Switch, save or delete profiles; look and weapon settings."));
         if (Slot == 1)
         {
             Add(MakeRow(RK_Disabled, L"Splitscreen settings", A_None, nullptr, L"coming soon"));
@@ -233,6 +279,80 @@ void BuildPage(int Slot, int PageId, FPage& P)
         Add(MakeRow(RK_Action, L"Back", A_Cancel, nullptr));
         break;
     }
+    case P_Picker:
+    {
+        // reference §2.5: Guest; each saved profile (own "(you)", in use "(player N)" greyed); New profile...
+        bool Join = UI.Reserved;
+        _snwprintf_s(P.Title, _countof(P.Title), _TRUNCATE, Join ? L"Player %d - who's playing?" : L"Player %d - switch profile", Slot);
+        bool Guest = !Join && Profiles_SlotIndex(Slot) < 0;
+        Add(MakeRow(RK_Action, Guest ? L"Guest (you)" : L"Guest", A_PickGuest,
+                    L"Play as \"Player N\"; changes last until you leave."));
+        for (int i = 0; i < Profiles_Count() && P.NumRows < MAX_ROWS - 1; ++i)
+        {
+            int User = Profiles_SlotUsing(i);
+            const wchar_t* Nm = Profiles_At(i)->Name;
+            if (User == Slot && !Join) Add(MakeRow(RK_Action, P.Use(L"%s (you)", Nm), A_PickProfile, L"Your profile.", nullptr, i));
+            else if (User && User != Slot) Add(MakeRow(RK_Disabled, Nm, A_None, nullptr, P.Use(L"(player %d)", User), i));
+            else Add(MakeRow(RK_Action, Nm, A_PickProfile, L"Its settings are saved when you change them.", nullptr, i));
+        }
+        Add(MakeRow(RK_Submenu, L"New profile...", A_PickNew, L"Type a name; it starts from the Guest defaults."));
+        break;
+    }
+    case P_Keyboard:
+        _snwprintf_s(P.Title, _countof(P.Title), _TRUNCATE, UI.KbPurpose == KB_SaveAs ? L"Save as new profile: name" : L"New profile: your name");
+        break;   // drawn and driven by the keyboard code
+    case P_Profile:
+    {
+        _snwprintf_s(P.Title, _countof(P.Title), _TRUNCATE, L"Player %d - Profile", Slot);
+        FUTSProfile* D = Profiles_SlotData(Slot);
+        bool Named = Profiles_SlotIndex(Slot) >= 0;
+        if (Named) _snwprintf_s(P.Text[0], _countof(P.Text[0]), _TRUNCATE, L"Playing as %s: changes are saved.", Profiles_SlotName(Slot));
+        else wcscpy_s(P.Text[0], L"Playing as Guest: changes last until you leave.");
+        Add(MakeRow(RK_Text, P.Text[0], A_None, nullptr));
+        Add(MakeRow(RK_Submenu, L"Switch profile", A_ProfSwitch, L"Play as another profile or as a Guest."));
+        Add(MakeRow(RK_Submenu, Named ? L"Save as new profile..." : L"Keep my settings as a profile...", A_ProfSaveAs,
+                    Named ? L"A copy under a new name; you go on with the copy." : L"Name it; your settings are saved from now on."));
+        Add(MakeRow(Profiles_Count() ? RK_Submenu : RK_Disabled, L"Delete a profile...", A_ProfDelList, nullptr, L"no saved profiles"));
+        FRow R = MakeRow(RK_Choice, L"Invert look", A_ProfField, L"Right stick up looks down.");
+        R.Choices = kOffOn; R.NumChoices = 2; R.ChoiceVal = &D->InvertLook;
+        Add(R);
+        R = MakeRow(RK_Slider, L"Field of view", A_ProfField, L"Degrees (UT allows 80 to 120).");
+        R.SliderVal = &D->Fov; R.Min = 80.f; R.Max = 120.f; R.Step = 5.f; R.Fmt = L"%.0f";
+        Add(R);
+        R = MakeRow(RK_Slider, L"Look sensitivity", A_ProfField, L"Right-stick look speed, times UT's own setting.");
+        R.SliderVal = &D->LookSens; R.Min = 0.25f; R.Max = 3.f; R.Step = 0.05f; R.Fmt = L"%.2fx";
+        Add(R);
+        R = MakeRow(RK_Choice, L"Auto weapon switch", A_ProfField, L"Switch to a better weapon when you pick it up.");
+        R.Choices = kOffOn; R.NumChoices = 2; R.ChoiceVal = &D->AutoSwitch;
+        Add(R);
+        break;
+    }
+    case P_DelList:
+    {
+        _snwprintf_s(P.Title, _countof(P.Title), _TRUNCATE, L"Player %d - delete a profile", Slot);
+        for (int i = 0; i < Profiles_Count() && P.NumRows < MAX_ROWS - 1; ++i)
+        {
+            int User = Profiles_SlotUsing(i);
+            const wchar_t* Nm = Profiles_At(i)->Name;
+            if (User == Slot) Add(MakeRow(RK_Submenu, P.Use(L"%s (you)", Nm), A_ProfDelAsk, nullptr, nullptr, i));
+            else if (User) Add(MakeRow(RK_Disabled, Nm, A_None, nullptr, P.Use(L"(player %d)", User), i));
+            else Add(MakeRow(RK_Submenu, Nm, A_ProfDelAsk, nullptr, nullptr, i));
+        }
+        Add(MakeRow(RK_Action, L"Back", A_Cancel, nullptr));
+        break;
+    }
+    case P_DelConfirm:
+    {
+        _snwprintf_s(P.Title, _countof(P.Title), _TRUNCATE, L"Delete %s?", UI.DelKey);
+        int i = -1;
+        for (int k = 0; k < Profiles_Count(); ++k) if (!_wcsicmp(Profiles_At(k)->Key, UI.DelKey)) i = k;
+        if (i >= 0) _snwprintf_s(P.Title, _countof(P.Title), _TRUNCATE, L"Delete %s?", Profiles_At(i)->Name);
+        Add(MakeRow(RK_Text, L"Its saved settings are gone for good.", A_None, nullptr));
+        if (i >= 0 && Profiles_SlotUsing(i) == Slot) Add(MakeRow(RK_Text, L"You go on as a Guest.", A_None, nullptr));
+        Add(MakeRow(RK_Action, L"Cancel", A_Cancel, nullptr));
+        Add(MakeRow(i >= 0 ? RK_Action : RK_Disabled, L"Delete", A_ProfDelYes, nullptr, L"already gone", i));
+        break;
+    }
     }
 }
 
@@ -249,12 +369,12 @@ void FixSel(int Slot, const FPage& P, int Dir)
         S = (S + (Dir < 0 ? P.NumRows - 1 : 1)) % P.NumRows;
 }
 
-void PushPage(int Slot, int PageId)
+void PushPage(int Slot, int PageId, int SelRow = 0)
 {
     FSlotUI& U = gUI[Slot];
     if (U.Depth >= 8) return;
     U.Stack[U.Depth] = PageId;
-    U.Sel[U.Depth] = 0;
+    U.Sel[U.Depth] = SelRow;
     ++U.Depth;
     U.Open = true;
     FPage P; BuildPage(Slot, PageId, P);
@@ -265,15 +385,27 @@ void PushPage(int Slot, int PageId)
 void CloseMenu(int Slot, const wchar_t* Why)
 {
     FSlotUI& U = gUI[Slot];
-    if (!U.Open) return;
-    U.Open = false; U.Depth = 0; U.HeldDir = 0; U.AxisYDir = U.AxisXDir = 0;
+    if (!U.Open) { U.Reserved = false; return; }
+    U.Open = false; U.Depth = 0; U.HeldDir = 0; U.AxisYDir = U.AxisXDir = 0; U.Reserved = false;
     Log(L"overlay: slot %d menu closed (%s)", Slot, Why);
+}
+
+void CancelJoin(int Slot, const wchar_t* Why)
+{
+    CloseMenu(Slot, Why);
+    UTSplit_Note(1, L"Join cancelled", 2.0f);
+    Players_PickerCancel(Slot, Why);
 }
 
 void PopPage(int Slot)
 {
     FSlotUI& U = gUI[Slot];
-    if (U.Depth <= 1) { CloseMenu(Slot, L"back at top level"); return; }
+    if (U.Depth <= 1)
+    {
+        if (U.Reserved) CancelJoin(Slot, L"B at the picker");
+        else CloseMenu(Slot, L"back at top level");
+        return;
+    }
     --U.Depth;
     Log(L"overlay: slot %d back to page %d depth %d sel %d", Slot, U.Stack[U.Depth - 1], U.Depth, U.Sel[U.Depth - 1]);
 }
@@ -282,6 +414,148 @@ void PopPage(int Slot)
 void SetNote(int Slot, const wchar_t* Text, float Seconds) { UTSplit_Note(Slot, Text ? Text : L"", Seconds); }
 const wchar_t* NoteNow(int Slot) { const wchar_t* N = UTSplit_NoteText(Slot); return (N && N[0]) ? N : nullptr; }
 const wchar_t* HintText(int Slot);
+
+// ---------------------------------------------------------------------------
+// On-screen keyboard (reference §2.5): 5 x 10 grid
+//   1234567890 / qwertyuiop / asdfghjkl- / zxcvbnm_ + DEL (2 cols) / SHIFT (3), SPACE (4), DONE (3)
+// ---------------------------------------------------------------------------
+enum { KK_Char, KK_Del, KK_Shift, KK_Space, KK_Done };
+const wchar_t* const kKbRows[4] = { L"1234567890", L"qwertyuiop", L"asdfghjkl-", L"zxcvbnm_" };
+
+void KbKeyAt(int R, int C, int& Kind, wchar_t& Ch, int& C0, int& C1)
+{
+    Kind = KK_Char; Ch = 0; C0 = C1 = C;
+    if (R < 3 || (R == 3 && C < 8)) { Ch = kKbRows[R][C]; return; }
+    if (R == 3) { Kind = KK_Del; C0 = 8; C1 = 9; return; }
+    if (C <= 2) { Kind = KK_Shift; C0 = 0; C1 = 2; }
+    else if (C <= 6) { Kind = KK_Space; C0 = 3; C1 = 6; }
+    else { Kind = KK_Done; C0 = 7; C1 = 9; }
+}
+
+void OpenKeyboard(int Slot, int Purpose)
+{
+    FSlotUI& U = gUI[Slot];
+    U.KbText[0] = 0; U.KbRow = 0; U.KbCol = 0; U.KbShift = false; U.KbPurpose = Purpose;
+    PushPage(Slot, P_Keyboard);
+}
+
+void KbType(int Slot, wchar_t Ch)
+{
+    FSlotUI& U = gUI[Slot];
+    size_t L = wcslen(U.KbText);
+    if (L >= UTS_NAME_MAX)
+    {
+        wchar_t N[48]; _snwprintf_s(N, _countof(N), _TRUNCATE, L"At most %d characters", UTS_NAME_MAX);
+        SetNote(Slot, N, 2.5f);
+        return;
+    }
+    if (U.KbShift && Ch >= L'a' && Ch <= L'z') Ch = (wchar_t)(Ch - L'a' + L'A');
+    U.KbShift = false;
+    U.KbText[L] = Ch; U.KbText[L + 1] = 0;
+    Log(L"overlay: slot %d keyboard \"%s\"", Slot, U.KbText);
+}
+
+void KbDelete(int Slot)
+{
+    FSlotUI& U = gUI[Slot];
+    size_t L = wcslen(U.KbText);
+    if (L) U.KbText[L - 1] = 0;
+    Log(L"overlay: slot %d keyboard delete -> \"%s\"", Slot, U.KbText);
+}
+
+void KbShift(int Slot) { gUI[Slot].KbShift = !gUI[Slot].KbShift; Log(L"overlay: slot %d keyboard shift %d", Slot, gUI[Slot].KbShift ? 1 : 0); }
+
+void ApplyNow(int Slot)
+{
+    void* LP = FindLPForSlot(Slot);
+    if (LP) Profiles_Watch(Slot, LP, FindLPForSlot(1), true);
+}
+
+void KbDone(int Slot)
+{
+    FSlotUI& U = gUI[Slot];
+    wchar_t Clean[UTS_NAME_MAX + 1], Msg[96];
+    int R = Profiles_CheckName(U.KbText, Clean);
+    Log(L"overlay: slot %d keyboard done \"%s\" -> \"%s\" (check %d)", Slot, U.KbText, Clean, R);
+    if (R == 1) { SetNote(Slot, L"Type a name (letters, digits, - _)", 3.f); return; }
+    if (R == 2) { _snwprintf_s(Msg, _countof(Msg), _TRUNCATE, L"%s is reserved: pick another name", Clean); SetNote(Slot, Msg, 3.f); return; }
+    if (R == 3) { _snwprintf_s(Msg, _countof(Msg), _TRUNCATE, L"%s exists: pick it or another name", Clean); SetNote(Slot, Msg, 3.f); return; }
+    if (R == 4) { _snwprintf_s(Msg, _countof(Msg), _TRUNCATE, L"At most %d profiles: delete one first", UTS_MAX_PROFILES); SetNote(Slot, Msg, 3.f); return; }
+    if (U.KbPurpose == KB_NewJoin)
+    {
+        int Idx = Profiles_Create(Clean, Profiles_GuestDefaults());
+        if (Idx < 0) { SetNote(Slot, L"Could not save the profile", 3.f); return; }
+        Players_PickerDone(Slot, Idx);
+        U.Reserved = false;   // the join goes ahead: closing is not a cancel
+        CloseMenu(Slot, L"new profile: joining");
+        return;
+    }
+    // From the Profile page: a new profile from the Guest defaults (switch picker) or from my current settings.
+    const FUTSProfile* From = U.KbPurpose == KB_NewSwitch ? Profiles_GuestDefaults() : Profiles_SlotData(Slot);
+    FUTSProfile Copy = *From;
+    int Idx = Profiles_Create(Clean, &Copy);
+    if (Idx < 0) { SetNote(Slot, L"Could not save the profile", 3.f); return; }
+    Profiles_AssignSlot(Slot, Idx, false);
+    ApplyNow(Slot);
+    _snwprintf_s(Msg, _countof(Msg), _TRUNCATE, L"Playing as %s", Profiles_At(Idx)->Name);
+    SetNote(Slot, Msg, 3.f);
+    // back to the Profile page
+    while (U.Depth > 1 && TopPage(Slot) != P_Profile) --U.Depth;
+}
+
+void KbMove(int Slot, int Dir)
+{
+    FSlotUI& U = gUI[Slot];
+    int Kind, C0, C1; wchar_t Ch;
+    KbKeyAt(U.KbRow, U.KbCol, Kind, Ch, C0, C1);
+    if (Dir == 1) U.KbRow = (U.KbRow + 4) % 5;
+    else if (Dir == 2) U.KbRow = (U.KbRow + 1) % 5;
+    else if (Dir == 3) U.KbCol = (C0 + 9) % 10;
+    else if (Dir == 4) U.KbCol = (C1 + 1) % 10;
+}
+
+void KbAccept(int Slot)
+{
+    FSlotUI& U = gUI[Slot];
+    int Kind, C0, C1; wchar_t Ch;
+    KbKeyAt(U.KbRow, U.KbCol, Kind, Ch, C0, C1);
+    switch (Kind)
+    {
+    case KK_Char: KbType(Slot, Ch); break;
+    case KK_Del: KbDelete(Slot); break;
+    case KK_Shift: KbShift(Slot); break;
+    case KK_Space: KbType(Slot, L' '); break;
+    case KK_Done: KbDone(Slot); break;
+    }
+}
+
+// ---------------------------------------------------------------------------
+void PickProfile(int Slot, int Idx)   // Idx -1 = Guest
+{
+    FSlotUI& U = gUI[Slot];
+    if (U.Reserved)
+    {
+        Players_PickerDone(Slot, Idx);
+        U.Reserved = false;
+        CloseMenu(Slot, L"picked: joining");
+        return;
+    }
+    wchar_t Msg[96];
+    if (Idx == Profiles_SlotIndex(Slot))
+    {
+        _snwprintf_s(Msg, _countof(Msg), _TRUNCATE, L"You are playing as %s", Idx >= 0 ? Profiles_SlotName(Slot) : L"Guest");
+    }
+    else
+    {
+        Profiles_AssignSlot(Slot, Idx, false);   // saves the old one first
+        ApplyNow(Slot);
+        void* LP = FindLPForSlot(Slot);
+        (void)LP;
+        _snwprintf_s(Msg, _countof(Msg), _TRUNCATE, L"Playing as %s", Idx >= 0 ? Profiles_SlotName(Slot) : L"Guest");
+    }
+    SetNote(Slot, Msg, 3.f);
+    PopPage(Slot);
+}
 
 void DoAction(int Slot, const FRow& R)
 {
@@ -306,8 +580,8 @@ void DoAction(int Slot, const FRow& R)
         CloseMenu(Slot, L"Suicide");
         break;
     }
-    case A_LeaveAsk: PushPage(Slot, P_LeaveConfirm); U.Sel[U.Depth - 1] = 1; break;   // "Cancel" preselected
-    case A_EndAsk: PushPage(Slot, P_EndConfirm); U.Sel[U.Depth - 1] = 1; break;
+    case A_LeaveAsk: PushPage(Slot, P_LeaveConfirm, 1); break;   // "Cancel" preselected
+    case A_EndAsk: PushPage(Slot, P_EndConfirm, 1); break;
     case A_LeaveYes:
         CloseMenu(Slot, L"Leave game");
         UTSplit_RequestLeave(Slot);
@@ -318,6 +592,39 @@ void DoAction(int Slot, const FRow& R)
         void* LP = FindLPForSlot(1);
         Log(L"overlay: End game -> UUTLocalPlayer::ReturnToMainMenu(LP=%p)", LP);
         if (LP) pReturnToMainMenu(LP);
+        break;
+    }
+    case A_PickGuest: PickProfile(Slot, -1); break;
+    case A_PickProfile: PickProfile(Slot, R.Arg); break;
+    case A_PickNew: OpenKeyboard(Slot, U.Reserved ? KB_NewJoin : KB_NewSwitch); break;
+    case A_ProfPage: PushPage(Slot, P_Profile, 1); break;
+    case A_ProfSwitch:
+    {
+        int Cur = Profiles_SlotIndex(Slot);
+        PushPage(Slot, P_Picker, Cur >= 0 ? 1 + Cur : 0);
+        break;
+    }
+    case A_ProfSaveAs: OpenKeyboard(Slot, KB_SaveAs); break;
+    case A_ProfDelList: PushPage(Slot, P_DelList); break;
+    case A_ProfDelAsk:
+        if (const FUTSProfile* Pr = Profiles_At(R.Arg))
+        {
+            wcscpy_s(U.DelKey, Pr->Key);
+            bool Own = Profiles_SlotUsing(R.Arg) == Slot;
+            PushPage(Slot, P_DelConfirm, Own ? 2 : 1);   // "Cancel" preselected
+        }
+        break;
+    case A_ProfDelYes:
+    {
+        const FUTSProfile* Pr = Profiles_At(R.Arg);
+        if (!Pr || _wcsicmp(Pr->Key, U.DelKey)) { PopPage(Slot); break; }
+        wchar_t Msg[96];
+        _snwprintf_s(Msg, _countof(Msg), _TRUNCATE, L"%s deleted", Pr->Name);
+        bool Own = Profiles_SlotUsing(R.Arg) == Slot;
+        Profiles_Delete(R.Arg);
+        if (Own) { Profiles_AssignSlot(Slot, -1, true); ApplyNow(Slot); }
+        SetNote(Slot, Msg, 3.f);
+        while (U.Depth > 1 && TopPage(Slot) != P_Profile) --U.Depth;
         break;
     }
     default: break;
@@ -339,6 +646,8 @@ void Change(int Slot, FRow& R, int Dir)
         *R.SliderVal = floorf(V / R.Step + 0.5f) * R.Step;
         Log(L"overlay: slot %d \"%s\" = %.2f", Slot, R.Label, *R.SliderVal);
     }
+    else return;
+    if (R.Action == A_ProfField) Profiles_Edited(Slot);   // applies at once; named profiles autosave 1 s later
 }
 
 // Dir: 1 up, 2 down, 3 left, 4 right
@@ -346,6 +655,7 @@ void Nav(int Slot, int Dir, bool Repeat)
 {
     FSlotUI& U = gUI[Slot];
     if (!U.Open || U.Depth == 0) return;
+    if (TopPage(Slot) == P_Keyboard) { KbMove(Slot, Dir); return; }
     FPage P; BuildPage(Slot, U.Stack[U.Depth - 1], P);
     int& S = U.Sel[U.Depth - 1];
     if (Dir == 1 || Dir == 2)
@@ -370,6 +680,7 @@ void Accept(int Slot)
 {
     FSlotUI& U = gUI[Slot];
     if (!U.Open || U.Depth == 0) return;
+    if (TopPage(Slot) == P_Keyboard) { KbAccept(Slot); return; }
     FPage P; BuildPage(Slot, U.Stack[U.Depth - 1], P);
     int S = U.Sel[U.Depth - 1];
     if (S < 0 || S >= P.NumRows) return;
@@ -430,6 +741,7 @@ const FLinearColor kLight = { 0.8f, 0.8f, 0.8f, 1.f };
 const FLinearColor kBlack = { 0.f, 0.f, 0.f, 1.f };
 const FLinearColor kPlate = { 0.f, 0.f, 0.f, 0.6f };
 const FLinearColor kSelBg = { 1.f, 0.8f, 0.f, 0.22f };
+const FLinearColor kKey = { 1.f, 1.f, 1.f, 0.10f };
 
 struct FDraw
 {
@@ -454,18 +766,103 @@ struct FDraw
     void Rect(FLinearColor C, float X, float Y, float W, float Hh) const { pDrawRect(HUD, C, X, Y, W, Hh); }
 };
 
-void DrawMenu(int Slot, const FDraw& D, float CW, float CH, float U)
+void DrawFooter(int Slot, const FDraw& D, float X0, float Y, float PW, float Pad, float HelpH, float FootH, float U,
+                const wchar_t* Help, const wchar_t* Foot1, const wchar_t* Foot2)
+{
+    pDrawLine(D.HUD, X0 + Pad, Y, X0 + PW - Pad, Y, FLinearColor{ 1.f, 0.8f, 0.f, 0.5f }, fmaxf(1.f, U));
+    if (Help) D.Text(Help, X0 + Pad, Y + (HelpH - D.LineH * 0.85f) * 0.5f, kLight, 0.85f);
+    Y += HelpH;
+    if (const wchar_t* Note = NoteNow(Slot))
+        D.Text(Note, X0 + Pad, Y + (FootH - D.LineH * 0.85f) * 0.5f, kAccent, 0.85f);
+    else
+    {
+        D.Text(Foot1, X0 + Pad, Y + (FootH - D.LineH * 0.85f) * 0.5f, kGrey, 0.85f);
+        if (Foot2) D.Text(Foot2, X0 + Pad, Y + FootH + (FootH - D.LineH * 0.85f) * 0.5f, kGrey, 0.85f);
+    }
+}
+
+void DrawKeyboard(int Slot, const FDraw& D, float OX, float OY, float CW, float CH, float U)
 {
     FSlotUI& UI = gUI[Slot];
+    FPage P; BuildPage(Slot, P_Keyboard, P);
+    const float TitleH = 40.f * U, Pad = 12.f * U, FieldH = 34.f * U, KeyH = 30.f * U, Gap = 3.f * U, HelpH = 24.f * U, FootH = 26.f * U;
+    float PW = fminf(CW * 0.94f, 600.f * U);
+    float PH = TitleH + Pad + FieldH + Pad + 5 * (KeyH + Gap) + Pad + HelpH + 2 * FootH + Pad * 0.5f;
+    float X0 = OX + floorf((CW - PW) * 0.5f), Y0 = OY + floorf((CH - PH) * 0.5f);
+    if (PH > CH) Y0 = OY;
+    D.Rect(kPlate, X0, Y0, PW, PH);
+    D.Rect(kAccent, X0, Y0, PW, TitleH);
+    D.Text(P.Title, X0 + Pad, Y0 + (TitleH - D.LineH * 1.15f) * 0.5f, kBlack, 1.15f, false);
+    float Y = Y0 + TitleH + Pad;
+    // text field with caret and count
+    D.Rect(FLinearColor{ 0.f, 0.f, 0.f, 0.7f }, X0 + Pad, Y, PW - 2 * Pad, FieldH);
+    wchar_t Field[64];
+    bool Blink = (GetTickCount64() / 500) % 2 == 0;
+    _snwprintf_s(Field, _countof(Field), _TRUNCATE, L"%s%s", UI.KbText, Blink ? L"_" : L" ");
+    D.Text(Field, X0 + Pad * 1.6f, Y + (FieldH - D.LineH) * 0.5f, kWhite);
+    wchar_t Cnt[16]; _snwprintf_s(Cnt, _countof(Cnt), _TRUNCATE, L"%d/%d", (int)wcslen(UI.KbText), UTS_NAME_MAX);
+    D.Text(Cnt, X0 + PW - Pad * 1.6f - D.TextW(Cnt, 0.8f), Y + (FieldH - D.LineH * 0.8f) * 0.5f, kGrey, 0.8f);
+    Y += FieldH + Pad;
+    float GW = PW - 2 * Pad, KW = GW / 10.f;
+    for (int R = 0; R < 5; ++R, Y += KeyH + Gap)
+    {
+        for (int C = 0; C < 10;)
+        {
+            int Kind, C0, C1; wchar_t Ch;
+            KbKeyAt(R, C, Kind, Ch, C0, C1);
+            bool Sel = UI.KbRow == R && UI.KbCol >= C0 && UI.KbCol <= C1;
+            float KX = X0 + Pad + C0 * KW + Gap * 0.5f, KWW = (C1 - C0 + 1) * KW - Gap;
+            bool Lit = Kind == KK_Shift && UI.KbShift;
+            D.Rect(Sel ? kSelBg : (Lit ? FLinearColor{ 1.f, 0.8f, 0.f, 0.15f } : kKey), KX, Y, KWW, KeyH);
+            if (Sel) D.Rect(kAccent, KX, Y + KeyH - 3.f * U, KWW, 3.f * U);
+            wchar_t Lab[8];
+            switch (Kind)
+            {
+            case KK_Char:
+            {
+                wchar_t O = Ch;
+                if (UI.KbShift && O >= L'a' && O <= L'z') O = (wchar_t)(O - L'a' + L'A');
+                Lab[0] = O; Lab[1] = 0; break;
+            }
+            case KK_Del: wcscpy_s(Lab, L"DEL"); break;
+            case KK_Shift: wcscpy_s(Lab, L"SHIFT"); break;
+            case KK_Space: wcscpy_s(Lab, L"SPACE"); break;
+            default: wcscpy_s(Lab, L"DONE"); break;
+            }
+            float Mul = Kind == KK_Char ? 1.f : 0.8f;
+            float TW = D.TextW(Lab, Mul);
+            D.Text(Lab, KX + (KWW - TW) * 0.5f, Y + (KeyH - D.LineH * Mul) * 0.5f, Sel ? kAccent : (Lit ? kAccent : kWhite), Mul);
+            C = C1 + 1;
+        }
+    }
+    Y = Y0 + PH - Pad * 0.5f - 2 * FootH - HelpH;
+    wchar_t Help[64]; _snwprintf_s(Help, _countof(Help), _TRUNCATE, L"Letters, digits, space, - and _ (at most %d).", UTS_NAME_MAX);
+    DrawFooter(Slot, D, X0, Y, PW, Pad, HelpH, FootH, U, Help, L"A type   X delete   Y space   L3 shift", L"Start done   B cancel");
+}
+
+void DrawMenu(int Slot, const FDraw& D, float OX, float OY, float CW, float CH, float U)
+{
+    FSlotUI& UI = gUI[Slot];
+    if (TopPage(Slot) == P_Keyboard) { DrawKeyboard(Slot, D, OX, OY, CW, CH, U); return; }
     FPage P; BuildPage(Slot, UI.Stack[UI.Depth - 1], P);
     FixSel(Slot, P, 1);
     int Sel = UI.Sel[UI.Depth - 1];
 
     const float RowH = 30.f * U, TitleH = 40.f * U, Pad = 12.f * U, HelpH = 26.f * U, FootH = 28.f * U;
+    float Fixed = TitleH + Pad + Pad + HelpH + FootH + Pad * 0.5f;
+    int MaxVis = (int)((CH * 0.96f - Fixed) / RowH);
+    if (MaxVis < 3) MaxVis = 3;
+    int First = 0, Vis = P.NumRows;
+    if (P.NumRows > MaxVis)
+    {
+        Vis = MaxVis;
+        First = Sel - MaxVis / 2;
+        if (First < 0) First = 0;
+        if (First > P.NumRows - MaxVis) First = P.NumRows - MaxVis;
+    }
     float PW = fminf(CW * 0.92f, 560.f * U);
-    float PH = TitleH + Pad + P.NumRows * RowH + Pad + HelpH + FootH + Pad * 0.5f;
-    if (PH > CH * 0.96f) PH = CH * 0.96f;
-    float X0 = floorf((CW - PW) * 0.5f), Y0 = floorf((CH - PH) * 0.5f);
+    float PH = Fixed + Vis * RowH;
+    float X0 = OX + floorf((CW - PW) * 0.5f), Y0 = OY + floorf((CH - PH) * 0.5f);
     float TY = (RowH - D.LineH) * 0.5f;   // text offset inside a row
 
     D.Rect(kPlate, X0, Y0, PW, PH);
@@ -473,7 +870,7 @@ void DrawMenu(int Slot, const FDraw& D, float CW, float CH, float U)
     D.Text(P.Title, X0 + Pad, Y0 + (TitleH - D.LineH * 1.15f) * 0.5f, kBlack, 1.15f, false);
 
     float Y = Y0 + TitleH + Pad;
-    for (int i = 0; i < P.NumRows; ++i, Y += RowH)
+    for (int i = First; i < First + Vis; ++i, Y += RowH)
     {
         const FRow& R = P.Rows[i];
         bool IsSel = (i == Sel) && Selectable(R);
@@ -499,24 +896,19 @@ void DrawMenu(int Slot, const FDraw& D, float CW, float CH, float U)
             float W = D.TextW(Right, RMul);
             D.Text(Right, X0 + PW - Pad - 6.f * U - W, Y + TY + (1.f - RMul) * D.LineH * 0.5f, R.Kind == RK_Disabled ? kGrey : C, RMul);
         }
+        if ((i == First && First > 0) || (i == First + Vis - 1 && i < P.NumRows - 1))
+        {
+            const wchar_t* M = i == First ? L"^" : L"v";
+            D.Text(M, X0 + PW * 0.5f, Y + TY, kGrey, 0.8f);
+        }
     }
 
     // Help line + footer
     Y = Y0 + PH - Pad * 0.5f - FootH - HelpH;
-    pDrawLine(D.HUD, X0 + Pad, Y, X0 + PW - Pad, Y, FLinearColor{ 1.f, 0.8f, 0.f, 0.5f }, fmaxf(1.f, U));
     const FRow* SR = (Sel >= 0 && Sel < P.NumRows) ? &P.Rows[Sel] : nullptr;
-    if (SR && SR->Help) D.Text(SR->Help, X0 + Pad, Y + (HelpH - D.LineH * 0.85f) * 0.5f, kLight, 0.85f);
-    Y += HelpH;
-    if (const wchar_t* Note = NoteNow(Slot))
-    {
-        D.Text(Note, X0 + Pad, Y + (FootH - D.LineH * 0.85f) * 0.5f, kAccent, 0.85f);
-    }
-    else
-    {
-        bool Change = SR && (SR->Kind == RK_Choice || SR->Kind == RK_Slider);
-        D.Text(Change ? L"A select   B back   <> change" : L"A select   B back", X0 + Pad, Y + (FootH - D.LineH * 0.85f) * 0.5f,
-               kGrey, 0.85f);
-    }
+    bool Chg = SR && (SR->Kind == RK_Choice || SR->Kind == RK_Slider);
+    const wchar_t* Foot = Chg ? L"A select   B back   <> change" : (UI.Reserved && UI.Depth == 1 ? L"A select   B cancel" : L"A select   B back");
+    DrawFooter(Slot, D, X0, Y, PW, Pad, HelpH, FootH, U, SR ? SR->Help : nullptr, Foot, nullptr);
 }
 
 void DrawPlateText(const FDraw& D, const wchar_t* T, float CW, float Y, float U, FLinearColor C, float Mul)
@@ -528,27 +920,9 @@ void DrawPlateText(const FDraw& D, const wchar_t* T, float CW, float Y, float U,
     D.Text(T, X, Y + 5.f * U, C, Mul);
 }
 
-void DrawSlot(void* HUD, int Slot)
+bool MakeDraw(void* HUD, float CH, FDraw& D, float& U)
 {
-    FSlotUI& UI = gUI[Slot];
-    const wchar_t* Hint = HintText(Slot);
-    const wchar_t* Note = NoteNow(Slot);
-    bool NoteOn = Note != nullptr;
-    if (!UI.Open && !NoteOn && !(Hint && Hint[0])) return;
-
-    void* Canvas = *(void**)((uint8_t*)HUD + gOffCanvas);
-    if (!Canvas) return;
-    float CW = *(float*)((uint8_t*)Canvas + OFF_UCanvas_ClipX);
-    float CH = *(float*)((uint8_t*)Canvas + OFF_UCanvas_ClipY);
-    if (!gLoggedCanvas[Slot])
-    {
-        gLoggedCanvas[Slot] = true;
-        Log(L"overlay: slot %d HUD=%p Canvas=%p (PPO %u) ClipX=%.0f ClipY=%.0f", Slot, HUD, Canvas, (unsigned)gOffCanvas, CW, CH);
-    }
-    if (CW < 16.f || CH < 16.f || CW > 16384.f || CH > 16384.f) return;
-
-    float U = CH / 450.f;   // layout unit: 1 at a 450 px tall cell (two players stacked at 900p)
-    FDraw D;
+    U = CH / 450.f;   // layout unit: 1 at a 450 px tall cell (two players stacked at 900p)
     D.HUD = HUD;
     D.Font = pGetFont ? pGetFont(HUD, 1) : nullptr;   // UT SmallFont
     D.Scale = 1.f;
@@ -558,10 +932,50 @@ void DrawSlot(void* HUD, int Slot)
     float WantH = 21.f * U;
     D.Scale = H0 > 1.f ? WantH / H0 : 1.f;
     D.LineH = WantH;
+    return true;
+}
 
-    if (UI.Open && UI.Depth > 0) DrawMenu(Slot, D, CW, CH, U);
+bool CanvasSize(void* HUD, int Slot, float& CW, float& CH)
+{
+    void* Canvas = *(void**)((uint8_t*)HUD + gOffCanvas);
+    if (!Canvas) return false;
+    CW = *(float*)((uint8_t*)Canvas + OFF_UCanvas_ClipX);
+    CH = *(float*)((uint8_t*)Canvas + OFF_UCanvas_ClipY);
+    if (!gLoggedCanvas[Slot])
+    {
+        gLoggedCanvas[Slot] = true;
+        Log(L"overlay: slot %d HUD=%p Canvas=%p (PPO %u) ClipX=%.0f ClipY=%.0f", Slot, HUD, Canvas, (unsigned)gOffCanvas, CW, CH);
+    }
+    return !(CW < 16.f || CH < 16.f || CW > 16384.f || CH > 16384.f);
+}
+
+void DrawSlot(void* HUD, int Slot)
+{
+    FSlotUI& UI = gUI[Slot];
+    const wchar_t* Hint = HintText(Slot);
+    const wchar_t* Note = NoteNow(Slot);
+    bool NoteOn = Note != nullptr;
+    if (!UI.Open && !NoteOn && !(Hint && Hint[0])) return;
+    float CW, CH;
+    if (!CanvasSize(HUD, Slot, CW, CH)) return;
+    FDraw D; float U;
+    MakeDraw(HUD, CH, D, U);
+    if (UI.Open && UI.Depth > 0) DrawMenu(Slot, D, 0.f, 0.f, CW, CH, U);
     else if (NoteOn) DrawPlateText(D, Note, CW, CH * 0.62f, U, kAccent, 0.9f);
     if (Hint && Hint[0] && !UI.Open) DrawPlateText(D, Hint, CW, CH - D.LineH * 0.8f - 10.f * U - 16.f * U, U, kWhite, 0.8f);
+}
+
+// A reserved slot has no view yet: its picker is drawn by P1's HUD. With P1 alone it goes in the bottom half of P1's
+// view (where the new player's view will appear, top/bottom split); with more players, centred in P1's view.
+void DrawReserved(void* HUD, int Slot)
+{
+    float CW, CH;
+    if (!CanvasSize(HUD, 1, CW, CH)) return;
+    float OY = 0.f, H2 = CH;
+    if (NumLocalPlayers() <= 1) { OY = floorf(CH * 0.5f); H2 = CH - OY; }
+    FDraw D; float U;
+    MakeDraw(HUD, H2, D, U);
+    DrawMenu(Slot, D, 0.f, OY, CW, H2, U);
 }
 
 int DefaultSlotForLP(void* LP) { return (LP && pGetControllerId) ? pGetControllerId(LP) + 1 : 0; }
@@ -580,6 +994,9 @@ void HookPostRender(void* HUD)
     if (Slot < 1 || Slot > 4) return;
     TickRepeat(Slot);
     DrawSlot(HUD, Slot);
+    if (Slot == 1)
+        for (int R = 2; R <= 4; ++R)
+            if (gUI[R].Open && gUI[R].Reserved) { TickRepeat(R); DrawReserved(HUD, R); }
 }
 
 bool ValidSlot(int Slot) { return Slot >= 1 && Slot <= 4; }
@@ -607,16 +1024,34 @@ void UTSplit_SetJoinHint(int Slot, const wchar_t* Text)
 bool UTSplit_OverlayIsOpen(int Slot) { return ValidSlot(Slot) && gUI[Slot].Open; }
 void UTSplit_OverlayClose(int Slot) { if (ValidSlot(Slot)) CloseMenu(Slot, L"closed by caller"); }
 
+bool UTSplit_OverlayOpenPicker(int Slot, int PreselectProfile)
+{
+    if (!gReady || Slot < 2 || Slot > 4) return false;
+    FSlotUI& U = gUI[Slot];
+    CloseMenu(Slot, L"picker");
+    U.Depth = 0;
+    U.Reserved = true;
+    int Row = 0;
+    if (PreselectProfile >= 0 && PreselectProfile < Profiles_Count() && !Profiles_SlotUsing(PreselectProfile)) Row = 1 + PreselectProfile;
+    PushPage(Slot, P_Picker, Row);
+    Log(L"overlay: slot %d join picker open (preselected row %d%s%s), drawn in P1's view", Slot, U.Sel[0],
+        Row ? L" = " : L"", Row ? Profiles_At(PreselectProfile)->Name : L" = Guest");
+    return true;
+}
+
 bool UTSplit_OverlayKey(int Slot, const wchar_t* Key, bool Pressed)
 {
     if (!gReady || !ValidSlot(Slot) || !Key) return false;
     FSlotUI& U = gUI[Slot];
     bool IsStart = !_wcsicmp(Key, L"Gamepad_Special_Right");
+    bool Kb = U.Open && TopPage(Slot) == P_Keyboard;
     if (IsStart)
     {
         if (Pressed)
         {
-            if (U.Open) CloseMenu(Slot, L"Start");
+            if (Kb) KbDone(Slot);                              // keyboard: Start = done
+            else if (U.Open && U.Reserved) CancelJoin(Slot, L"Start at the picker");
+            else if (U.Open) CloseMenu(Slot, L"Start");
             else
             {
                 if (!FindLPForSlot(Slot)) { Log(L"overlay: slot %d Start ignored (no local player)", Slot); return false; }
@@ -636,6 +1071,9 @@ bool UTSplit_OverlayKey(int Slot, const wchar_t* Key, bool Pressed)
     if (Dir) DirInput(Slot, Dir, Pressed);
     else if (Pressed && (!_wcsicmp(Key, L"Gamepad_FaceButton_Bottom") || !_wcsicmp(Key, L"Enter"))) Accept(Slot);
     else if (Pressed && (!_wcsicmp(Key, L"Gamepad_FaceButton_Right") || !_wcsicmp(Key, L"BackSpace"))) PopPage(Slot);
+    else if (Pressed && Kb && !_wcsicmp(Key, L"Gamepad_FaceButton_Left")) KbDelete(Slot);      // X
+    else if (Pressed && Kb && !_wcsicmp(Key, L"Gamepad_FaceButton_Top")) KbType(Slot, L' ');   // Y
+    else if (Pressed && Kb && !_wcsicmp(Key, L"Gamepad_LeftThumbstick")) KbShift(Slot);        // L3
     return true;   // the open menu owns all of this player's input
 }
 

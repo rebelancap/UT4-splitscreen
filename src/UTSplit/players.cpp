@@ -2,7 +2,8 @@
 // DESIGN.md Â§2. Slots P1..P4 are sparse and never renumber. A slot owns one ControllerId (the engine id after the kbm
 // offset: pad n -> n+1 with -utsplit_p1=kbm, pad n -> n with -utsplit_p1=pad). P1 = the game instance's first player.
 //
-// M1: the profile picker is skipped; a joiner is a Guest named "Player N" (N = slot, via the GetNickname hook).
+// M1 T4: hold A reserves the slot and opens the profile picker (overlay, drawn in P1's view); accept creates the player
+// on the next Tick and applies the profile (profiles.cpp); B/Start cancels and nothing is created.
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -14,6 +15,7 @@
 #include "players.h"
 #include "input.h"
 #include "overlay.h"
+#include "profiles.h"
 
 typedef void* (*GIFindLocalPlayer_t)(void* GameInstance, int ControllerId);
 typedef void* (*GIGetFirstGamePlayer_t)(void* GameInstance);
@@ -59,6 +61,10 @@ static FPadJoin gPadJ[UTS_MAX_PADS];
 
 // Leave requests from the overlay ("Leave game" confirmed), done in Players_Tick
 static bool gLeaveReq[UTS_MAX_SLOTS + 1];
+
+// Join reservations: the picker is open for that slot; no player exists yet (DESIGN 2.2)
+struct FReserve { bool Active; int Pad; int Cid; bool Accept; int Prof; ULONGLONG Ms; };
+static FReserve gRes[UTS_MAX_SLOTS + 1];
 
 // Pending reservation while CreateLocalPlayer runs (GetNickname is called inside it)
 static int gPendingSlot = 0, gPendingCid = -1;
@@ -174,7 +180,14 @@ static int SlotOfCid(int Cid)
 static int LowestFreeSlot()
 {
     for (int s = 2; s <= gMaxPlayers; ++s)
-        if (!gSlot[s].Used && s != gPendingSlot) return s;
+        if (!gSlot[s].Used && s != gPendingSlot && !gRes[s].Active) return s;
+    return 0;
+}
+
+int Players_ReservedSlot(int Pad)
+{
+    for (int s = 2; s <= UTS_MAX_SLOTS; ++s)
+        if (gRes[s].Active && !gRes[s].Accept && gRes[s].Pad == Pad) return s;
     return 0;
 }
 
@@ -231,7 +244,7 @@ const wchar_t* UTSplit_JoinHintText(int Pad)
     if (gHintMode != 1 || Pad >= UTS_MAX_PADS) return nullptr;
     const FPadState* P = Input_Pad(Pad);
     if (!P || !P->LastRealMs || Now - P->LastRealMs > 10000) return nullptr;   // real input in the last 10 s only
-    if (Players_OwnerSlot(Pad)) return nullptr;
+    if (Players_OwnerSlot(Pad) || Players_ReservedSlot(Pad)) return nullptr;
     if (pFindLocalPlayer && gGI && pFindLocalPlayer(gGI, Players_EffectiveControllerId(Pad))) return nullptr;
     _snwprintf_s(Buf[Pad], _countof(Buf[Pad]), _TRUNCATE, L"Player %d: %s %s to join", Next, Verb, Input_KeyLabel(gJoinKey));
     return Buf[Pad];
@@ -245,6 +258,7 @@ bool Players_OnPadKey(int Pad, int Key, int Event, bool Synthetic)
     if (!gEnabled || Pad < 0 || Pad >= UTS_MAX_PADS) return false;
     FPadJoin& J = gPadJ[Pad];
     int Owner = Players_OwnerSlot(Pad);
+    if (Players_ReservedSlot(Pad)) { J.JoinArmed = J.JoinFire = false; return true; }   // its picker owns the pad
     if (Event == 0)
     {
         if (Key == gJoinKey)
@@ -296,21 +310,21 @@ static void FreeSlot(int s, const wchar_t* Why)
     gSlot[s] = FSlotInfo{};
     gLeaveReq[s] = false;
     UTSplit_OverlayClose(s);   // no menu may outlive its player
+    Profiles_SlotFreed(s);
 }
 
 static void DoJoin(int Pad)
 {
     int Cid = Players_EffectiveControllerId(Pad);
-    ULONGLONG Now = GetTickCount64();
     if (!gMatchUp)
     {
         UTSplit_Log(L"join refused (pad %d): join needs player 1 in a match%s", Pad, gMenuWorld ? L" (main menu)" : L" (level loading)");
         UTSplit_Note(1, L"Join needs a match: start a game first", 3.0f);
         return;
     }
-    if (SlotOfCid(Cid) || (pFindLocalPlayer && pFindLocalPlayer(gGI, Cid)))
+    if (SlotOfCid(Cid) || Players_ReservedSlot(Pad) || (pFindLocalPlayer && pFindLocalPlayer(gGI, Cid)))
     {
-        UTSplit_Log(L"join: pad %d (ControllerId %d) already has a player", Pad, Cid);
+        UTSplit_Log(L"join: pad %d (ControllerId %d) already has a player or a picker", Pad, Cid);
         return;
     }
     int s = LowestFreeSlot();
@@ -319,21 +333,64 @@ static void DoJoin(int Pad)
         UTSplit_Log(L"join refused (pad %d): max players (%d)", Pad, gMaxPlayers);
         return;
     }
+    gRes[s] = FReserve{ true, Pad, Cid, false, -1, GetTickCount64() };
+    int Last = Profiles_PadLast(Pad);
+    UTSplit_Log(L"join: pad %d held %s %d ms -> P%d reserved (ControllerId %d); picker open (pad's last profile: %s)", Pad,
+                Input_KeyLabel(gJoinKey), gJoinHoldMs, s, Cid, Last >= 0 ? Profiles_At(Last)->Name : L"Guest");
+    if (!UTSplit_OverlayOpenPicker(s, Last))
+    {
+        UTSplit_Log(L"join: overlay unavailable; P%d joins as Guest without a picker", s);
+        Players_PickerDone(s, -1);
+    }
+}
+
+void Players_PickerDone(int Slot, int ProfileIndex)
+{
+    if (Slot < 2 || Slot > UTS_MAX_SLOTS || !gRes[Slot].Active) return;
+    gRes[Slot].Accept = true;
+    gRes[Slot].Prof = ProfileIndex;
+    UTSplit_Log(L"join: P%d picked %s; creating the player on the next tick", Slot,
+                (ProfileIndex >= 0 && Profiles_At(ProfileIndex)) ? Profiles_At(ProfileIndex)->Name : L"Guest");
+}
+
+void Players_PickerCancel(int Slot, const wchar_t* Why)
+{
+    if (Slot < 2 || Slot > UTS_MAX_SLOTS || !gRes[Slot].Active) return;
+    UTSplit_Log(L"join: P%d cancelled (pad %d, %s): no player created", Slot, gRes[Slot].Pad, Why);
+    gRes[Slot] = FReserve{};
+    UTSplit_OverlayClose(Slot);
+}
+
+static void FinishJoin(int s)
+{
+    FReserve R = gRes[s];
+    gRes[s] = FReserve{};
+    UTSplit_OverlayClose(s);
+    int Pad = R.Pad, Cid = R.Cid;
+    if (!gMatchUp || SlotOfCid(Cid) || (pFindLocalPlayer && pFindLocalPlayer(gGI, Cid)))
+    {
+        UTSplit_Log(L"join: P%d not created (match down or ControllerId %d taken)", s, Cid);
+        return;
+    }
+    Profiles_AssignSlot(s, R.Prof, false);   // sets the login name (GetNickname) before CreateLocalPlayer
     gPendingSlot = s; gPendingCid = Cid;
-    UTSplit_Log(L"join: pad %d held %s %d ms -> P%d (ControllerId %d) as Guest \"Player %d\"", Pad, Input_KeyLabel(gJoinKey),
-                gJoinHoldMs, s, Cid, s);
+    UTSplit_Log(L"join: pad %d -> P%d (ControllerId %d) as \"%s\"", Pad, s, Cid, Profiles_SlotName(s));
     void* LP = UTSplit_AddPlayer(gGI, Cid);
     gPendingSlot = 0; gPendingCid = -1;
     if (!LP)
     {
         UTSplit_Log(L"join FAILED (pad %d): CreateLocalPlayer(%d) returned null", Pad, Cid);
         UTSplit_Note(1, L"Join failed", 3.0f);
+        Profiles_SlotFreed(s);
         return;
     }
-    gSlot[s].Used = true; gSlot[s].Missing = false; gSlot[s].ControllerId = Cid; gSlot[s].LP = LP; gSlot[s].JoinMs = Now;
+    gSlot[s].Used = true; gSlot[s].Missing = false; gSlot[s].ControllerId = Cid; gSlot[s].LP = LP; gSlot[s].JoinMs = GetTickCount64();
+    Profiles_SetPadLast(Pad, R.Prof);
+    Profiles_Watch(s, LP, gGI ? pGetFirstGamePlayer(gGI) : nullptr, false);   // duplicate P1's profile object, apply ours
     wchar_t Msg[64];
-    _snwprintf_s(Msg, _countof(Msg), _TRUNCATE, L"Player %d joined", s);
-    UTSplit_Log(L"P%d JOINED: pad %d, ControllerId %d, LP %p", s, Pad, Cid, LP);
+    if (R.Prof >= 0) _snwprintf_s(Msg, _countof(Msg), _TRUNCATE, L"%s joined (player %d)", Profiles_SlotName(s), s);
+    else _snwprintf_s(Msg, _countof(Msg), _TRUNCATE, L"Player %d joined", s);
+    UTSplit_Log(L"P%d JOINED: pad %d, ControllerId %d, LP %p, profile %s", s, Pad, Cid, LP, Profiles_SlotName(s));
     UTSplit_Note(s, Msg, 3.0f);
 }
 
@@ -470,6 +527,18 @@ void Players_Tick(void* ViewportClient, void* GI, void* World)
 
     Reconcile(GI, LP0);
 
+    // Join pickers: create accepted players; drop reservations when the match goes away.
+    for (int s = 2; s <= UTS_MAX_SLOTS; ++s)
+    {
+        if (!gRes[s].Active) continue;
+        if (!gMatchUp) Players_PickerCancel(s, L"match not up");
+        else if (gRes[s].Accept) FinishJoin(s);
+    }
+    // Profiles: every extra player owns a UUTProfileSettings and its settings follow it through travel.
+    for (int s = 2; s <= UTS_MAX_SLOTS; ++s)
+        if (gSlot[s].Used && !gSlot[s].Missing && gSlot[s].LP) Profiles_Watch(s, gSlot[s].LP, LP0, false);
+    Profiles_Tick();
+
     // Re-add players that were lost in travel, once the next match is up.
     if (gTravelPending && gMatchUp)
     {
@@ -561,8 +630,9 @@ bool Players_Exec(const wchar_t* Rest)
     if (StartsWithI(Rest, L"players"))
     {
         for (int s = 1; s <= UTS_MAX_SLOTS; ++s)
-            UTSplit_Log(L"players: P%d used=%d missing=%d ControllerId=%d LP=%p", s, gSlot[s].Used, gSlot[s].Missing,
-                        gSlot[s].ControllerId, gSlot[s].LP);
+            UTSplit_Log(L"players: P%d used=%d missing=%d ControllerId=%d LP=%p profile=%s reserved=%d", s, gSlot[s].Used,
+                        gSlot[s].Missing, gSlot[s].ControllerId, gSlot[s].LP, gSlot[s].Used ? Profiles_SlotName(s) : L"-",
+                        gRes[s].Active ? 1 : 0);
         return true;
     }
     bool IsKey = StartsWithI(Rest, L"key ") || StartsWithI(Rest, L"inject ");

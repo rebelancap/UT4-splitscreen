@@ -20,6 +20,7 @@
 #include "input.h"
 #include "players.h"
 #include "overlay.h"
+#include "profiles.h"
 
 // ---------------------------------------------------------------------------
 // Minimal UE4 ABI pieces
@@ -665,6 +666,22 @@ void UTSplit_Log(const wchar_t* Fmt, ...)
 void* UTSplit_AddPlayer(void* GI, int ControllerId) { return AddPlayer(GI, ControllerId); }
 bool  UTSplit_RemovePlayer(void* GI, int ControllerId) { return RemovePlayer(GI, ControllerId); }
 
+// Profiles (M1 T4): the slot's name feeds GetNickname (login URL); with a PlayerState the name is set now through the
+// SetPlayerName hook, which also remembers the state so ValidatePlayerName cannot replace it.
+void UTSplit_SetSlotName(int Slot, const wchar_t* Name, void* PlayerState)
+{
+    if (Slot < 2 || Slot > 4 || !Name || !Name[0]) return;
+    wchar_t Old[64];
+    wcscpy_s(Old, gNames[Slot - 1]);
+    _snwprintf_s(gNames[Slot - 1], _countof(gNames[Slot - 1]), _TRUNCATE, L"%.20s", Name);
+    if (wcscmp(Old, gNames[Slot - 1]) != 0) Log(L"name: P%d \"%s\" -> \"%s\"", Slot, Old, gNames[Slot - 1]);
+    if (PlayerState)
+    {
+        FString Tmp = { gNames[Slot - 1], (int32_t)wcslen(gNames[Slot - 1]) + 1, (int32_t)wcslen(gNames[Slot - 1]) + 1 };
+        HookSetPlayerName(PlayerState, &Tmp);
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Module
 // ---------------------------------------------------------------------------
@@ -807,6 +824,8 @@ public:
         int R5 = funchook_prepare(gHooks, (void**)&pOrigValidatePlayerName, (void*)&HookValidatePlayerName);
         int R6 = funchook_prepare(gHooks, (void**)&pOrigSetPlayerName, (void*)&HookSetPlayerName);
         Players_Init(CmdLine, gWantPlayers, gPadOffset);
+        if (gWantPlayers >= 1) Profiles_Init();   // M1 T4 store (only with -utsplit: installed = inert)
+        int R11 = Profiles_PrepareHooks(gHooks);  // P2..P4 never save user_profile_2.local
         int R9 = Input_PrepareHooks(gHooks);   // non-fatal: join/leave need it, the rest does not
         FOverlayHost OvHost = { &Log, []() -> void* { return gViewportClient ? pVPGetGameInstance(gViewportClient) : nullptr; } };
         int R10 = Overlay_Prepare(gHooks, OvHost);   // overlay is optional: a failure only disables it
@@ -814,7 +833,7 @@ public:
         int R3 = (R1 == 0 && R2 == 0 && R4 == 0 && R5 == 0 && R6 == 0) ? funchook_install(gHooks, 0) : -100;
         Log(L"hooks: prepare Tick=%d Exec=%d GetNickname=%d ValidatePlayerName=%d SetPlayerName=%d install=%d (%S)",
             R1, R2, R4, R5, R6, R3, R3 == 0 ? "ok" : funchook_error_message(gHooks));
-        Log(L"hooks: input (InputKey/InputAxis) prepare=%d, overlay (PostRender) prepare=%d", R9, R10);
+        Log(L"hooks: input (InputKey/InputAxis) prepare=%d, overlay (PostRender) prepare=%d, profiles (save guards) prepare=%d", R9, R10, R11);
         if (R3 == 0 && gWantPlayers >= 1) ApplyPadMode(L"startup");
         if (R3 != 0)
         {
