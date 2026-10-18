@@ -20,19 +20,19 @@ C += ["utsplit.hold 1 2300 Back+Start", "utsplit.players"] + tap("A") + ["utspli
 # 05 P2 Start -> Controls
 C += tap("Start") + tap("DPad_Down") + tap("A") + ["utsplit.shot"]
 # 06 Button bindings (row 6)
-C += tap("DPad_Down", 6) + tap("A") + ["utsplit.shot"]
+C += tap("DPad_Down", n=6) + tap("A") + ["utsplit.shot"]
 # 07 Jump (selected) -> A -> capture; press B -> Jump: B (swapped with A)
 C += tap("A") + ["utsplit.shot"] + tap("B") + ["utsplit.shot", "utsplit.binds"]
 # Reset buttons to defaults (Up wraps to the last row)
 C += tap("DPad_Up") + tap("A") + ["utsplit.binds"]
 # back to Controls; Crouch (row 3): Toggle; close
-C += tap("B") + tap("DPad_Up", 3) + tap("DPad_Right") + ["utsplit.shot"] + tap("Start")
+C += tap("B") + tap("DPad_Up", n=3) + tap("DPad_Right") + ["utsplit.shot"] + tap("Start")
 # 08 P1: Splitscreen settings > Guest defaults (row 7) > Controls: Invert On
 C += P1("Start") + P1("DPad_Down") + P1("A") + P1("DPad_Down", 7) + P1("A") + P1("DPad_Down") + P1("DPad_Right") + ["utsplit.shot"] + P1("Start")
 # P2 leaves, rejoins (press A) as Guest: the new guest starts with Invert On
 C += ["utsplit.hold 1 2300 Back+Start", "utsplit.players"] + tap("A") + tap("A") + ["utsplit.players"]
 # 09 P2 Start -> Profile page shows Invert look On
-C += tap("Start") + tap("DPad_Down", 2) + tap("A") + ["utsplit.shot"] + tap("Start")
+C += tap("Start") + tap("DPad_Down", n=2) + tap("A") + ["utsplit.shot"] + tap("Start")
 C += ["utsplit.players", "utsplit.settings", "utsplit.binds", "utsplit.shot"]
 exe_dir = r"C:\Users\austi\Applications\PC\UnrealTournament4\UnrealTournament\Engine\Binaries\Win64"
 def write(name, cmds, extra, gap):

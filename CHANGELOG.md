@@ -1,3 +1,7 @@
+## 0.0.0.6 (settings branch)
+- P1's pause page "Splitscreen settings": Two players (Top / bottom or Side by side, re-lays at once), Three players (wide view on top/bottom), Join button, Join by (Press / Hold 0.3-1.5 s), Join hint, Max players, Player 1 uses (next launch), Guest defaults; saved in `Saved\UTSplit\settings.txt` (command-line switches override it; new `-utsplit_layout2=stack|side`, `-utsplit_layout3=top|bottom`).
+- P2..P4 "Controls": look sensitivity, invert, inner deadzone, Crouch hold/toggle, FOV, auto switch, Reset; "Button bindings": pick an action, press a pad button (swaps; Start cancels), Reset buttons. Applies to that player only and saves `bind` lines in the profile; Guest defaults edit `_guest.txt`. Start at UT's main menu now goes to UT (no overlay there).
+
 ## 0.0.0.5
 - Profiles v1 (M1 T4). Holding A now opens "Player N - who's playing?" (drawn in P1's view, bottom half when P1 is alone): Guest, saved profiles (in use: greyed "(player N)"), "New profile..." with a 5x10 on-screen keyboard (A type, X delete, Y space, L3 shift, Start done, B cancel). The pad's last profile is preselected; B/Start cancels the join. Profiles are text files in `Documents\UnrealTournament\Saved\UTSplit\profiles\` (`_guest.txt` = guest defaults, `_padlast.txt`).
 - Pause page "Profile: <name>" -> Switch profile, Keep my settings as a profile / Save as new profile, Delete a profile, Invert look, Field of view (80-120), Look sensitivity, Auto weapon switch. Edits apply at once and named profiles autosave after 1 s.
