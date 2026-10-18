@@ -17,6 +17,7 @@
 
 #include "funchook.h"
 #include "version.h"
+#include "overlay.h"
 
 // ---------------------------------------------------------------------------
 // Minimal UE4 ABI pieces
@@ -152,7 +153,7 @@ static int64_t gWorldTick = 0;   // tick at which the current world appeared
 static int gPadOffset = 1;       // -utsplit_p1=kbm (default, 1: P1 = keyboard/mouse, pad N -> player N+1) | pad (0: pad 0 = P1)
 static int gAutoStart = 0;       // -utsplit_start=1: close the pre-match menu (it pauses standalone), ready every local player, spawn late joiners
 static wchar_t gNames[4][64];    // [1..3] names for ControllerId 1..3 (-utsplit_names=a,b,c)
-static wchar_t gCmdList[1024];   // -utsplit_cmds=cmd1,cmd2,...  (run after the match is in progress)
+static wchar_t gCmdList[4096];   // -utsplit_cmds=cmd1,cmd2,...  (run after the match is in progress)
 static int gCmdDelayS = 20;      // -utsplit_cmddelay=<s> after match in progress
 static int gCmdGapS = 8;         // -utsplit_cmdgap=<s> between commands
 
@@ -174,7 +175,7 @@ static ULONGLONG gLastBeatMs = 0;
 static bool      gWarmupFallbackDone = false;
 static int       gCmdNext = 0;      // index into gCmds
 static ULONGLONG gCmdNextMs = 0;
-static wchar_t   gCmds[16][128];
+static wchar_t   gCmds[64][160];
 static int       gNumCmds = 0;
 
 // PlayerState -> forced name (extra local players only)
@@ -656,6 +657,9 @@ static bool HookExec(void* This, void* World, const wchar_t* Cmd, void* Ar)
             {
                 if (gViewportClient) TakeShot(gViewportClient, L"");
             }
+            else if (Overlay_Exec(Rest))
+            {
+            }
             else
             {
                 Log(L"utsplit: unknown command \"%s\" (use utsplit.add <id>, utsplit.remove <id>, utsplit.shot)", C);
@@ -748,10 +752,10 @@ public:
         gCmdGapS = ParseIntParam(CmdLine, L"-utsplit_cmdgap", 8);
         if (gCmdList[0])
         {
-            wchar_t Tmp[1024];
+            static wchar_t Tmp[4096];
             wcscpy_s(Tmp, gCmdList);
             wchar_t* Ctx = nullptr;
-            for (wchar_t* T = wcstok_s(Tmp, L",", &Ctx); T && gNumCmds < 16; T = wcstok_s(nullptr, L",", &Ctx))
+            for (wchar_t* T = wcstok_s(Tmp, L",", &Ctx); T && gNumCmds < 64; T = wcstok_s(nullptr, L",", &Ctx))
                 wcsncpy_s(gCmds[gNumCmds++], T, _TRUNCATE);
         }
 
@@ -811,6 +815,9 @@ public:
         int R6 = funchook_prepare(gHooks, (void**)&pOrigSetPlayerName, (void*)&HookSetPlayerName);
         int R7 = funchook_prepare(gHooks, (void**)&pOrigReadyToStart, (void*)&HookReadyToStart);
         int R8 = funchook_prepare(gHooks, (void**)&pOrigShowMenu, (void*)&HookShowMenu);
+        FOverlayHost OvHost = { &Log, []() -> void* { return gViewportClient ? pVPGetGameInstance(gViewportClient) : nullptr; } };
+        int R9 = Overlay_Prepare(gHooks, OvHost);   // overlay is optional: a failure only disables it
+        (void)R9;
         int R3 = (R8 == 0 && R7 == 0 && R1 == 0 && R2 == 0 && R4 == 0 && R5 == 0 && R6 == 0) ? funchook_install(gHooks, 0) : -100;
         Log(L"hooks: prepare Tick=%d Exec=%d GetNickname=%d ValidatePlayerName=%d SetPlayerName=%d install=%d (%S)",
             R1, R2, R4, R5, R6, R3, R3 == 0 ? "ok" : funchook_error_message(gHooks));

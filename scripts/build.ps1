@@ -1,11 +1,12 @@
 # Build the UTSplit plugin DLL (header-free, plain MSVC; VS2019 v142 x64 pinned).
 # Output: build\UTSplit\ (ready-to-install plugin folder) + build\obj\ (intermediates).
-param([switch]$Debug)
+# -Version a.b.c.d[-label] overrides VERSION for a branch build (e.g. 0.0.0.3-overlay).
+param([switch]$Debug, [string]$Version)
 $ErrorActionPreference = 'Stop'
 $Repo = Split-Path -Parent $PSScriptRoot
-$Version = (Get-Content (Join-Path $Repo 'VERSION') -Raw).Trim()
-if ($Version -notmatch '^\d+\.\d+\.\d+\.\d+$') { throw "VERSION must be a.b.c.d, got '$Version'" }
-$Comma = $Version -replace '\.', ','
+if (-not $Version) { $Version = (Get-Content (Join-Path $Repo 'VERSION') -Raw).Trim() }
+if ($Version -notmatch '^(\d+\.\d+\.\d+\.\d+)(-[A-Za-z0-9]+)?$') { throw "VERSION must be a.b.c.d[-label], got '$Version'" }
+$Comma = $Matches[1] -replace '\.', ','
 
 $Vcvars = 'C:\Program Files (x86)\Microsoft Visual Studio\2019\Community\VC\Auxiliary\Build\vcvars64.bat'
 if (-not (Test-Path $Vcvars)) { throw "VS2019 vcvars64.bat not found: $Vcvars" }
@@ -38,7 +39,7 @@ set "PATH=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer;%PATH%"
 call "$Vcvars" -vcvars_ver=14.29 >nul || exit /b 1
 cd /d "$Obj" || exit /b 1
 cl /nologo /c $Opt /MT /W3 /wd4819 /wd4996 /D_CRT_SECURE_NO_WARNINGS /DWIN32 /D_WINDOWS /I"$Fh\include" /I"$Fh\src" /I"$Fh\distorm\include" $($FhSrc -join ' ') $($DsSrc -join ' ') || exit /b 1
-cl /nologo /c $Opt /MT /W4 /EHsc /std:c++17 /DUNICODE /D_UNICODE /I"$Gen" /I"$Fh\include" "$Src\UTSplit.cpp" || exit /b 1
+cl /nologo /c $Opt /MT /W4 /EHsc /std:c++17 /DUNICODE /D_UNICODE /I"$Gen" /I"$Fh\include" "$Src\UTSplit.cpp" "$Src\overlay.cpp" || exit /b 1
 rc /nologo /I"$Gen" /fo UTSplit.res "$Src\UTSplit.rc" || exit /b 1
 link /nologo /DLL /DEBUG /OPT:REF /OPT:ICF /OUT:"$Dll" /IMPLIB:"$Obj\UTSplit.lib" /PDB:"$Obj\UE4-UTSplit-Win64-Shipping.pdb" *.obj UTSplit.res kernel32.lib user32.lib shell32.lib ole32.lib psapi.lib || exit /b 1
 "@

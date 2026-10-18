@@ -1,3 +1,6 @@
+## 0.0.0.3-overlay (branch m1-overlay, M1 T3)
+- Per-player overlay menu drawn in each player's own view (AUTHUD::PostRender hook). Start on a player's pad opens a "Player N" pause page with Resume, Switch team (team games), Suicide, Leave game (P2+, with a confirm page; the actual removal is still a stub) and End game (P1, with a confirm page). Profile, Controls, Splitscreen and Match options rows say "coming soon". Also adds transient notes, a join-hint plate, and the `utsplit.okey/oaxis/note/hint/opage` test commands.
+
 ## 0.0.0.2
 - Pads: with `-utsplit` the plugin sets `bOffsetPlayerGamepadIds` on the GameMapsSettings default object (no ini edit): keyboard/mouse = P1, pad 0 = P2, ... `-utsplit_p1=pad` turns it off (pad 0 = P1). Extra players are named "Player 2".."Player 4" (`-utsplit_names=a,b,c`).
 - Agent runs: `-utsplit_start=1` closes the pre-match menu (it pauses standalone games), readies every local player and spawns late joiners; `-utsplit_cmds=c1,c2,...` runs console commands after the match starts.
