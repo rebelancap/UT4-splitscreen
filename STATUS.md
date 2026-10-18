@@ -2,86 +2,101 @@
 
 ## Current state
 
-**M1 T1+T2 passed (2026-10-17, build 0.0.0.3, branch `m1-join`).** This round adds the
-`UGameViewportClient::InputKey/InputAxis` hooks, per-pad state, and the join/leave state machine to the S2 plugin
-(`src/UTSplit/input.cpp`, `players.cpp`).
+**M1 T1–T3 are integrated on `main` (2026-10-17, build 0.0.0.4, installed in `Plugins\UTSplit`).** Join/leave
+(`input.cpp`, `players.cpp`) and the per-player overlay (`overlay.cpp`) now run as one build.
 
-- **How it works:** with `-utsplit=1` and a match running, holding A for 700 ms on a pad that has no player adds a
-  Guest "Player N" in the lowest free slot. Holding Back+Start for 2000 ms removes that player.
-- **Verified in a windowed run:** synthetic input was sent through the real engine `InputKey` entry. Join, leave,
-  a 500 ms tap (did not join), rejoin and travel all passed, with no crash.
-- **Not verified:** real pads (Austin's checklist below).
-- **Menus:** UT's pre-match menu and the Start menu stay P1's.
-- **In parallel:** the overlay (T3) is being built on `m1-overlay`.
+- **Join and leave:** with `-utsplit=1` in a match, holding A on a free pad adds Guest "Player N". Start on a joined
+  pad opens that player's own pause page in its own view: Resume, Switch team (team games), Suicide, and Leave game
+  (P2+) or End game (P1).
+  - "Leave game" removes the player through the players module, deferred to the next tick.
+  - Back+Start (2 s) still leaves, even with the menu open.
+- **Notes and hint:** join/leave notes draw in the views. "Player N: hold A to join" draws at the bottom centre of
+  P1's view while the join decision allows it.
+- **P1:** P1's pad Start (`-utsplit_p1=pad`) opens our page for P1. Esc still opens UT's own menu.
+- **Verified in windowed runs:** scenarios 1–8 below, using the engine-path injection.
+- **Not verified:** real pads, and real stick input (Austin's checklist below).
 
-S1/S2 facts still hold:
+S1/S2/T1 facts still hold:
 - RCDATA 191 resource;
 - `Exec` uses `this = GEngine+0x28`;
-- shipping ignores command-line maps;
+- InputKey/InputAxis `this` is the FViewportClient at UObject+0x28;
 - `bOffsetPlayerGamepadIds` is set on the GameMapsSettings CDO.
 
 ## Last round
 
-M1 T1+T2 (2026-10-17, Opus executor), commits on `m1-join`.
+M1 integration (2026-10-17, Opus executor), on `main`. Commits c16fdd8 (merge and wiring) and c81a9c6 (runs and log
+fix).
 
-- **Input hooks** (installed always; they pass through unless `-utsplit>=1`):
-  - Gamepad keys are matched by FName (`FName(L"Gamepad_*", FNAME_Find)`, 30 keys).
-  - Every press and release is logged at Display level (max 25/s) with the pad, the effective ControllerId and the
-    owner. Axes are logged when they cross 0.3.
-  - The hook sees the RAW pad id, before the kbm offset. The engine adds +1 only when NumLocalPlayers > 1, so with
-    P1 alone pad 0 would drive P1. In kbm mode we now swallow unowned pads in a match.
-  - Start on P2..P4 is swallowed. It is UT's `ShowMenu` binding and would open P1's full-window menu and pause.
-- **Join/leave/travel:**
-  - Slots P1..P4 are sparse; a joiner gets the lowest free slot.
-  - Names come from the slot, through the GetNickname hook.
-  - A join needs three things: `!IsMenuGame`, a GameState, and a world at least 2 s old. Otherwise it is refused:
-    the refusal is logged and `UTSplit_Note(1, ...)` is set.
-  - The A latch works as in reference §1.1. Leave arms only when both Back and Start are down on an owned pad.
-  - Local players **persist across `open` travel**: the log says "travel: P2 kept its local player". The re-add
-    path (re-create on the next match) exists but was not needed.
-  - The menu world frees slots 2..4.
-  - `-utsplit=N` still pre-joins N-1 players; they are adopted into slots.
-  - New options: `-utsplit_joinhold=`, `-utsplit_joinbutton=`, `-utsplit_leavehold=`, `-utsplit_max=`,
-    `-utsplit_joinhint=0|1|2`, `-utsplit_join=0`.
-- **Overlay API** (`players.h`):
-  - `UTSplit_Note(slot,text,s)` / `UTSplit_NoteText(slot)`;
-  - `UTSplit_JoinHintText(pad)` (pad -1 = the mode-2 level-start hint);
-  - a bridge in UTSplit.cpp: `UTSplit_Log` / `UTSplit_AddPlayer` / `UTSplit_RemovePlayer`.
-- **Console commands:**
-  - `utsplit.key <pad> <Key> <0|1>`: calls the handler directly;
-  - `utsplit.inject <pad> <Key> <0|1>`: calls the engine's hooked `InputKey` with the real FViewport, which is
-    FSceneViewport+8 (verified at runtime via the vtable);
-  - `utsplit.hold <pad> <ms> <Key[+Key]> [direct]`: goes through the engine path by default;
-  - `utsplit.axis <pad> <Key> <v>` and `utsplit.players`.
-- **run1 crashed.** It was the first time an injected event reached the original `InputKey`. `InputKey`'s `this` is
-  the FViewportClient sub-object at UObject+0x28 (the disassembly shows `lea rcx,[this-0x28]`). Fixed.
-- **run2 passed.** Files are in `work/m1/t1t2/run2/`; `run.cmd` is the launch line; logs and PNGs stay local.
-  - Pad 1, hold A 800 ms: P2 joined as ControllerId 2. `ScreenShot00001` shows 2 views.
-  - Back+Start held 2100 ms: P2 left at 2000 ms. `ScreenShot00002` shows 1 view.
-  - A 500 ms tap did not join.
-  - A direct `utsplit.key` hold rejoined P2 (`ScreenShot00003`).
-  - `open DM-Chill`: P2 was kept. `ScreenShot00004` shows 2 views.
-  - The hint log went "Player 2: hold A to join" -> (none) on join -> back after the leave -> (none) after 10 s idle.
-- **Test-harness limit:** after travel the match stays Pre-Game, because `-utsplit_start` readies players only once
-  per process.
+- **Merge:**
+  - `m1-join` fast-forwarded. `m1-overlay` was merged with conflicts in UTSplit.cpp (includes, Exec chain,
+    StartupModule), build.ps1 (source list) and CHANGELOG, all resolved additively. There is one `UTSplit_Log`
+    bridge.
+  - Both branches defined `UTSplit_Note`/`UTSplit_JoinHintText`. Notes now live only in players.cpp, and the
+    overlay's hint wrapper became internal.
+  - The worktree was removed; branches `m1-join`/`m1-overlay` are kept.
+  - The untracked `work/m1/t3` copies that blocked the merge were CRLF duplicates of the committed ones. They were
+    moved to the session scratchpad.
+- **Wiring:**
+  - The input hook runs the join/leave state machine first, then `UTSplit_OverlayKey/Axis` for pads that own a slot.
+    Back pressed before Start counts as the leave gesture and does not toggle the menu.
+  - While a menu is open, presses and repeats are swallowed. Releases still reach the game (no stuck buttons), and
+    axes reach the game as 0 (the pawn stops).
+  - The overlay no longer treats `Gamepad_LeftStick_*` virtual buttons as navigation, because the LeftX/LeftY axis
+    already navigates and the stick would otherwise move two rows.
+  - `gUTSplitSlotForLocalPlayer` = `Players_SlotForLocalPlayer`. It maps by LP pointer, then ControllerId, so a
+    rejoiner whose cell differs from its slot still gets its own menu.
+  - `gUTSplitLeaveHandler` = `Players_RequestLeave`, deferred to Tick. `FreeSlot` closes that slot's menu on every
+    path.
+  - The hint provider shows the decision text in slot 1 only.
+  - The dev test page is reachable only with `utsplit.opage <slot> dev`.
+  - The S2 `ShowMenu`/`ReadyToStartMatch` diagnostic hooks were removed; nothing used them.
+- **Runs** (`work/m1/integration/`; `SHOTS.txt` indexes the shots, PNGs and logs stay local):
+  - **runA** (kbm mode, up 3 min 15 s), all passed:
+    1. Hint after a stick/B tap.
+    2. Hold A: P2 joins.
+    3. Start opens P2's page in P2's cell only.
+    4. Leave game, confirm: P2 removed.
+    5. Rejoin.
+    6. Suicide: P2 -1 on the scoreboard, menu closed.
+    7. Back+Start 2100 ms with the menu open: left at 2000 ms.
+  - **runB** (`-utsplit_p1=pad`, 2 players):
+    8. Pad 0 Start opens "Player 1" in the top cell. UT's menu did not open.
+  - No crash and no engine errors (only UT4UU's known login error).
+  - runA1 was a harness mistake: taps were 3 s holds, so they auto-repeated. It shows that the 400/100 ms repeat works.
+- **Review fixes:**
+  - The `input:` log format had 9 specifiers for 10 args, so `[swallowed]` never printed. This was a log-only bug
+    from T1, and the swallowing itself worked. Fixed after the runs, compile-only.
+  - The other review items held without changes:
+    - null LP/PC after a leave: the overlay re-resolves the LP every frame, and actions check the PC;
+    - removal inside the input hook: now deferred;
+    - command bounds: 64 commands × 160 chars, token arrays bounded, slot and pad ranges checked.
 
 ## Next steps
 
-1. **Austin, pad check for 0.0.0.3 (10 min).** Connect 2 pads and run `work\m1\t1t2\run.cmd`, but first delete the
-   `-utsplit_cmds=...`, `-utsplit_cmddelay` and `-utsplit_cmdgap` args (keep `-utsplit=1 -utsplit_start=1`).
-   - [ ] pad 0: hold A for about 1 s -> a bottom view "Player 2" appears; a short tap does nothing
-   - [ ] pad 1: hold A -> "Player 3" (3 views)
-   - [ ] Start on pad 0 does NOT open UT's menu or pause; Esc on the keyboard still opens P1's menu
-   - [ ] pad 0: hold Back+Start for 2 s -> Player 2 leaves; pad 0 hold A -> rejoins as Player 2
-   - [ ] with only P1 in the game, pad 0 does not move P1 (kbm mode)
-   - [ ] `Saved\Logs\UTSplit.log` has `input: pad N ...` lines without `[synthetic` (real events reach the hook)
-2. Merge `m1-join` with `m1-overlay` (T3). The overlay reads `UTSplit_JoinHintText` and `UTSplit_NoteText`. If both
-   branches added a `UTSplit_Log` bridge to UTSplit.cpp, keep one.
-3. T4 (profile picker) goes in `DoJoin` in `players.cpp`: reserve the slot, open the picker, and call
-   `UTSplit_AddPlayer` on accept.
-4. Known gap: a rejoiner is added at the end of the engine's LocalPlayers array, so its view cell can differ from its
-   slot number after a leave in the middle (P2 leaves while P3 stays; the new P2 is drawn in the 3rd cell). Decide in
-   T3/§8.
+1. **T4, profiles v1** (DESIGN §3).
+   - Do it in `DoJoin` in `players.cpp`: reserve the slot, open the picker as an overlay page (reserved-slot cell, see
+     DESIGN §2.2/§4.4), and call `UTSplit_AddPlayer` on accept.
+   - Give P2..P4 their own `UUTProfileSettings` (duplicate P1's, §3.3). Never save it to `user_profile_2`.
+   - Wire the Profile row on the pause page.
+2. **Austin, pad pass for 0.0.0.4 (about 20 min).**
+   - **Setup:** connect 2–3 pads. Run `work\m1\integration\runA\run.cmd`, but first delete the `-utsplit_cmds=...`,
+     `-utsplit_cmddelay` and `-utsplit_cmdgap` args (keep `-utsplit=1 -utsplit_start=1`).
+   - [ ] Touch pad 0: "Player 2: hold A to join" shows at the bottom of your view. A short A tap does nothing; hold A
+     for about 1 s and Player 2 joins (bottom view).
+   - [ ] Pad 1: hold A -> Player 3 (3 views).
+   - [ ] Start on each joined pad opens only that player's "Player N" menu in its own view. The D-pad and the left
+     stick move one row per flick (not two); holding repeats. A selects, B goes back, Start closes. The pawn stops
+     moving while the menu is open. Esc on the keyboard still opens UT's own menu.
+   - [ ] Player 2: Leave game -> confirm -> its view closes. Hold A again -> it rejoins.
+   - [ ] Player 2 leaves while Player 3 stays, then rejoins: Player 2's menu opens in Player 2's own view, whichever
+     cell that is.
+   - [ ] Suicide from the menu respawns that player only.
+   - [ ] Back+Start held 2 s (also with the menu open) -> that player leaves.
+   - [ ] TDM (`?Game=/Script/UnrealTournament.UTTeamDMGameMode` in `-utsplit_map`): Switch team moves that player.
+   - [ ] `-utsplit_p1=pad`: pad 0 Start opens "Player 1" in the top view, and UT's menu does not open.
+   - [ ] 10-minute DM with 2–3 players: no crash, and no stuck buttons after closing a menu.
+3. Known gap: a rejoiner is appended to the engine's LocalPlayers array, so its view cell can differ from its slot
+   number. The menu follows the player, but the cell order does not follow the slot. Decide in §8 (layout).
 
 ## Open questions
 
@@ -101,9 +116,7 @@ M1 T1+T2 (2026-10-17, Opus executor), commits on `m1-join`.
 
 ## Live claims
 
-- This round's runs are stopped: run2 was killed, schtasks task `utsplit-t1t2` deleted, and run1's
-  CrashReportClient killed.
-- `Plugins\UTSplit` **0.0.0.3** (m1-join build, sha256 6c4b61fb...) is installed. The overlay executor (worktree
-  `.claude/worktrees/agent-a63f1f1f11f87a1b6`, branch `m1-overlay`) installs its own `0.0.0.3-overlay` build into
-  the same folder and may be running UT4 at any time.
-- `work/m1/t3/` in this tree is untracked and not from this round (left untouched).
+- `Plugins\UTSplit` **0.0.0.4** (sha256 4e527bf3...) is installed. Its BUILD-INFO says commit c16fdd8; the build adds
+  the log-format fix from c81a9c6. It is inert without the `-utsplit*` switches.
+- No game is running: runs A/B were killed and schtasks task `utsplit-int` was deleted. No agents are in flight. The
+  tree is committed on `main`.
