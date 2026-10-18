@@ -21,6 +21,7 @@
 #include "players.h"
 #include "overlay.h"
 #include "profiles.h"
+#include "matchopts.h"
 
 // ---------------------------------------------------------------------------
 // Minimal UE4 ABI pieces
@@ -151,7 +152,7 @@ static int64_t gWorldTick = 0;   // tick at which the current world appeared
 static int gPadOffset = 1;       // -utsplit_p1=kbm (default, 1: P1 = keyboard/mouse, pad N -> player N+1) | pad (0: pad 0 = P1)
 static int gAutoStart = 0;       // -utsplit_start=1: close the pre-match menu (it pauses standalone), ready every local player, spawn late joiners
 static wchar_t gNames[4][64];    // [1..3] names for ControllerId 1..3 (-utsplit_names=a,b,c)
-static wchar_t gCmdList[4096];   // -utsplit_cmds=cmd1,cmd2,...  (run after the match is in progress)
+static wchar_t gCmdList[16384];  // -utsplit_cmds=cmd1,cmd2,...  (run after the match is in progress; held during travel)
 static int gCmdDelayS = 20;      // -utsplit_cmddelay=<s> after match in progress
 static int gCmdGapS = 8;         // -utsplit_cmdgap=<s> between commands
 
@@ -173,7 +174,9 @@ static ULONGLONG gLastBeatMs = 0;
 static bool      gWarmupFallbackDone = false;
 static int       gCmdNext = 0;      // index into gCmds
 static ULONGLONG gCmdNextMs = 0;
-static wchar_t   gCmds[64][160];
+static wchar_t   gCmds[192][160];
+static bool      gCmdHold = false;   // M2: a travel happened; resume the queue once the next match is in progress
+static ULONGLONG gWorldMs = 0;       // when the current world appeared
 static int       gNumCmds = 0;
 
 // PlayerState -> forced name (extra local players only)
@@ -451,6 +454,12 @@ static void MonitorMatch(void* ViewportClient, void* GI, void* World)
             gInProgressMs = Now;
             gCmdNextMs = Now + (ULONGLONG)gCmdDelayS * 1000;
         }
+        else if (InProgress && gCmdHold)
+        {
+            gCmdHold = false;   // M2: next match after a travel is up: go on with the scripted commands
+            gCmdNextMs = Now + (ULONGLONG)gCmdDelayS * 1000;
+            Log(L"cmds: match in progress after travel; next command (%d/%d) in %d s", gCmdNext + 1, gNumCmds, gCmdDelayS);
+        }
     }
 
     bool Paused = pWorldIsPaused && pWorldIsPaused(World);
@@ -507,7 +516,8 @@ static void MonitorMatch(void* ViewportClient, void* GI, void* World)
             pServerRestartPlayer(PC);
         }
         // Still waiting to start (ForceWarmup missing/ignored): ready every local player once.
-        if (gAutoStart && !InProgress && gAddDone && !gWarmupFallbackDone && Now - S.JoinMs > 3000 && pServerToggleWarmup && PC)
+        if (gAutoStart && !InProgress && gAddDone && !gWarmupFallbackDone && Now - S.JoinMs > 3000 && Now - gWorldMs > 3000 &&
+            pServerToggleWarmup && PC)
         {
             // Standalone: ServerToggleWarmup_Implementation just sets bIsWarmingUp (= ready); AUTGameMode::ReadyToStartMatch
             // then starts once every non-bot player is ready. (?ForceWarmup=1 on the URL did not ready anyone in run2.)
@@ -528,7 +538,7 @@ static void MonitorMatch(void* ViewportClient, void* GI, void* World)
         else if (gShotsTaken == 1 && Now - gAllPawnsMs >= 65000) { TakeShot(ViewportClient, L""); ++gShotsTaken; }
     }
 
-    if (gInProgressMs && gCmdNext < gNumCmds && Now >= gCmdNextMs)
+    if (gInProgressMs && !gCmdHold && gCmdNext < gNumCmds && Now >= gCmdNextMs)
     {
         RunCommand(World, gCmds[gCmdNext++]);
         gCmdNextMs = Now + (ULONGLONG)gCmdGapS * 1000;
@@ -559,12 +569,28 @@ static void HookTick(void* This, float DeltaTime)
     if (World != gLastWorld)
     {
         Log(L"World changed %p -> %p (NumLocalPlayers=%d)", gLastWorld, World, pGetNumLocalPlayers(GI));
+        bool Travel = gLastWorld != nullptr && gAddDone;
         gLastWorld = World;
         gReadyTick = -1;
         gWorldTick = (int64_t)gTick;
         gInProgress = false;
+        gWorldMs = GetTickCount64();
+        if (Travel)
+        {
+            // M2: -utsplit_start readies players once per match, not once per process: re-arm after a travel
+            // (match options restart), and hold the scripted commands until the new match is in progress.
+            gWarmupFallbackDone = false;
+            gUnpauseTries = 0;
+            gUnpauseMs = 0;
+            gAllPawnsMs = 0;
+            gMatchState[0] = 0;
+            if (gInProgressMs && gCmdNext < gNumCmds) gCmdHold = true;
+            Log(L"travel: auto start re-armed (start=%d); scripted commands %s", gAutoStart,
+                gCmdHold ? L"held until the match is in progress" : L"not affected");
+        }
     }
     Players_Tick(This, GI, World);   // M1: join/leave/hint state machine
+    MatchOpts_Tick(GI, World);       // M2: deferred match-options apply (one travel)
     if (gWantPlayers < 1) return;
 
     void* LP0 = pGetFirstGamePlayer(GI);
@@ -638,7 +664,7 @@ static bool HookExec(void* This, void* World, const wchar_t* Cmd, void* Ar)
             {
                 if (gViewportClient) TakeShot(gViewportClient, L"");
             }
-            else if (Players_Exec(Rest) || Overlay_Exec(Rest))
+            else if (Players_Exec(Rest) || Overlay_Exec(Rest) || MatchOpts_Exec(Rest))
             {
             }
             else
@@ -664,6 +690,15 @@ void UTSplit_Log(const wchar_t* Fmt, ...)
     Log(L"%s", Buf);
 }
 void* UTSplit_AddPlayer(void* GI, int ControllerId) { return AddPlayer(GI, ControllerId); }
+
+// M2 match options: one console command through UUTGameEngine::Exec (FExec sub-object at GEngine+0x28), e.g. "open <URL>".
+bool UTSplit_EngineExec(const wchar_t* Cmd)
+{
+    if (!pGEngine || !*pGEngine || !gLastWorld || !Cmd) return false;
+    bool R = pOrigExec((uint8_t*)*pGEngine + OFF_UObject_Size_FExec, gLastWorld, Cmd, pGetGlobalLog());
+    Log(L"exec \"%s\" -> %d", Cmd, R ? 1 : 0);
+    return R;
+}
 bool  UTSplit_RemovePlayer(void* GI, int ControllerId) { return RemovePlayer(GI, ControllerId); }
 
 // Profiles (M1 T4): the slot's name feeds GetNickname (login URL); with a PlayerState the name is set now through the
@@ -745,6 +780,8 @@ public:
         gShot = ParseIntParam(CmdLine, L"-utsplit_shot", 0);
         gDelayTicks = ParseIntParam(CmdLine, L"-utsplit_delay", 120);
         ParseStrParam(CmdLine, L"-utsplit_map", gMapUrl, _countof(gMapUrl));
+        if (!_wcsicmp(gMapUrl, L"last") && !MatchOpts_LastUrl(gMapUrl, _countof(gMapUrl)))
+            gMapUrl[0] = 0;   // M2: the last match options (Saved\UTSplit\matchopts.txt); none saved = stay in the menu
         gAutoStart = ParseIntParam(CmdLine, L"-utsplit_start", 0);
         wchar_t P1[16];
         ParseStrParam(CmdLine, L"-utsplit_p1", P1, _countof(P1));
@@ -764,10 +801,10 @@ public:
         gCmdGapS = ParseIntParam(CmdLine, L"-utsplit_cmdgap", 8);
         if (gCmdList[0])
         {
-            static wchar_t Tmp[4096];
+            static wchar_t Tmp[16384];
             wcscpy_s(Tmp, gCmdList);
             wchar_t* Ctx = nullptr;
-            for (wchar_t* T = wcstok_s(Tmp, L",", &Ctx); T && gNumCmds < 64; T = wcstok_s(nullptr, L",", &Ctx))
+            for (wchar_t* T = wcstok_s(Tmp, L",", &Ctx); T && gNumCmds < 192; T = wcstok_s(nullptr, L",", &Ctx))
                 wcsncpy_s(gCmds[gNumCmds++], T, _TRUNCATE);
         }
 
@@ -830,6 +867,7 @@ public:
         FOverlayHost OvHost = { &Log, []() -> void* { return gViewportClient ? pVPGetGameInstance(gViewportClient) : nullptr; } };
         int R10 = Overlay_Prepare(gHooks, OvHost);   // overlay is optional: a failure only disables it
         Players_WireOverlay();   // M1: overlay <-> players (slot map, leave, hint)
+        if (gWantPlayers >= 1) MatchOpts_Init();  // M2 match options page (registers its overlay pages)
         int R3 = (R1 == 0 && R2 == 0 && R4 == 0 && R5 == 0 && R6 == 0) ? funchook_install(gHooks, 0) : -100;
         Log(L"hooks: prepare Tick=%d Exec=%d GetNickname=%d ValidatePlayerName=%d SetPlayerName=%d install=%d (%S)",
             R1, R2, R4, R5, R6, R3, R3 == 0 ? "ok" : funchook_error_message(gHooks));

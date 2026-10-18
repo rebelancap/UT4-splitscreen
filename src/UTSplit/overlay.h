@@ -52,3 +52,48 @@ extern const wchar_t* (*gUTSplitJoinHintProvider)(int Slot);
 
 void UTSplit_RequestLeave(int Slot);
 void UTSplit_SetJoinHint(int Slot, const wchar_t* Text);   // dev stub text (utsplit.hint), used by the default provider
+
+// ---------------------------------------------------------------------------
+// M2: external pages. A module (matchopts.cpp, ...) supplies the rows of page ids in [FirstPage, LastPage]
+// (>= UTS_PAGE_EXT); the overlay draws them and drives navigation like its own pages.
+// ---------------------------------------------------------------------------
+enum { UTS_PAGE_EXT = 100, UTS_PAGE_MATCH = 100 };   // 100..119 = match options
+enum EUTSExtKind
+{
+    UTS_EXT_ACTION,       // A runs Accept
+    UTS_EXT_CHOICE,       // Value shown as "<  Value  >"; left/right (and A) run Change(+-1)
+    UTS_EXT_CHOICEMENU,   // like CHOICE, but A runs Accept (e.g. opens a list page)
+    UTS_EXT_SUBMENU,      // ">" on the right; A runs Accept
+    UTS_EXT_DISABLED,     // greyed, Reason on the right, not selectable
+    UTS_EXT_TEXT,         // plain text line, not selectable
+};
+enum { UTS_EXT_MAX_ROWS = 64 };
+struct FUTSExtRow
+{
+    int     Kind;          // EUTSExtKind
+    int     Id;            // the provider's row id (passed back to Change/Accept)
+    wchar_t Label[48];
+    wchar_t Value[48];     // CHOICE / CHOICEMENU
+    wchar_t Reason[40];    // DISABLED
+    wchar_t Help[96];      // one-line help when selected ("" = none)
+};
+struct FUTSExtPage
+{
+    wchar_t    Title[64];
+    FUTSExtRow Rows[UTS_EXT_MAX_ROWS];
+    int        NumRows;
+};
+struct FUTSExtProvider
+{
+    int FirstPage, LastPage;
+    void (*Build)(int Slot, int Page, FUTSExtPage& Out);
+    void (*Change)(int Slot, int Page, int RowId, int Dir);   // Dir -1 / +1
+    void (*Accept)(int Slot, int Page, int RowId);            // may call UTSplit_OverlayPush/Pop/Keyboard
+    void (*Left)(int Slot, int Page);                         // the page was removed from the stack (B, Start, close)
+    bool (*KbDone)(int Slot, int Page, const wchar_t* Text);  // keyboard "done" for a keyboard it opened; true = close it
+    const wchar_t* (*EntryReason)(int Slot);                  // pause-page entry row: nullptr = enabled, else greyed reason
+};
+void UTSplit_OverlayAddProvider(const FUTSExtProvider& Provider);   // call before the first frame (up to 8)
+void UTSplit_OverlayPush(int Slot, int Page, int SelRow);
+void UTSplit_OverlayPop(int Slot);
+void UTSplit_OverlayKeyboard(int Slot, const wchar_t* Title);       // name keyboard; KbDone goes to the top page's provider

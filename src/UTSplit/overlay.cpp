@@ -110,9 +110,11 @@ enum EAction { A_None, A_Resume, A_SwitchTeam, A_Suicide, A_LeaveAsk, A_LeaveYes
                A_TestPage, A_TestChoice, A_TestSlider,
                // M1 T4 profiles
                A_PickGuest, A_PickProfile, A_PickNew, A_ProfPage, A_ProfSwitch, A_ProfSaveAs, A_ProfDelList,
-               A_ProfDelAsk, A_ProfDelYes, A_ProfField };
+               A_ProfDelAsk, A_ProfDelYes, A_ProfField,
+               // M2 external pages
+               A_Ext, A_ExtOpen };
 enum EPage { P_Pause, P_LeaveConfirm, P_EndConfirm, P_Test, P_Picker, P_Keyboard, P_Profile, P_DelList, P_DelConfirm };
-enum EKbPurpose { KB_NewJoin, KB_NewSwitch, KB_SaveAs };
+enum EKbPurpose { KB_NewJoin, KB_NewSwitch, KB_SaveAs, KB_Ext };
 
 enum { MAX_ROWS = 72 };
 
@@ -128,6 +130,7 @@ struct FRow
     const wchar_t* const* Choices; int NumChoices; int* ChoiceVal;
     // Slider
     float* SliderVal; float Min, Max, Step; const wchar_t* Fmt;
+    int Flags;                // A_Ext: 1 = choice row whose A runs Accept (UTS_EXT_CHOICEMENU)
 };
 
 struct FPage
@@ -169,8 +172,28 @@ struct FSlotUI
     bool KbShift;        // one-shot shift (L3 / SHIFT key)
     int KbPurpose;
     wchar_t DelKey[UTS_NAME_MAX + 1];
+    // M2 external pages
+    wchar_t KbTitle[64];  // KB_Ext keyboard title
+    int KbOwner;          // KB_Ext: the page that opened the keyboard
 };
 FSlotUI gUI[5];
+
+// M2 external page providers (matchopts.cpp, ...)
+FUTSExtProvider gProv[8];
+int gNumProv = 0;
+FUTSExtPage gExtPage[5];             // last built external page per slot (FRow strings point into it)
+const wchar_t* gExtVal[5][UTS_EXT_MAX_ROWS];
+int gExtZero = 0;
+const FUTSExtProvider* FindProv(int Page)
+{
+    for (int i = 0; i < gNumProv; ++i) if (Page >= gProv[i].FirstPage && Page <= gProv[i].LastPage) return &gProv[i];
+    return nullptr;
+}
+void NotifyLeft(int Slot, int Page)
+{
+    const FUTSExtProvider* Pv = Page >= UTS_PAGE_EXT ? FindProv(Page) : nullptr;
+    if (Pv && Pv->Left) Pv->Left(Slot, Page);
+}
 
 const wchar_t* const kTestChoices[] = { L"Off", L"Low", L"Medium", L"High" };
 const wchar_t* const kOffOn[] = { L"Off", L"On" };
@@ -241,7 +264,13 @@ void BuildPage(int Slot, int PageId, FPage& P)
         if (Slot == 1)
         {
             Add(MakeRow(RK_Disabled, L"Splitscreen settings", A_None, nullptr, L"coming soon"));
-            Add(MakeRow(RK_Disabled, L"Match options", A_None, nullptr, L"coming soon"));
+        }
+        {
+            const FUTSExtProvider* MP = FindProv(UTS_PAGE_MATCH);
+            const wchar_t* Why = !MP ? (Slot == 1 ? L"coming soon" : nullptr) : (MP->EntryReason ? MP->EntryReason(Slot) : nullptr);
+            if (MP || Slot == 1)
+                Add(MakeRow(Why ? RK_Disabled : RK_Submenu, L"Match options", A_ExtOpen,
+                            L"Map, game type, bots, mutators; saved match settings.", Why, UTS_PAGE_MATCH));
         }
         if (Team) Add(MakeRow(RK_Disabled, L"Spectate", A_None, nullptr, L"coming soon"));
         Add(MakeRow(pSuicide ? RK_Action : RK_Disabled, L"Suicide", A_Suicide, L"Respawn now (counts as a suicide).",
@@ -299,7 +328,8 @@ void BuildPage(int Slot, int PageId, FPage& P)
         break;
     }
     case P_Keyboard:
-        _snwprintf_s(P.Title, _countof(P.Title), _TRUNCATE, UI.KbPurpose == KB_SaveAs ? L"Save as new profile: name" : L"New profile: your name");
+        if (UI.KbPurpose == KB_Ext) wcscpy_s(P.Title, UI.KbTitle);
+        else _snwprintf_s(P.Title, _countof(P.Title), _TRUNCATE, UI.KbPurpose == KB_SaveAs ? L"Save as new profile: name" : L"New profile: your name");
         break;   // drawn and driven by the keyboard code
     case P_Profile:
     {
@@ -353,6 +383,29 @@ void BuildPage(int Slot, int PageId, FPage& P)
         Add(MakeRow(i >= 0 ? RK_Action : RK_Disabled, L"Delete", A_ProfDelYes, nullptr, L"already gone", i));
         break;
     }
+    default:
+        if (const FUTSExtProvider* Pv = PageId >= UTS_PAGE_EXT ? FindProv(PageId) : nullptr)
+        {
+            FUTSExtPage& E = gExtPage[Slot];
+            E.Title[0] = 0; E.NumRows = 0;
+            Pv->Build(Slot, PageId, E);
+            wcscpy_s(P.Title, E.Title);
+            for (int i = 0; i < E.NumRows && i < UTS_EXT_MAX_ROWS; ++i)
+            {
+                FUTSExtRow& X = E.Rows[i];
+                ERowKind K = X.Kind == UTS_EXT_ACTION ? RK_Action : X.Kind == UTS_EXT_SUBMENU ? RK_Submenu
+                           : X.Kind == UTS_EXT_DISABLED ? RK_Disabled : X.Kind == UTS_EXT_TEXT ? RK_Text : RK_Choice;
+                FRow R = MakeRow(K, X.Label, A_Ext, X.Help[0] ? X.Help : nullptr, X.Reason[0] ? X.Reason : nullptr, X.Id);
+                if (K == RK_Choice)
+                {
+                    gExtVal[Slot][i] = X.Value;
+                    R.Choices = &gExtVal[Slot][i]; R.NumChoices = 1; R.ChoiceVal = &gExtZero;
+                    R.Flags = X.Kind == UTS_EXT_CHOICEMENU ? 1 : 0;
+                }
+                Add(R);
+            }
+        }
+        break;
     }
 }
 
@@ -386,8 +439,11 @@ void CloseMenu(int Slot, const wchar_t* Why)
 {
     FSlotUI& U = gUI[Slot];
     if (!U.Open) { U.Reserved = false; return; }
+    int Pages[8], N = U.Depth;
+    for (int i = 0; i < N && i < 8; ++i) Pages[i] = U.Stack[i];
     U.Open = false; U.Depth = 0; U.HeldDir = 0; U.AxisYDir = U.AxisXDir = 0; U.Reserved = false;
     Log(L"overlay: slot %d menu closed (%s)", Slot, Why);
+    for (int i = N - 1; i >= 0; --i) NotifyLeft(Slot, Pages[i]);
 }
 
 void CancelJoin(int Slot, const wchar_t* Why)
@@ -406,8 +462,10 @@ void PopPage(int Slot)
         else CloseMenu(Slot, L"back at top level");
         return;
     }
+    int Left = U.Stack[U.Depth - 1];
     --U.Depth;
     Log(L"overlay: slot %d back to page %d depth %d sel %d", Slot, U.Stack[U.Depth - 1], U.Depth, U.Sel[U.Depth - 1]);
+    NotifyLeft(Slot, Left);
 }
 
 // Notes live in players.cpp (one store for join/leave notes and ours).
@@ -474,6 +532,13 @@ void ApplyNow(int Slot)
 void KbDone(int Slot)
 {
     FSlotUI& U = gUI[Slot];
+    if (U.KbPurpose == KB_Ext)
+    {
+        const FUTSExtProvider* Pv = FindProv(U.KbOwner);
+        Log(L"overlay: slot %d keyboard done \"%s\" (page %d)", Slot, U.KbText, U.KbOwner);
+        if (!Pv || !Pv->KbDone || Pv->KbDone(Slot, U.KbOwner, U.KbText)) PopPage(Slot);
+        return;
+    }
     wchar_t Clean[UTS_NAME_MAX + 1], Msg[96];
     int R = Profiles_CheckName(U.KbText, Clean);
     Log(L"overlay: slot %d keyboard done \"%s\" -> \"%s\" (check %d)", Slot, U.KbText, Clean, R);
@@ -594,6 +659,11 @@ void DoAction(int Slot, const FRow& R)
         if (LP) pReturnToMainMenu(LP);
         break;
     }
+    case A_ExtOpen: PushPage(Slot, R.Arg); break;
+    case A_Ext:
+        if (const FUTSExtProvider* Pv = FindProv(TopPage(Slot)))
+            if (Pv->Accept) Pv->Accept(Slot, TopPage(Slot), R.Arg);
+        break;
     case A_PickGuest: PickProfile(Slot, -1); break;
     case A_PickProfile: PickProfile(Slot, R.Arg); break;
     case A_PickNew: OpenKeyboard(Slot, U.Reserved ? KB_NewJoin : KB_NewSwitch); break;
@@ -647,6 +717,11 @@ void Change(int Slot, FRow& R, int Dir)
         Log(L"overlay: slot %d \"%s\" = %.2f", Slot, R.Label, *R.SliderVal);
     }
     else return;
+    if (R.Action == A_Ext)
+    {
+        if (const FUTSExtProvider* Pv = FindProv(TopPage(Slot)))
+            if (Pv->Change) Pv->Change(Slot, TopPage(Slot), R.Arg, Dir);
+    }
     if (R.Action == A_ProfField) Profiles_Edited(Slot);   // applies at once; named profiles autosave 1 s later
 }
 
@@ -686,7 +761,8 @@ void Accept(int Slot)
     if (S < 0 || S >= P.NumRows) return;
     FRow& R = P.Rows[S];
     Log(L"overlay: slot %d accept row %d \"%s\"", Slot, S, R.Label);
-    if (R.Kind == RK_Choice || R.Kind == RK_Slider) { Change(Slot, R, 1); return; }
+    if ((R.Kind == RK_Choice || R.Kind == RK_Slider) && !(R.Flags & 1)) { Change(Slot, R, 1); return; }
+    if (R.Flags & 1) { DoAction(Slot, R); return; }
     if (R.Kind == RK_Action || R.Kind == RK_Submenu) DoAction(Slot, R);
 }
 
@@ -1022,6 +1098,22 @@ void UTSplit_SetJoinHint(int Slot, const wchar_t* Text)
 }
 
 bool UTSplit_OverlayIsOpen(int Slot) { return ValidSlot(Slot) && gUI[Slot].Open; }
+
+void UTSplit_OverlayAddProvider(const FUTSExtProvider& Provider)
+{
+    if (gNumProv < 8) gProv[gNumProv++] = Provider;
+    Log(L"overlay: page provider %d..%d registered", Provider.FirstPage, Provider.LastPage);
+}
+void UTSplit_OverlayPush(int Slot, int Page, int SelRow) { if (ValidSlot(Slot)) PushPage(Slot, Page, SelRow); }
+void UTSplit_OverlayPop(int Slot) { if (ValidSlot(Slot) && gUI[Slot].Open) PopPage(Slot); }
+void UTSplit_OverlayKeyboard(int Slot, const wchar_t* Title)
+{
+    if (!ValidSlot(Slot) || !gUI[Slot].Open) return;
+    FSlotUI& U = gUI[Slot];
+    wcsncpy_s(U.KbTitle, Title ? Title : L"Name", _TRUNCATE);
+    U.KbOwner = TopPage(Slot);
+    OpenKeyboard(Slot, KB_Ext);
+}
 void UTSplit_OverlayClose(int Slot) { if (ValidSlot(Slot)) CloseMenu(Slot, L"closed by caller"); }
 
 bool UTSplit_OverlayOpenPicker(int Slot, int PreselectProfile)
