@@ -72,26 +72,22 @@ questions). Nothing in the game install was modified.
 
 ## Open questions
 
-- **UT4 first-run EULA.** The game shows "Do you accept the license
-  agreement at http://epic.gm/eula?" on every launch while
-  `bFirstRun=True`. Accepting is Austin's call: click Yes once himself, or
-  OK an agent setting `bFirstRun=False` in his Engine.ini. *Default if
-  unanswered: no launches; work continues on the plugin build only.*
-- **Launching into the desktop session.** Agent shells are session 0; a
-  windowed test needs the got-splitscreen `schtasks /it` one-shot pattern
-  (the permission layer denied it this session). Austin OKs that for this
-  project, or launches test builds himself. *Default: builds are left
-  installed with a checklist for Austin.*
-- **Build shape.** Link Epic + GitHub for UE 4.15 headers (proper plugin,
-  typed access to UT classes) vs. header-free DLL resolving exports by
-  name (works today, more Ghidra work per class touched). *Default: start
-  header-free for S1; revisit if class layouts get painful.*
+- ~~EULA~~ answered 2026-10-17: Austin OK'd; `bFirstRun=False` set in
+  `Documents\UnrealTournament\Saved\Config\WindowsNoEditor\Engine.ini`.
+- ~~Launching~~ answered 2026-10-17: Austin OK'd agent launches into the
+  desktop session via the one-shot `schtasks /it` pattern (windowed only).
+- ~~Source access~~ answered 2026-10-17: Austin linked Epic and GitHub; the
+  lead accepted the pending EpicGames org invite for `rebelancap`;
+  `EpicGames/UnrealTournament` and `UnrealEngine` are readable with `gh`.
+  Build shape stays header-free for S1 (source used for reading layouts).
 - **Keep UT4UU installed?** It hooks `ShowMenu`, `SetupInputComponent`,
   `DrawHUD` and login — functions we may also hook (funchook chains
   should stack, untested). *Default: keep it; test with it present.*
 
 ## Live claims
 
-- (none) — no game/agent running; game install untouched. Two extra log
+- S1 executor (Opus) in flight: building `Plugins\UTSplit`, may launch
+  `UE4-Win64-Shipping.exe` windowed in session 1 via schtasks; branch
+  `s1-plugin`. Game install untouched so far. Two extra log
   backups and two CrashReport folders were left in
   `Documents\UnrealTournament\Saved\Logs` by the aborted runs.
