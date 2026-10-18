@@ -1,0 +1,23 @@
+// UTSplit M2 T2 — host "Splitscreen settings" page (P1) and the layout hook (DESIGN.md §7/§8, reference §5).
+//
+// Stored in Documents\UnrealTournament\Saved\UTSplit\settings.txt (`keyword "value"` lines). The command-line switches
+// (-utsplit_joinbutton, -utsplit_joinhold, -utsplit_joinhint, -utsplit_max, -utsplit_p1, -utsplit_layout2=stack|side,
+// -utsplit_layout3=top|bottom) override the file for that run; a value edited in the menu is used and saved.
+//
+// Layout: hook UUTGameViewportClient::UpdateActiveSplitscreenType, run the original, then rewrite
+// UGameViewportClient::ActiveSplitscreenType (uint8 at +0x78; ESplitScreenType 1 TwoPlayer_Horizontal, 2 TwoPlayer_Vertical,
+// 3 ThreePlayer_FavorTop, 4 ThreePlayer_FavorBottom, 5 FourPlayer). A change re-lays at once via UGameViewportClient::
+// LayoutPlayers (the engine only calls it when a player is added or removed).
+#pragma once
+
+struct funchook;
+
+void* UTSplit_ViewportClient();               // bridge (UTSplit.cpp): the UUTGameViewportClient from the Tick hook
+
+void Settings_Init(const wchar_t* CmdLine);   // load settings.txt (only with -utsplit)
+bool Settings_P1UsesPad();                     // the saved "Player 1 uses" (read at launch when -utsplit_p1 is absent)
+void Settings_ApplyToPlayers();                // push the join options into players.cpp (after Players_Init)
+int  Settings_PrepareHooks(funchook* Hooks);   // UpdateActiveSplitscreenType hook (0 = ok)
+void Settings_InitPages();                     // register the page (after Overlay_Prepare)
+bool Settings_TwoPlayerSideBySide();
+bool Settings_Exec(const wchar_t* Rest);       // utsplit.settings: log the live values

@@ -17,6 +17,7 @@
 #include "funchook.h"
 #include "profiles.h"
 #include "players.h"
+#include "controls.h"
 
 // ---------------------------------------------------------------------------
 // Store
@@ -37,6 +38,7 @@ static void SetDefaults(FUTSProfile& P)
 {
     memset(&P, 0, sizeof(P));
     P.InvertLook = 0; P.Fov = 100.f; P.LookSens = 1.f; P.AutoSwitch = 1;   // UT defaults (ConfigDefaultFOV 100)
+    Controls_Defaults(P);   // M2: deadzone, crouch, button table
 }
 
 static bool IsSep(wchar_t C) { return C == L' ' || C == L'_' || C == L'-'; }
@@ -128,7 +130,7 @@ static bool WriteText(const wchar_t* Path, const wchar_t* Text)
 static void PathFor(const wchar_t* Key, wchar_t* Out, size_t Count) { _snwprintf_s(Out, Count, _TRUNCATE, L"%s\\%s.txt", gDir, Key); }
 
 // Tolerant reader: `keyword "value"` (or bare value) per line; // comments; unknown/invalid lines warn once per file.
-typedef void (*KVFn)(const wchar_t* Kw, const wchar_t* Val, void* Ctx, bool* Bad);
+typedef void (*KVFn)(const wchar_t* Kw, const wchar_t* Val, const wchar_t* Rest, void* Ctx, bool* Bad);   // Rest = after the value (M2: bind lines)
 static bool ParseFile(const wchar_t* Path, KVFn Fn, void* Ctx)
 {
     static wchar_t Buf[64 * 1024 + 1];
@@ -151,7 +153,8 @@ static bool ParseFile(const wchar_t* Path, KVFn Fn, void* Ctx)
         else { while (*Line && *Line != L' ' && *Line != L'\t' && V < 511) Val[V++] = *Line++; }
         Val[V] = 0;
         bool Bad = false;
-        Fn(Kw, Val, Ctx, &Bad);
+        if (*Line == L'"') ++Line;
+        Fn(Kw, Val, Line, Ctx, &Bad);
         if (Bad && !Warned) { UTSplit_Log(L"profiles: %s: ignored line \"%s %s\" (unknown or invalid; defaults kept)", Path, Kw, Val); Warned = true; }
     }
     return true;
@@ -166,7 +169,7 @@ static bool ParseNum(const wchar_t* S, double Lo, double Hi, double* Out)
     return true;
 }
 
-static void ProfileKV(const wchar_t* Kw, const wchar_t* Val, void* Ctx, bool* Bad)
+static void ProfileKV(const wchar_t* Kw, const wchar_t* Val, const wchar_t* Rest, void* Ctx, bool* Bad)
 {
     FUTSProfile& P = *(FUTSProfile*)Ctx;
     double D;
@@ -175,12 +178,13 @@ static void ProfileKV(const wchar_t* Kw, const wchar_t* Val, void* Ctx, bool* Ba
     else if (!_wcsicmp(Kw, L"fov")) { if (ParseNum(Val, 80, 120, &D)) P.Fov = (float)D; else *Bad = true; }
     else if (!_wcsicmp(Kw, L"look_sens")) { if (ParseNum(Val, 0.25, 3.0, &D)) P.LookSens = (float)D; else *Bad = true; }
     else if (!_wcsicmp(Kw, L"auto_weapon_switch")) { if (ParseNum(Val, 0, 1, &D)) P.AutoSwitch = D >= 0.5 ? 1 : 0; else *Bad = true; }
+    else if (Controls_ParseKV(P, Kw, Val, Rest, Bad)) {}   // M2: deadzone, crouch, bind lines
     else *Bad = true;
 }
 
 static bool SaveFile(const wchar_t* Path, const FUTSProfile& P, bool IsGuest)
 {
-    wchar_t T[1024];
+    wchar_t T[4096];
     _snwprintf_s(T, _countof(T), _TRUNCATE,
                  L"// UTSplit %s (UT4 splitscreen). One `keyword \"value\"` per line; unknown lines are ignored.\r\n"
                  L"%s%s%s"
@@ -188,6 +192,8 @@ static bool SaveFile(const wchar_t* Path, const FUTSProfile& P, bool IsGuest)
                  IsGuest ? L"guest defaults (every new Guest and new profile starts from these)" : L"profile",
                  IsGuest ? L"" : L"name \"", IsGuest ? L"" : P.Name, IsGuest ? L"" : L"\"\r\n",
                  P.InvertLook, P.Fov, P.LookSens, P.AutoSwitch);
+    size_t L = wcslen(T);
+    Controls_SaveText(P, T + L, _countof(T) - L);   // M2
     return WriteText(Path, T);
 }
 
@@ -246,6 +252,7 @@ void Profiles_Init()
     wchar_t Path[MAX_PATH * 2];
     _snwprintf_s(Path, _countof(Path), _TRUNCATE, L"%s\\_guest.txt", gDir);
     if (!ParseFile(Path, &ProfileKV, &gGuest)) SaveFile(Path, gGuest, true);   // first run: write the defaults
+    Controls_ParseDone(gGuest);
     gGuest.Name[0] = 0;
 
     _snwprintf_s(Path, _countof(Path), _TRUNCATE, L"%s\\*.txt", gDir);
@@ -266,6 +273,7 @@ void Profiles_Init()
             P.Name[0] = 0;
             _snwprintf_s(Path, _countof(Path), _TRUNCATE, L"%s\\%s", gDir, FD.cFileName);
             if (!ParseFile(Path, &ProfileKV, &P)) continue;
+            Controls_ParseDone(P);
             wchar_t Clean[UTS_NAME_MAX + 1];
             int C = Profiles_CheckName(P.Name[0] ? P.Name : Key, Clean);
             if (C == 1 || C == 2 || C == 3) { UTSplit_Log(L"profiles: %s: bad or duplicate name \"%s\" (%d); ignored", FD.cFileName, P.Name, C); continue; }
@@ -290,6 +298,17 @@ void Profiles_Init()
 int                Profiles_Count() { return gNumProf; }
 const FUTSProfile* Profiles_At(int i) { return (i >= 0 && i < gNumProf) ? &gProf[i] : nullptr; }
 const FUTSProfile* Profiles_GuestDefaults() { return &gGuest; }
+FUTSProfile*       Profiles_GuestDefaultsEdit() { return &gGuest; }
+void Profiles_GuestDefaultsSave()
+{
+    if (!gStoreOk) return;
+    wchar_t Path[MAX_PATH * 2];
+    _snwprintf_s(Path, _countof(Path), _TRUNCATE, L"%s\\_guest.txt", gDir);
+    bool Ok = SaveFile(Path, gGuest, true);
+    UTSplit_Log(L"profiles: saved guest defaults -> %s (invert %d fov %.0f sens %.2f deadzone %.2f crouch %s binds %d)%s", Path,
+                gGuest.InvertLook, gGuest.Fov, gGuest.LookSens, gGuest.DeadZone, gGuest.CrouchToggle ? L"toggle" : L"hold",
+                gGuest.HasBinds, Ok ? L"" : L" FAILED");
+}
 
 int Profiles_Create(const wchar_t* CleanName, const FUTSProfile* From)
 {
@@ -678,6 +697,7 @@ static void ApplyFields(int Slot, void* LP, bool Name, const wchar_t* Why)
     UTSplit_Log(L"profiles: P%d applied (%s): \"%s\" profile obj %p%s; FOV %.0f (ConfigDefaultFOV %s, camera %s); invert look %d; "
                 L"look sens %.2f (RightX %.2f RightY %.2f); auto weapon switch %d", Slot, Why, Nm, Obj, ObjOk ? L"" : L" (NOT a UUTProfileSettings)",
                 D->Fov, UTPC ? L"set" : L"-", CamFOV > 0 ? L"set" : L"-", D->InvertLook, D->LookSens, SX, SY, D->AutoSwitch);
+    Controls_Apply(Slot, LP, ObjOk ? Obj : nullptr, PC, PI, Why);   // M2: deadzone, crouch mode, pad bindings (this PC only)
 }
 
 static bool gCallersLogged = false;
@@ -736,6 +756,7 @@ void Profiles_Watch(int Slot, void* LP, void* LP0, bool Force)
 }
 
 static void* LPForSlot(int Slot) { return (Slot >= 2 && Slot <= UTS_MAX_SLOTS) ? gWatch[Slot].LP : nullptr; }
+void* Profiles_SlotLP(int Slot) { return LPForSlot(Slot); }
 
 void Profiles_Edited(int Slot)
 {

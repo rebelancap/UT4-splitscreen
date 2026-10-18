@@ -2,6 +2,7 @@
 // Header-free like UTSplit.cpp: everything UE is resolved by decorated export name in overlay.cpp.
 #pragma once
 #include <stdint.h>
+#include <stddef.h>
 
 struct funchook;
 
@@ -52,3 +53,48 @@ extern const wchar_t* (*gUTSplitJoinHintProvider)(int Slot);
 
 void UTSplit_RequestLeave(int Slot);
 void UTSplit_SetJoinHint(int Slot, const wchar_t* Text);   // dev stub text (utsplit.hint), used by the default provider
+
+// ---------------------------------------------------------------------------
+// M2: pages provided by other modules (settings.cpp, controls.cpp, ...). Page ids >= 100. The overlay owns navigation,
+// drawing, the page stack and notes; the module builds the rows (every frame) and handles accept / change / raw keys.
+// ---------------------------------------------------------------------------
+enum EUTSRowKind { UTS_RK_Action, UTS_RK_Choice, UTS_RK_Slider, UTS_RK_Submenu, UTS_RK_Disabled, UTS_RK_Text };   // = overlay ERowKind
+enum
+{
+    UTS_PAGE_EXT_FIRST = 100,
+    UTS_PAGE_SETTINGS = 100,          // P1: Splitscreen settings (settings.cpp)
+    UTS_PAGE_CONTROLS = 110,          // that player's Controls (controls.cpp)
+    UTS_PAGE_CONTROLS_GUEST = 111,    // Guest defaults - Controls
+    UTS_PAGE_BUTTONS = 112,           // that player's Buttons
+    UTS_PAGE_BUTTONS_GUEST = 113,     // Guest defaults - Buttons
+    UTS_EXT_MAX_ROWS = 48,
+};
+struct FUTSRow
+{
+    int Kind; const wchar_t* Label; const wchar_t* Help; const wchar_t* Reason; int Action; int Arg;
+    const wchar_t* const* Choices; int NumChoices; int* ChoiceVal;   // Choice
+    float* SliderVal; float Min, Max, Step; const wchar_t* Fmt;       // Slider
+};
+struct FUTSPageOut
+{
+    wchar_t Title[64];
+    FUTSRow Rows[UTS_EXT_MAX_ROWS];
+    int     NumRows;
+    wchar_t Buf[UTS_EXT_MAX_ROWS][64];
+    int     NumBuf;
+    const wchar_t* Use(const wchar_t* Fmt, ...);   // a label buffer that lives as long as this page build
+    FUTSRow& Add(int Kind, const wchar_t* Label, int Action, const wchar_t* Help = nullptr, const wchar_t* Reason = nullptr, int Arg = 0);
+};
+struct FUTSPageOps
+{
+    void (*Build)(int Slot, int Page, FUTSPageOut& Out);
+    void (*Action)(int Slot, int Page, const FUTSRow& Row);            // Action / Submenu row accepted
+    void (*Changed)(int Slot, int Page, const FUTSRow& Row);           // Choice / Slider value changed (already written)
+    bool (*Key)(int Slot, int Page, const wchar_t* Key, bool Pressed); // sees every key first while the page is on top; true = consumed
+    bool (*Capturing)(int Slot);                                       // true = stick navigation is swallowed (button capture)
+};
+bool UTSplit_RegisterPages(int FirstPage, int NumPages, const FUTSPageOps* Ops);
+bool UTSplit_PageRegistered(int Page);
+void UTSplit_OverlayPush(int Slot, int Page, int SelRow);
+void UTSplit_OverlayPop(int Slot);
+int  UTSplit_OverlayTopPage(int Slot);    // -1 = closed

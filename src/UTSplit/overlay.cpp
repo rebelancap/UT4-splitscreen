@@ -25,6 +25,7 @@
 #include "overlay.h"
 #include "players.h"
 #include "profiles.h"
+#include "settings.h"
 
 namespace
 {
@@ -110,7 +111,9 @@ enum EAction { A_None, A_Resume, A_SwitchTeam, A_Suicide, A_LeaveAsk, A_LeaveYes
                A_TestPage, A_TestChoice, A_TestSlider,
                // M1 T4 profiles
                A_PickGuest, A_PickProfile, A_PickNew, A_ProfPage, A_ProfSwitch, A_ProfSaveAs, A_ProfDelList,
-               A_ProfDelAsk, A_ProfDelYes, A_ProfField };
+               A_ProfDelAsk, A_ProfDelYes, A_ProfField,
+               // M2: rows of pages from other modules (A_Ext) and rows that open one (A_ExtPush, Arg = page id)
+               A_Ext, A_ExtPush };
 enum EPage { P_Pause, P_LeaveConfirm, P_EndConfirm, P_Test, P_Picker, P_Keyboard, P_Profile, P_DelList, P_DelConfirm };
 enum EKbPurpose { KB_NewJoin, KB_NewSwitch, KB_SaveAs };
 
@@ -128,10 +131,12 @@ struct FRow
     const wchar_t* const* Choices; int NumChoices; int* ChoiceVal;
     // Slider
     float* SliderVal; float Min, Max, Step; const wchar_t* Fmt;
+    const FUTSRow* Ext;       // M2: the module's row (A_Ext), valid while the FPage lives
 };
 
 struct FPage
 {
+    FUTSPageOut Ext;          // M2: rows built by another module (page id >= UTS_PAGE_EXT_FIRST)
     wchar_t Title[64];
     FRow Rows[MAX_ROWS];
     int NumRows;
@@ -171,6 +176,17 @@ struct FSlotUI
     wchar_t DelKey[UTS_NAME_MAX + 1];
 };
 FSlotUI gUI[5];
+
+// M2: page registry for other modules
+struct FExtReg { int First, Num; const FUTSPageOps* Ops; };
+FExtReg gExt[8];
+int gNumExt = 0;
+const FUTSPageOps* ExtOps(int Page)
+{
+    for (int i = 0; i < gNumExt; ++i)
+        if (Page >= gExt[i].First && Page < gExt[i].First + gExt[i].Num) return gExt[i].Ops;
+    return nullptr;
+}
 
 const wchar_t* const kTestChoices[] = { L"Off", L"Low", L"Medium", L"High" };
 const wchar_t* const kOffOn[] = { L"Off", L"On" };
@@ -232,7 +248,13 @@ void BuildPage(int Slot, int PageId, FPage& P)
         Add(MakeRow(RK_Action, L"Resume", A_Resume, L"Back to the game."));
         if (Slot == 1)
             Add(MakeRow(RK_Disabled, L"Game menu", A_None, L"UT's own menu.", L"Player 1 uses Esc"));
-        Add(MakeRow(RK_Disabled, L"Controls", A_None, nullptr, L"coming soon"));
+        if (Slot == 1)
+            Add(MakeRow(RK_Disabled, L"Controls", A_None, nullptr, L"UT's own (Esc menu)"));
+        else if (ExtOps(UTS_PAGE_CONTROLS))
+            Add(MakeRow(RK_Submenu, L"Controls", A_ExtPush, L"Look, deadzone, crouch, field of view and button bindings.", nullptr,
+                        UTS_PAGE_CONTROLS));
+        else
+            Add(MakeRow(RK_Disabled, L"Controls", A_None, nullptr, L"coming soon"));
         if (Slot == 1)
             Add(MakeRow(RK_Disabled, L"Profile", A_None, nullptr, L"UT's own (Esc menu)"));
         else
@@ -240,7 +262,11 @@ void BuildPage(int Slot, int PageId, FPage& P)
                         L"Switch, save or delete profiles; look and weapon settings."));
         if (Slot == 1)
         {
-            Add(MakeRow(RK_Disabled, L"Splitscreen settings", A_None, nullptr, L"coming soon"));
+            if (ExtOps(UTS_PAGE_SETTINGS))
+                Add(MakeRow(RK_Submenu, L"Splitscreen settings", A_ExtPush, L"Layout, joining, max players, guest defaults.",
+                            nullptr, UTS_PAGE_SETTINGS));
+            else
+                Add(MakeRow(RK_Disabled, L"Splitscreen settings", A_None, nullptr, L"coming soon"));
             Add(MakeRow(RK_Disabled, L"Match options", A_None, nullptr, L"coming soon"));
         }
         if (Team) Add(MakeRow(RK_Disabled, L"Spectate", A_None, nullptr, L"coming soon"));
@@ -353,6 +379,23 @@ void BuildPage(int Slot, int PageId, FPage& P)
         Add(MakeRow(i >= 0 ? RK_Action : RK_Disabled, L"Delete", A_ProfDelYes, nullptr, L"already gone", i));
         break;
     }
+    default:
+        if (const FUTSPageOps* Ops = ExtOps(PageId))
+        {
+            P.Ext.Title[0] = 0; P.Ext.NumRows = 0; P.Ext.NumBuf = 0;
+            Ops->Build(Slot, PageId, P.Ext);
+            wcsncpy_s(P.Title, P.Ext.Title, _TRUNCATE);
+            for (int i = 0; i < P.Ext.NumRows; ++i)
+            {
+                const FUTSRow& E = P.Ext.Rows[i];
+                FRow R = MakeRow((ERowKind)E.Kind, E.Label ? E.Label : L"", A_Ext, E.Help, E.Reason, E.Arg);
+                R.Choices = E.Choices; R.NumChoices = E.NumChoices; R.ChoiceVal = E.ChoiceVal;
+                R.SliderVal = E.SliderVal; R.Min = E.Min; R.Max = E.Max; R.Step = E.Step; R.Fmt = E.Fmt;
+                R.Ext = &P.Ext.Rows[i];
+                Add(R);
+            }
+        }
+        break;
     }
 }
 
@@ -627,6 +670,14 @@ void DoAction(int Slot, const FRow& R)
         while (U.Depth > 1 && TopPage(Slot) != P_Profile) --U.Depth;
         break;
     }
+    case A_ExtPush: if (ExtOps(R.Arg)) PushPage(Slot, R.Arg); break;
+    case A_Ext:
+    {
+        int Page = TopPage(Slot);
+        const FUTSPageOps* Ops = ExtOps(Page);
+        if (Ops && Ops->Action && R.Ext) Ops->Action(Slot, Page, *R.Ext);
+        break;
+    }
     default: break;
     }
 }
@@ -648,6 +699,12 @@ void Change(int Slot, FRow& R, int Dir)
     }
     else return;
     if (R.Action == A_ProfField) Profiles_Edited(Slot);   // applies at once; named profiles autosave 1 s later
+    if (R.Action == A_Ext && R.Ext)
+    {
+        int Page = TopPage(Slot);
+        const FUTSPageOps* Ops = ExtOps(Page);
+        if (Ops && Ops->Changed) Ops->Changed(Slot, Page, *R.Ext);
+    }
 }
 
 // Dir: 1 up, 2 down, 3 left, 4 right
@@ -884,6 +941,7 @@ void DrawMenu(int Slot, const FDraw& D, float OX, float OY, float CW, float CH, 
         wchar_t Right[96] = L"";
         float RMul = 1.f;
         if (R.Kind == RK_Disabled && R.Reason) { _snwprintf_s(Right, _countof(Right), _TRUNCATE, L"%s", R.Reason); RMul = 0.85f; }
+        else if (R.Ext && R.Kind == RK_Action && R.Reason) wcsncpy_s(Right, R.Reason, _TRUNCATE);   // M2: value column (Buttons page)
         else if (R.Kind == RK_Submenu) wcscpy_s(Right, L">");
         else if (R.Kind == RK_Choice && R.ChoiceVal) _snwprintf_s(Right, _countof(Right), _TRUNCATE, L"<  %s  >", R.Choices[*R.ChoiceVal]);
         else if (R.Kind == RK_Slider && R.SliderVal)
@@ -959,7 +1017,7 @@ void DrawSlot(void* HUD, int Slot)
     float CW, CH;
     if (!CanvasSize(HUD, Slot, CW, CH)) return;
     FDraw D; float U;
-    MakeDraw(HUD, CH, D, U);
+    MakeDraw(HUD, fminf(CH, CW * 0.75f), D, U);   // M2: narrow (side-by-side) cells scale by width
     if (UI.Open && UI.Depth > 0) DrawMenu(Slot, D, 0.f, 0.f, CW, CH, U);
     else if (NoteOn) DrawPlateText(D, Note, CW, CH * 0.62f, U, kAccent, 0.9f);
     if (Hint && Hint[0] && !UI.Open) DrawPlateText(D, Hint, CW, CH - D.LineH * 0.8f - 10.f * U - 16.f * U, U, kWhite, 0.8f);
@@ -971,11 +1029,15 @@ void DrawReserved(void* HUD, int Slot)
 {
     float CW, CH;
     if (!CanvasSize(HUD, 1, CW, CH)) return;
-    float OY = 0.f, H2 = CH;
-    if (NumLocalPlayers() <= 1) { OY = floorf(CH * 0.5f); H2 = CH - OY; }
+    float OX = 0.f, OY = 0.f, W2 = CW, H2 = CH;
+    if (NumLocalPlayers() <= 1)
+    {
+        if (Settings_TwoPlayerSideBySide()) { OX = floorf(CW * 0.5f); W2 = CW - OX; }   // M2: new view will be the right half
+        else { OY = floorf(CH * 0.5f); H2 = CH - OY; }
+    }
     FDraw D; float U;
-    MakeDraw(HUD, H2, D, U);
-    DrawMenu(Slot, D, 0.f, OY, CW, H2, U);
+    MakeDraw(HUD, fminf(H2, W2 * 0.75f), D, U);
+    DrawMenu(Slot, D, OX, OY, W2, H2, U);
 }
 
 int DefaultSlotForLP(void* LP) { return (LP && pGetControllerId) ? pGetControllerId(LP) + 1 : 0; }
@@ -1043,6 +1105,11 @@ bool UTSplit_OverlayKey(int Slot, const wchar_t* Key, bool Pressed)
 {
     if (!gReady || !ValidSlot(Slot) || !Key) return false;
     FSlotUI& U = gUI[Slot];
+    if (U.Open && TopPage(Slot) >= UTS_PAGE_EXT_FIRST)   // M2: the module's page sees the key first (button capture)
+    {
+        const FUTSPageOps* Ops = ExtOps(TopPage(Slot));
+        if (Ops && Ops->Key && Ops->Key(Slot, TopPage(Slot), Key, Pressed)) return true;
+    }
     bool IsStart = !_wcsicmp(Key, L"Gamepad_Special_Right");
     bool Kb = U.Open && TopPage(Slot) == P_Keyboard;
     if (IsStart)
@@ -1055,6 +1122,9 @@ bool UTSplit_OverlayKey(int Slot, const wchar_t* Key, bool Pressed)
             else
             {
                 if (!FindLPForSlot(Slot)) { Log(L"overlay: slot %d Start ignored (no local player)", Slot); return false; }
+                // UT's menu world (UT-Entry) runs AUTMenuGameMode, whose HUD is the engine AHUD, not AUTHUD: our
+                // PostRender hook never draws there, so an opened menu would be invisible and eat the pad. Let UT have it.
+                if (Players_InMenuWorld()) { Log(L"overlay: slot %d Start at the main menu passed to UT (no AUTHUD there)", Slot); return false; }
                 U.Depth = 0;
                 PushPage(Slot, P_Pause);
                 Log(L"overlay: slot %d menu opened (Start)", Slot);
@@ -1082,6 +1152,8 @@ bool UTSplit_OverlayAxis(int Slot, const wchar_t* Key, float Value)
     if (!gReady || !ValidSlot(Slot) || !Key) return false;
     FSlotUI& U = gUI[Slot];
     if (!U.Open) return false;
+    if (const FUTSPageOps* Ops = ExtOps(TopPage(Slot)))
+        if (Ops->Capturing && Ops->Capturing(Slot)) return true;   // button capture: the stick does not move rows
     const float On = 0.5f, Off = 0.35f;
     bool Y = !_wcsicmp(Key, L"Gamepad_LeftY"), X = !_wcsicmp(Key, L"Gamepad_LeftX");
     if (!X && !Y) return true;   // swallow other axes while the menu is open
@@ -1151,6 +1223,40 @@ bool Overlay_Exec(const wchar_t* Rest)
     }
     return false;
 }
+
+// ---------------------------------------------------------------------------
+// M2: page registry API
+// ---------------------------------------------------------------------------
+const wchar_t* FUTSPageOut::Use(const wchar_t* Fmt, ...)
+{
+    if (NumBuf >= UTS_EXT_MAX_ROWS) return L"";
+    wchar_t* B = Buf[NumBuf++];
+    va_list A; va_start(A, Fmt);
+    _vsnwprintf_s(B, 64, _TRUNCATE, Fmt, A);
+    va_end(A);
+    return B;
+}
+
+FUTSRow& FUTSPageOut::Add(int Kind, const wchar_t* Label, int Action, const wchar_t* Help, const wchar_t* Reason, int Arg)
+{
+    static FUTSRow Overflow;
+    FUTSRow& R = NumRows < UTS_EXT_MAX_ROWS ? Rows[NumRows++] : Overflow;
+    R = FUTSRow{};
+    R.Kind = Kind; R.Label = Label; R.Action = Action; R.Help = Help; R.Reason = Reason; R.Arg = Arg;
+    return R;
+}
+
+bool UTSplit_RegisterPages(int FirstPage, int NumPages, const FUTSPageOps* Ops)
+{
+    if (FirstPage < UTS_PAGE_EXT_FIRST || NumPages < 1 || !Ops || !Ops->Build || gNumExt >= (int)_countof(gExt)) return false;
+    gExt[gNumExt++] = FExtReg{ FirstPage, NumPages, Ops };
+    Log(L"overlay: pages %d..%d registered", FirstPage, FirstPage + NumPages - 1);
+    return true;
+}
+bool UTSplit_PageRegistered(int Page) { return ExtOps(Page) != nullptr; }
+void UTSplit_OverlayPush(int Slot, int Page, int SelRow) { if (ValidSlot(Slot)) { if (!gUI[Slot].Open) gUI[Slot].Depth = 0; PushPage(Slot, Page, SelRow); } }
+void UTSplit_OverlayPop(int Slot) { if (ValidSlot(Slot) && gUI[Slot].Open) PopPage(Slot); }
+int  UTSplit_OverlayTopPage(int Slot) { return (ValidSlot(Slot) && gUI[Slot].Open) ? TopPage(Slot) : -1; }
 
 int Overlay_Prepare(funchook* Hooks, const FOverlayHost& Host)
 {

@@ -39,7 +39,7 @@ set "PATH=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer;%PATH%"
 call "$Vcvars" -vcvars_ver=14.29 >nul || exit /b 1
 cd /d "$Obj" || exit /b 1
 cl /nologo /c $Opt /MT /W3 /wd4819 /wd4996 /D_CRT_SECURE_NO_WARNINGS /DWIN32 /D_WINDOWS /I"$Fh\include" /I"$Fh\src" /I"$Fh\distorm\include" $($FhSrc -join ' ') $($DsSrc -join ' ') || exit /b 1
-cl /nologo /c $Opt /MT /W4 /EHsc /std:c++17 /DUNICODE /D_UNICODE /I"$Gen" /I"$Fh\include" "$Src\UTSplit.cpp" "$Src\input.cpp" "$Src\players.cpp" "$Src\overlay.cpp" "$Src\profiles.cpp" || exit /b 1
+cl /nologo /c $Opt /MT /W4 /EHsc /std:c++17 /DUNICODE /D_UNICODE /I"$Gen" /I"$Fh\include" "$Src\UTSplit.cpp" "$Src\input.cpp" "$Src\players.cpp" "$Src\overlay.cpp" "$Src\profiles.cpp" "$Src\settings.cpp" "$Src\controls.cpp" || exit /b 1
 rc /nologo /I"$Gen" /fo UTSplit.res "$Src\UTSplit.rc" || exit /b 1
 link /nologo /DLL /DEBUG /OPT:REF /OPT:ICF /OUT:"$Dll" /IMPLIB:"$Obj\UTSplit.lib" /PDB:"$Obj\UE4-UTSplit-Win64-Shipping.pdb" *.obj UTSplit.res kernel32.lib user32.lib shell32.lib ole32.lib psapi.lib || exit /b 1
 "@
