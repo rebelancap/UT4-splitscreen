@@ -1,0 +1,605 @@
+﻿[01:08:49.036][t0] settings: loaded C:\Users\austi\Documents\UnrealTournament\Saved\UTSplit\settings.txt
+[01:08:49.037][t0] ==== UTSplit 0.0.0.8-lan (build Oct 31 2026 01:08:23) loaded; Core=00007FFA76B20000 Engine=00007FFA6CCB0000 UT=00007FFA6A240000; utsplit=1 shot=0 delay=120 start=1 map="DM-Chill?listen?SpectatorOnly=1?Game=DM?BotFill=4?TimeLimit=0?ForceRespawn=1?Mutator=WeaponArena?ArenaWeaponPath=/Game/RestrictedAssets/Weapons/RocketLauncher/BP_RocketLauncher.BP_RocketLauncher_C" ====
+[01:08:49.037][t0] options: p1=kbm (padOffset=1) names=[Player 2|Player 3|Player 4] cmds=109 "utsplit.net,utsplit.players,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.mo travel,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,ut
+[01:08:49.038][t0] players: join off; button Gamepad_FaceButton_Bottom (A) hold 700 ms; leave Back+Start 2000 ms; max 4; hint mode 1; pads kbm offset (pad n -> ControllerId n+1)
+[01:08:49.038][t0] players: options now: join button A, hold 700 ms, hint mode 1, max 4 players, leave 2000 ms
+[01:08:49.038][t0] settings: live: two Top / bottom, three Wide view on bottom, join A 700 ms, hint 1, max 4, P1 next launch Keyboard + mouse
+[01:08:49.038][t0] profiles: store C:\Users\austi\Documents\UnrealTournament\Saved\UTSplit\profiles: 0 profile(s); guest defaults invert 0 fov 100 sens 1.00 autoswitch 1
+[01:08:49.038][t0] net: offset Role              0x118 (Ghidra)  reflection 0x118  ok
+[01:08:49.038][t0] net: offset Player            0x3f0 (Ghidra)  reflection 0x3f0  ok
+[01:08:49.038][t0] net: offset NetConnection     0x570 (Ghidra)  reflection 0x570  ok
+[01:08:49.038][t0] net: offset PlayerController  0x30 (Ghidra)  reflection 0x30  ok
+[01:08:49.038][t0] net: offset Children          0x48 (Ghidra)  reflection 0x48  ok
+[01:08:49.038][t0] net: offset Driver            0x58 (Ghidra)  reflection 0x58  ok
+[01:08:49.038][t0] net: offset OwningActor       0x90 (Ghidra)  reflection 0x90  ok
+[01:08:49.038][t0] net: offset Parent            0x336a8 (Ghidra)  reflection 0x336a8  ok
+[01:08:49.038][t0] net: offset ServerConnection  0x70 (Ghidra)  reflection 0x70  ok
+[01:08:49.038][t0] net: offset NetPlayerIndex    0x52c (Ghidra)  reflection 0x52c  ok
+[01:08:49.038][t0] net: APlayerState::PlayerName +0x390, AController::PlayerState +0x3a8 (reflection)
+[01:08:49.038][t0] net: ready; offsets ok; split-join net id P1's; max 5 split joins per connection
+[01:08:49.040][t0] profiles: prepare SaveProfileSettings=0 SaveLocalProfileSettings=0; UT apply ready (CurrentProfileSettings +0x5e0)
+[01:08:49.040][t0] input: 30 gamepad key names resolved (A = index 620); GetGameViewport 00007FFA6D1F31C0 GetMouseX 00007FFA6D644090
+[01:08:49.040][t0] input: prepare InputKey=0 InputAxis=0
+[01:08:49.040][t0] overlay: prepare PostRender=0 AHUD::Canvas offset 0x3d0 font=00007FFA6A51AA40 switch=00007FFA697B3400 suicide=00007FFA697B3380 menu=00007FFA6A5EEDB0 -> ready
+[01:08:49.040][t0] players: overlay wired (slot by LP/ControllerId, leave -> RemoveLocalPlayer, hint in P1's view)
+[01:08:49.040][t0] matchopts: ready (7 modes, 0 saved sets, dir C:\Users\austi\Documents\UnrealTournament\Saved\UTSplit; now setters: time 00007FFA6A4E7760 goal 00007FFA6A4E76B0 bots 00007FFA6A4B3CE0)
+[01:08:49.040][t0] overlay: page provider 100..119 registered
+[01:08:49.040][t0] settings: prepare UpdateActiveSplitscreenType=0 (ActiveSplitscreenType +0x78)
+[01:08:49.040][t0] net: vtable +0x268: UNetConnection 00007FFA6D389520 (export 00007FFA6D389520) match; UChildConnection 00007FFA6D389270
+[01:08:49.040][t0] net: hooks prepared (0)
+[01:08:49.040][t0] overlay: page provider 120..120 registered
+[01:08:49.040][t0] settings: page registered
+[01:08:49.040][t0] overlay: page provider 130..133 registered
+[01:08:49.040][t0] controls: ready (pages registered)
+[01:08:49.041][t0] hooks: prepare Tick=0 Exec=0 GetNickname=0 ValidatePlayerName=0 SetPlayerName=0 install=0 (ok)
+[01:08:49.041][t0] hooks: input (InputKey/InputAxis) prepare=0, overlay (PostRender) prepare=0, profiles (save guards) prepare=0, layout prepare=0, net prepare=0
+[01:08:49.041][t0] pads(startup): GameMapsSettings CDO 00000126B21F99A0 bUseSplitscreen=1 bOffsetPlayerGamepadIds 0 -> 1  => P1 = keyboard/mouse, pad N -> player N+1 (ControllerId N+1)
+[01:08:50.650][t0] settings: UpdateActiveSplitscreenType: engine/UT chose 0 -> 0
+[01:08:51.156][t0] SetPlayerName(PS=00000126C63175E0, "rebelancap")
+[01:08:51.423][t0] net(server): PostLogin PC 00000126D863A6C0 "rebelancap" via player 00000126D6C7C040
+[01:08:51.493][t1] World changed 0000000000000000 -> 00000126C5C1AB00 (NumLocalPlayers=1)
+[01:08:51.493][t1] net: net mode -1 -> 0 (standalone)
+[01:08:51.493][t1] net: -nullrhi: HUD 00000126CBC1F250 of PC 00000126D863A6C0 hidden (UT's scoreboard minimap would assert without an RHI)
+[01:08:52.205][t61] menu world: exec "open DM-Chill?listen?SpectatorOnly=1?Game=DM?BotFill=4?TimeLimit=0?ForceRespawn=1?Mutator=WeaponArena?ArenaWeaponPath=/Game/RestrictedAssets/Weapons/RocketLauncher/BP_RocketLauncher.BP_RocketLauncher_C" -> 1
+[01:08:52.213][t61] net(server): Logout controller 00000126D863A6C0 "rebelancap"
+[01:08:53.026][t61] SetPlayerName(PS=00000126E53540C0, "rebelancap")
+[01:08:53.119][t61] net(server): PostLogin PC 00000126FDFB2740 "rebelancap" via player 00000126D6C7C040
+[01:08:53.123][t61] SetPlayerName(PS=00000126CA2275E0, "Trollface")
+[01:08:53.152][t61] SetPlayerName(PS=00000126FEBF2B80, "Skirge")
+[01:08:53.263][t61] SetPlayerName(PS=00000126801A20E0, "Othello")
+[01:08:53.311][t61] SetPlayerName(PS=0000012680BC0BA0, "Raven")
+[01:08:53.337][t62] World changed 00000126C5C1AB00 -> 00000126C9E26B40 (NumLocalPlayers=1)
+[01:08:53.337][t62] net: net mode 0 -> 2 (LISTEN SERVER)
+[01:08:53.337][t62] net: listen host: GameSession->MaxPlayers 4 -> 10 (room for split players)
+[01:08:53.338][t62] net: -nullrhi: HUD 00000126FEBF20E0 of PC 00000126FDFB2740 hidden (UT's scoreboard minimap would assert without an RHI)
+[01:08:53.338][t62] net: mode 2 players [0 LP 00000126D6C7C040 P0 PC 00000126FDFB2740 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[01:08:53.338][t62] Match world ready (LP0=00000126D6C7C040 PC0=00000126FDFB2740 ControllerId=0 ProfileSettings=00000126BE92DD00); adding 0 player(s) in 120 ticks
+[01:08:54.506][t182] match state: (none) -> WaitingToStart
+[01:08:54.506][t182] world: PAUSED
+[01:08:54.506][t182] autostart: HideMenu on ControllerId 0
+[01:08:54.506][t182] slot 0: local player 0000000000000000 -> 00000126D6C7C040
+[01:08:54.506][t182] heartbeat: paused=1 NumLocalPlayers=1 withPawn=0 match=waiting ids=[0 -1 -1 -1] padOffset=1
+[01:08:54.515][t183] world: running
+[01:08:57.514][t541] slot 0: autostart: ServerToggleWarmup (ready up)
+[01:09:04.499][t1379] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=waiting ids=[0 -1 -1 -1] padOffset=1
+[01:09:10.531][t2102] SetPlayerName(PS=0000012680BCAB00, "rebelancap")
+[01:09:10.532][t2102] net(server): PostLogin PC 0000012681540DC0 "rebelancap" via remote MAIN connection 0000012681580000
+[01:09:10.533][t2102] net(server): Logout controller 00000126FE6F09A0 "Trollface"
+[01:09:14.496][t2525] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=waiting ids=[0 -1 -1 -1] padOffset=1
+[01:09:24.496][t3725] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=waiting ids=[0 -1 -1 -1] padOffset=1
+[01:09:34.497][t4925] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=waiting ids=[0 -1 -1 -1] padOffset=1
+[01:09:44.499][t6125] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=waiting ids=[0 -1 -1 -1] padOffset=1
+[01:09:54.498][t7325] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=waiting ids=[0 -1 -1 -1] padOffset=1
+[01:10:04.500][t8525] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=waiting ids=[0 -1 -1 -1] padOffset=1
+[01:10:14.492][t9724] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=waiting ids=[0 -1 -1 -1] padOffset=1
+[01:10:24.493][t10924] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=waiting ids=[0 -1 -1 -1] padOffset=1
+[01:10:34.496][t12121] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=waiting ids=[0 -1 -1 -1] padOffset=1
+[01:10:44.497][t13321] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=waiting ids=[0 -1 -1 -1] padOffset=1
+[01:10:54.496][t14521] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=waiting ids=[0 -1 -1 -1] padOffset=1
+[01:11:04.498][t15721] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=waiting ids=[0 -1 -1 -1] padOffset=1
+[01:11:14.498][t16921] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=waiting ids=[0 -1 -1 -1] padOffset=1
+[01:11:20.562][t17645] SetPlayerName(PS=00000126F48BA060, "Harbinger")
+[01:11:20.566][t17646] match state: WaitingToStart -> PlayerIntro
+[01:11:24.492][t18107] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=waiting ids=[0 -1 -1 -1] padOffset=1
+[01:11:30.543][t18833] match state: PlayerIntro -> CountdownToBegin
+[01:11:34.493][t19307] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=waiting ids=[0 -1 -1 -1] padOffset=1
+[01:11:34.546][t19313] match state: CountdownToBegin -> InProgress
+[01:11:34.546][t19313] match: IN PROGRESS (GameState=00000126E862CD00)
+[01:11:37.555][t19674] slot 0: no pawn 163063 ms after joining an in-progress match; ServerRestartPlayer
+[01:11:44.497][t20507] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:11:54.497][t21707] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:12:04.495][t22904] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:12:04.545][t22910] cmd: "utsplit.net"
+[01:12:04.545][t22910] net: mode 2, ready 1, offsets 1, joins sent 0/5
+[01:12:04.545][t22910] net: mode 2 players [0 LP 00000126D6C7C040 P0 PC 00000126FDFB2740 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[01:12:04.546][t22910] cmd: "utsplit.net" -> 1
+[01:12:12.539][t23869] cmd: "utsplit.players"
+[01:12:12.539][t23869] players: P1 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:12:12.539][t23869] players: P2 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:12:12.539][t23869] players: P3 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:12:12.539][t23869] players: P4 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:12:12.539][t23869] cmd: "utsplit.players" -> 1
+[01:12:14.497][t24104] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:12:14.614][t24117] SetPlayerName(PS=000001268152AB00, "Player2") [local extra player]
+[01:12:14.614][t24117] SetPlayerName(PS=000001268152AB00): restored "Player 2"
+[01:12:14.614][t24117] net(server): PostLogin PC 00000126ECAA2740 "Player 2" via split CHILD connection 0000012682DE0000 of 0000012681580000 (children 1, NetPlayerIndex 1)
+[01:12:14.614][t24117] net(server): Logout controller 00000126802B8960 "Othello"
+[01:12:14.679][t24125] SetPlayerName(PS=000001268152AB00, "Player2") [local extra player]
+[01:12:14.679][t24125] SetPlayerName(PS=000001268152AB00): restored "Player 2"
+[01:12:20.539][t24829] cmd: "utsplit.net"
+[01:12:20.539][t24829] net: mode 2, ready 1, offsets 1, joins sent 0/5
+[01:12:20.539][t24829] net: mode 2 players [0 LP 00000126D6C7C040 P0 PC 00000126FDFB2740 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[01:12:20.539][t24829] cmd: "utsplit.net" -> 1
+[01:12:24.492][t25303] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:12:28.543][t25789] cmd: "utsplit.net"
+[01:12:28.543][t25789] net: mode 2, ready 1, offsets 1, joins sent 0/5
+[01:12:28.543][t25789] net: mode 2 players [0 LP 00000126D6C7C040 P0 PC 00000126FDFB2740 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[01:12:28.543][t25789] cmd: "utsplit.net" -> 1
+[01:12:34.492][t26503] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:12:36.543][t26749] cmd: "utsplit.net"
+[01:12:36.543][t26749] net: mode 2, ready 1, offsets 1, joins sent 0/5
+[01:12:36.543][t26749] net: mode 2 players [0 LP 00000126D6C7C040 P0 PC 00000126FDFB2740 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[01:12:36.543][t26749] cmd: "utsplit.net" -> 1
+[01:12:44.493][t27703] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:12:44.543][t27709] cmd: "utsplit.net"
+[01:12:44.543][t27709] net: mode 2, ready 1, offsets 1, joins sent 0/5
+[01:12:44.543][t27709] net: mode 2 players [0 LP 00000126D6C7C040 P0 PC 00000126FDFB2740 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[01:12:44.543][t27709] cmd: "utsplit.net" -> 1
+[01:12:52.544][t28662] cmd: "utsplit.net"
+[01:12:52.544][t28662] net: mode 2, ready 1, offsets 1, joins sent 0/5
+[01:12:52.544][t28662] net: mode 2 players [0 LP 00000126D6C7C040 P0 PC 00000126FDFB2740 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[01:12:52.544][t28662] cmd: "utsplit.net" -> 1
+[01:12:54.493][t28896] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:13:00.543][t29622] cmd: "utsplit.net"
+[01:13:00.544][t29622] net: mode 2, ready 1, offsets 1, joins sent 0/5
+[01:13:00.544][t29622] net: mode 2 players [0 LP 00000126D6C7C040 P0 PC 00000126FDFB2740 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[01:13:00.544][t29622] cmd: "utsplit.net" -> 1
+[01:13:04.494][t30096] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:13:08.543][t30582] cmd: "utsplit.net"
+[01:13:08.545][t30582] net: mode 2, ready 1, offsets 1, joins sent 0/5
+[01:13:08.545][t30582] net: mode 2 players [0 LP 00000126D6C7C040 P0 PC 00000126FDFB2740 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[01:13:08.545][t30582] cmd: "utsplit.net" -> 1
+[01:13:09.610][t30709] SetPlayerName(PS=000001268152E020, "Player3") [local extra player]
+[01:13:09.610][t30709] SetPlayerName(PS=000001268152E020): restored "Player 3"
+[01:13:09.611][t30709] net(server): PostLogin PC 0000012680A973C0 "Player 3" via split CHILD connection 0000012682E20000 of 0000012681580000 (children 2, NetPlayerIndex 2)
+[01:13:09.678][t30717] SetPlayerName(PS=000001268152E020, "Player3") [local extra player]
+[01:13:09.678][t30717] SetPlayerName(PS=000001268152E020): restored "Player 3"
+[01:13:11.978][t30993] net(server): Logout controller 00000126FEBD2500 "Skirge"
+[01:13:14.495][t31296] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:13:16.545][t31542] cmd: "utsplit.net"
+[01:13:16.545][t31542] net: mode 2, ready 1, offsets 1, joins sent 0/5
+[01:13:16.545][t31542] net: mode 2 players [0 LP 00000126D6C7C040 P0 PC 00000126FDFB2740 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[01:13:16.545][t31542] cmd: "utsplit.net" -> 1
+[01:13:24.496][t32496] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:13:24.538][t32501] cmd: "utsplit.net"
+[01:13:24.538][t32501] net: mode 2, ready 1, offsets 1, joins sent 0/5
+[01:13:24.538][t32501] net: mode 2 players [0 LP 00000126D6C7C040 P0 PC 00000126FDFB2740 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[01:13:24.538][t32501] cmd: "utsplit.net" -> 1
+[01:13:32.538][t33461] cmd: "utsplit.net"
+[01:13:32.538][t33461] net: mode 2, ready 1, offsets 1, joins sent 0/5
+[01:13:32.539][t33461] net: mode 2 players [0 LP 00000126D6C7C040 P0 PC 00000126FDFB2740 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[01:13:32.539][t33461] cmd: "utsplit.net" -> 1
+[01:13:34.496][t33696] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:13:40.540][t34410] cmd: "utsplit.net"
+[01:13:40.540][t34410] net: mode 2, ready 1, offsets 1, joins sent 0/5
+[01:13:40.541][t34410] net: mode 2 players [0 LP 00000126D6C7C040 P0 PC 00000126FDFB2740 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[01:13:40.541][t34410] cmd: "utsplit.net" -> 1
+[01:13:44.490][t34884] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:13:48.541][t35370] cmd: "utsplit.net"
+[01:13:48.541][t35370] net: mode 2, ready 1, offsets 1, joins sent 0/5
+[01:13:48.541][t35370] net: mode 2 players [0 LP 00000126D6C7C040 P0 PC 00000126FDFB2740 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[01:13:48.541][t35370] cmd: "utsplit.net" -> 1
+[01:13:54.492][t36084] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:13:56.542][t36330] cmd: "utsplit.net"
+[01:13:56.542][t36330] net: mode 2, ready 1, offsets 1, joins sent 0/5
+[01:13:56.542][t36330] net: mode 2 players [0 LP 00000126D6C7C040 P0 PC 00000126FDFB2740 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[01:13:56.543][t36330] cmd: "utsplit.net" -> 1
+[01:14:04.492][t37284] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:14:04.542][t37290] cmd: "utsplit.net"
+[01:14:04.542][t37290] net: mode 2, ready 1, offsets 1, joins sent 0/5
+[01:14:04.543][t37290] net: mode 2 players [0 LP 00000126D6C7C040 P0 PC 00000126FDFB2740 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[01:14:04.543][t37290] cmd: "utsplit.net" -> 1
+[01:14:12.543][t38250] cmd: "utsplit.net"
+[01:14:12.543][t38250] net: mode 2, ready 1, offsets 1, joins sent 0/5
+[01:14:12.543][t38250] net: mode 2 players [0 LP 00000126D6C7C040 P0 PC 00000126FDFB2740 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[01:14:12.543][t38250] cmd: "utsplit.net" -> 1
+[01:14:14.493][t38484] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:14:20.543][t39210] cmd: "utsplit.net"
+[01:14:20.543][t39210] net: mode 2, ready 1, offsets 1, joins sent 0/5
+[01:14:20.543][t39210] net: mode 2 players [0 LP 00000126D6C7C040 P0 PC 00000126FDFB2740 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[01:14:20.543][t39210] cmd: "utsplit.net" -> 1
+[01:14:24.490][t39677] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:14:28.540][t40163] cmd: "utsplit.net"
+[01:14:28.540][t40163] net: mode 2, ready 1, offsets 1, joins sent 0/5
+[01:14:28.540][t40163] net: mode 2 players [0 LP 00000126D6C7C040 P0 PC 00000126FDFB2740 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[01:14:28.540][t40163] cmd: "utsplit.net" -> 1
+[01:14:34.491][t40877] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:14:36.540][t41123] cmd: "utsplit.net"
+[01:14:36.540][t41123] net: mode 2, ready 1, offsets 1, joins sent 0/5
+[01:14:36.540][t41123] net: mode 2 players [0 LP 00000126D6C7C040 P0 PC 00000126FDFB2740 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[01:14:36.540][t41123] cmd: "utsplit.net" -> 1
+[01:14:44.491][t42077] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:14:44.541][t42083] cmd: "utsplit.net"
+[01:14:44.542][t42083] net: mode 2, ready 1, offsets 1, joins sent 0/5
+[01:14:44.542][t42083] net: mode 2 players [0 LP 00000126D6C7C040 P0 PC 00000126FDFB2740 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[01:14:44.542][t42083] cmd: "utsplit.net" -> 1
+[01:14:52.541][t43043] cmd: "utsplit.net"
+[01:14:52.541][t43043] net: mode 2, ready 1, offsets 1, joins sent 0/5
+[01:14:52.541][t43043] net: mode 2 players [0 LP 00000126D6C7C040 P0 PC 00000126FDFB2740 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[01:14:52.541][t43043] cmd: "utsplit.net" -> 1
+[01:14:54.492][t43277] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:15:00.542][t44003] cmd: "utsplit.net"
+[01:15:00.542][t44003] net: mode 2, ready 1, offsets 1, joins sent 0/5
+[01:15:00.543][t44003] net: mode 2 players [0 LP 00000126D6C7C040 P0 PC 00000126FDFB2740 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[01:15:00.543][t44003] cmd: "utsplit.net" -> 1
+[01:15:04.493][t44477] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:15:08.543][t44963] cmd: "utsplit.net"
+[01:15:08.543][t44963] net: mode 2, ready 1, offsets 1, joins sent 0/5
+[01:15:08.543][t44963] net: mode 2 players [0 LP 00000126D6C7C040 P0 PC 00000126FDFB2740 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[01:15:08.543][t44963] cmd: "utsplit.net" -> 1
+[01:15:14.491][t45674] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:15:16.541][t45920] cmd: "utsplit.net"
+[01:15:16.541][t45920] net: mode 2, ready 1, offsets 1, joins sent 0/5
+[01:15:16.541][t45920] net: mode 2 players [0 LP 00000126D6C7C040 P0 PC 00000126FDFB2740 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[01:15:16.541][t45920] cmd: "utsplit.net" -> 1
+[01:15:24.491][t46874] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:15:24.541][t46880] cmd: "utsplit.net"
+[01:15:24.541][t46880] net: mode 2, ready 1, offsets 1, joins sent 0/5
+[01:15:24.541][t46880] net: mode 2 players [0 LP 00000126D6C7C040 P0 PC 00000126FDFB2740 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[01:15:24.541][t46880] cmd: "utsplit.net" -> 1
+[01:15:32.542][t47840] cmd: "utsplit.net"
+[01:15:32.542][t47840] net: mode 2, ready 1, offsets 1, joins sent 0/5
+[01:15:32.542][t47840] net: mode 2 players [0 LP 00000126D6C7C040 P0 PC 00000126FDFB2740 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[01:15:32.542][t47840] cmd: "utsplit.net" -> 1
+[01:15:34.491][t48074] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:15:40.542][t48800] cmd: "utsplit.net"
+[01:15:40.542][t48800] net: mode 2, ready 1, offsets 1, joins sent 0/5
+[01:15:40.542][t48800] net: mode 2 players [0 LP 00000126D6C7C040 P0 PC 00000126FDFB2740 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[01:15:40.542][t48800] cmd: "utsplit.net" -> 1
+[01:15:44.493][t49274] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:15:48.543][t49760] cmd: "utsplit.mo travel"
+[01:15:48.543][t49760] matchopts: reflected AUTGameMode TimeLimit 0x610 GoalScore 0x60c BotFillCount 0x63c NumPlayers 0x428 GameDifficulty 0x5b8 bForceRespawn 0x5c8 RespawnWaitTime 0x644 bPlayersStartWithArmor 0x7ba bForceNoBots 0x5e7 BaseMutator 0x730; AUTTeamGameMode bBalanceTeams 0x949 TeamDamagePct 0x950; AUTMutator NextMutator 0x388; WeaponArena ArenaWeaponPath 0x3f0; GameSpeed 0x3f0; AUTGameState TimeLimit 0x45c ElapsedTime 0x3d8 RemainingTime(PPO) 0x560
+[01:15:48.543][t49760] matchopts: live mutators: UTMutator_WeaponArena 
+[01:15:48.543][t49760] matchopts: last used options saved (C:\Users\austi\Documents\UnrealTournament\Saved\UTSplit\matchopts.txt)
+[01:15:48.543][t49760] matchopts: console utsplit.mo travel -> one travel queued: open DM-Chill?Game=/Script/UnrealTournament.UTDMGameMode?TimeLimit=0?GoalScore=0?BotFill=3?Difficulty=3?ForceRespawn=1?RespawnWait=2?StartArmor=0?Mutator=WeaponArena?ArenaWeaponPath=/Game/RestrictedAssets/Weapons/RocketLauncher/BP_RocketLauncher.BP_RocketLauncher_C
+[01:15:48.543][t49760] cmd: "utsplit.mo travel" -> 1
+[01:15:48.552][t49761] net: ServerTravel("DM-Chill?Game=/Script/UnrealTournament.UTDMGameMode?TimeLimit=0?GoalScore=0?BotFill=3?Difficulty=3?ForceRespawn=1?RespawnWait=2?StartArmor=0?Mutator=WeaponArena?ArenaWeaponPath=/Game/RestrictedAssets/Weapons/RocketLauncher/BP_RocketLauncher.BP_RocketLauncher_C?listen", absolute) -> 1
+[01:15:48.552][t49761] match state: InProgress -> WaitingTravel
+[01:15:48.552][t49761] match: not in progress (GameState=00000126E862CD00)
+[01:15:52.553][t50240] net(server): Logout controller 00000126ECAA2740 "Player 2"
+[01:15:52.554][t50240] net(server): Logout controller 0000012680A973C0 "Player 3"
+[01:15:52.554][t50240] net(server): Logout controller 0000012681540DC0 "rebelancap"
+[01:15:52.555][t50240] net(server): Logout controller 00000126FDFB2740 "rebelancap"
+[01:15:53.465][t50240] SetPlayerName(PS=00000126FBE98B20, "rebelancap")
+[01:15:53.826][t50240] net(server): PostLogin PC 00000126FC4F40C0 "rebelancap" via player 00000126D6C7C040
+[01:15:53.840][t50240] SetPlayerName(PS=000001269FD18080, "Picard")
+[01:15:53.983][t50240] SetPlayerName(PS=00000126A1D9E020, "Damian")
+[01:15:54.015][t50241] World changed 00000126C9E26B40 -> 00000126EC54F560 (NumLocalPlayers=1)
+[01:15:54.017][t50241] travel: auto start re-armed (start=1); scripted commands held until the match is in progress
+[01:15:54.017][t50241] net: listen host: GameSession->MaxPlayers 3 -> 10 (room for split players)
+[01:15:54.017][t50241] net: -nullrhi: HUD 000001269FD175E0 of PC 00000126FC4F40C0 hidden (UT's scoreboard minimap would assert without an RHI)
+[01:15:54.017][t50241] net: mode 2 players [0 LP 00000126D6C7C040 P0 PC 00000126FC4F40C0 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[01:15:54.017][t50241] matchopts: after travel: new match UTDMGameMode on DM-Chill
+[01:15:54.017][t50241] match state: (none) -> WaitingToStart
+[01:15:54.490][t50277] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=waiting ids=[0 -1 -1 -1] padOffset=1
+[01:15:55.290][t50372] SetPlayerName(PS=00000126A30E20E0, "rebelancap")
+[01:15:55.290][t50372] net(server): PostLogin PC 000001268FF82740 "rebelancap" via remote MAIN connection 00000126A3350000
+[01:15:55.291][t50372] net(server): Logout controller 00000126FBE48040 "Picard"
+[01:15:55.331][t50377] SetPlayerName(PS=00000126A30E4B60, "Player2") [local extra player]
+[01:15:55.331][t50377] SetPlayerName(PS=00000126A30E4B60): restored "Player 2"
+[01:15:55.331][t50377] net(server): PostLogin PC 000001268FF85A40 "Player 2" via split CHILD connection 00000126A33F0000 of 00000126A3350000 (children 1, NetPlayerIndex 1)
+[01:15:55.333][t50377] net(server): Logout controller 00000126A2066E00 "Damian"
+[01:15:55.333][t50377] SetPlayerName(PS=00000126A30E6B40, "Player3") [local extra player]
+[01:15:55.334][t50377] SetPlayerName(PS=00000126A30E6B40): restored "Player 3"
+[01:15:55.335][t50377] net(server): PostLogin PC 000001268FF83400 "Player 3" via split CHILD connection 00000126A3430000 of 00000126A3350000 (children 2, NetPlayerIndex 2)
+[01:15:55.491][t50396] SetPlayerName(PS=00000126A30E4B60, "Player2") [local extra player]
+[01:15:55.491][t50396] SetPlayerName(PS=00000126A30E4B60): restored "Player 2"
+[01:15:55.492][t50396] SetPlayerName(PS=00000126A30E6B40, "Player3") [local extra player]
+[01:15:55.492][t50396] SetPlayerName(PS=00000126A30E6B40): restored "Player 3"
+[01:15:57.026][t50581] slot 0: autostart: ServerToggleWarmup (ready up)
+[01:15:57.039][t50582] slot 0 (ControllerId 0): pawn 0000000000000000 -> 00000126A16BF010 (PC=00000126FC4F40C0)
+[01:16:04.492][t51474] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=waiting ids=[0 -1 -1 -1] padOffset=1
+[01:16:14.492][t52674] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=waiting ids=[0 -1 -1 -1] padOffset=1
+[01:16:24.493][t53874] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=waiting ids=[0 -1 -1 -1] padOffset=1
+[01:16:34.493][t55074] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=waiting ids=[0 -1 -1 -1] padOffset=1
+[01:16:44.494][t56274] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=waiting ids=[0 -1 -1 -1] padOffset=1
+[01:16:54.495][t57474] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=waiting ids=[0 -1 -1 -1] padOffset=1
+[01:17:04.494][t58674] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=waiting ids=[0 -1 -1 -1] padOffset=1
+[01:17:14.494][t59874] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=waiting ids=[0 -1 -1 -1] padOffset=1
+[01:17:24.496][t61074] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=waiting ids=[0 -1 -1 -1] padOffset=1
+[01:17:34.493][t62270] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=waiting ids=[0 -1 -1 -1] padOffset=1
+[01:17:44.493][t63470] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=waiting ids=[0 -1 -1 -1] padOffset=1
+[01:17:54.494][t64670] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=waiting ids=[0 -1 -1 -1] padOffset=1
+[01:18:03.640][t65765] SetPlayerName(PS=00000126A2F0D580, "Genghis")
+[01:18:03.649][t65766] match state: WaitingToStart -> PlayerIntro
+[01:18:03.649][t65766] slot 0 (ControllerId 0): pawn 00000126A16BF010 -> 0000000000000000 (PC=00000126FC4F40C0)
+[01:18:04.494][t65862] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=waiting ids=[0 -1 -1 -1] padOffset=1
+[01:18:07.141][t66178] slot 0 (ControllerId 0): pawn 0000000000000000 -> 00000126A2228080 (PC=00000126FC4F40C0)
+[01:18:13.629][t66956] match state: PlayerIntro -> CountdownToBegin
+[01:18:13.629][t66956] slot 0 (ControllerId 0): pawn 00000126A2228080 -> 0000000000000000 (PC=00000126FC4F40C0)
+[01:18:14.496][t67060] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=waiting ids=[0 -1 -1 -1] padOffset=1
+[01:18:17.638][t67436] match state: CountdownToBegin -> InProgress
+[01:18:17.639][t67436] match: IN PROGRESS (GameState=00000126FC4F1A80)
+[01:18:17.639][t67436] cmds: match in progress after travel; next command (30/109) in 30 s
+[01:18:17.639][t67436] slot 0 (ControllerId 0): pawn 0000000000000000 -> 00000126A31C40C0 (PC=00000126FC4F40C0)
+[01:18:24.494][t68259] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:18:34.495][t69459] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:18:44.495][t70659] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:18:47.629][t71035] cmd: "utsplit.net"
+[01:18:47.629][t71035] net: mode 2, ready 1, offsets 1, joins sent 0/5
+[01:18:47.629][t71035] net: mode 2 players [0 LP 00000126D6C7C040 P0 PC 00000126FC4F40C0 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[01:18:47.629][t71035] cmd: "utsplit.net" -> 1
+[01:18:54.488][t71858] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:18:55.629][t71995] cmd: "utsplit.players"
+[01:18:55.629][t71995] players: P1 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:18:55.630][t71995] players: P2 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:18:55.630][t71995] players: P3 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:18:55.630][t71995] players: P4 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:18:55.630][t71995] cmd: "utsplit.players" -> 1
+[01:19:03.630][t72955] cmd: "utsplit.net"
+[01:19:03.630][t72955] net: mode 2, ready 1, offsets 1, joins sent 0/5
+[01:19:03.630][t72955] net: mode 2 players [0 LP 00000126D6C7C040 P0 PC 00000126FC4F40C0 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[01:19:03.630][t72955] cmd: "utsplit.net" -> 1
+[01:19:04.488][t73058] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:19:11.631][t73915] cmd: "utsplit.players"
+[01:19:11.631][t73915] players: P1 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:19:11.631][t73915] players: P2 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:19:11.631][t73915] players: P3 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:19:11.631][t73915] players: P4 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:19:11.631][t73915] cmd: "utsplit.players" -> 1
+[01:19:14.487][t74258] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:19:19.631][t74875] cmd: "utsplit.net"
+[01:19:19.631][t74875] net: mode 2, ready 1, offsets 1, joins sent 0/5
+[01:19:19.631][t74875] net: mode 2 players [0 LP 00000126D6C7C040 P0 PC 00000126FC4F40C0 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[01:19:19.631][t74875] cmd: "utsplit.net" -> 1
+[01:19:24.489][t75458] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:19:27.634][t75835] cmd: "utsplit.players"
+[01:19:27.634][t75835] players: P1 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:19:27.634][t75835] players: P2 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:19:27.634][t75835] players: P3 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:19:27.634][t75835] players: P4 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:19:27.634][t75835] cmd: "utsplit.players" -> 1
+[01:19:34.493][t76658] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:19:35.635][t76795] cmd: "utsplit.net"
+[01:19:35.635][t76795] net: mode 2, ready 1, offsets 1, joins sent 0/5
+[01:19:35.635][t76795] net: mode 2 players [0 LP 00000126D6C7C040 P0 PC 00000126FC4F40C0 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[01:19:35.635][t76795] cmd: "utsplit.net" -> 1
+[01:19:42.793][t77653] net(server): utsplit.leave from PC 000001268FF85A40 "Player 2" (connection 00000126A33F0000, split child: removing next tick)
+[01:19:42.795][t77654] net(server): Logout controller 000001268FF85A40 "Player 2"
+[01:19:42.795][t77654] net(server): split player "Player 2" removed: PC 000001268FF85A40 destroyed, child 00000126A33F0000 removed from parent 00000126A3350000 (children now 1)
+[01:19:43.642][t77752] SetPlayerName(PS=00000126A30E60A0, "Samael")
+[01:19:43.645][t77753] cmd: "utsplit.players"
+[01:19:43.647][t77753] players: P1 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:19:43.647][t77753] players: P2 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:19:43.647][t77753] players: P3 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:19:43.647][t77753] players: P4 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:19:43.647][t77753] cmd: "utsplit.players" -> 1
+[01:19:44.489][t77843] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:19:51.647][t78702] cmd: "utsplit.net"
+[01:19:51.648][t78702] net: mode 2, ready 1, offsets 1, joins sent 0/5
+[01:19:51.648][t78702] net: mode 2 players [0 LP 00000126D6C7C040 P0 PC 00000126FC4F40C0 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[01:19:51.648][t78702] cmd: "utsplit.net" -> 1
+[01:19:54.490][t79043] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:19:59.649][t79662] cmd: "utsplit.players"
+[01:19:59.649][t79662] players: P1 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:19:59.649][t79662] players: P2 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:19:59.649][t79662] players: P3 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:19:59.649][t79662] players: P4 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:19:59.649][t79662] cmd: "utsplit.players" -> 1
+[01:20:04.491][t80243] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:20:07.650][t80622] cmd: "utsplit.net"
+[01:20:07.650][t80622] net: mode 2, ready 1, offsets 1, joins sent 0/5
+[01:20:07.650][t80622] net: mode 2 players [0 LP 00000126D6C7C040 P0 PC 00000126FC4F40C0 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[01:20:07.650][t80622] cmd: "utsplit.net" -> 1
+[01:20:07.791][t80638] SetPlayerName(PS=00000126A39D4B60, "Player2") [local extra player]
+[01:20:07.791][t80638] SetPlayerName(PS=00000126A39D4B60): restored "Player 2"
+[01:20:07.792][t80638] net(server): PostLogin PC 000001268FF86700 "Player 2" via split CHILD connection 00000126A3C80000 of 00000126A3350000 (children 2, NetPlayerIndex 2)
+[01:20:07.865][t80647] SetPlayerName(PS=00000126A39D5600, "Player2") [local extra player]
+[01:20:07.866][t80647] SetPlayerName(PS=00000126A39D5600): restored "Player 2"
+[01:20:09.459][t80839] slot 0 (ControllerId 0): pawn 00000126A31C40C0 -> 0000000000000000 (PC=00000126FC4F40C0)
+[01:20:14.491][t81443] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:20:15.651][t81582] cmd: "utsplit.players"
+[01:20:15.651][t81582] players: P1 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:20:15.651][t81582] players: P2 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:20:15.651][t81582] players: P3 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:20:15.651][t81582] players: P4 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:20:15.651][t81582] cmd: "utsplit.players" -> 1
+[01:20:16.631][t81699] slot 0 (ControllerId 0): pawn 0000000000000000 -> 00000126A21620E0 (PC=00000126FC4F40C0)
+[01:20:18.625][t81938] net(server): Logout controller 00000126A2282500 "Samael"
+[01:20:23.650][t82542] cmd: "utsplit.net"
+[01:20:23.651][t82542] net: mode 2, ready 1, offsets 1, joins sent 0/5
+[01:20:23.651][t82542] net: mode 2 players [0 LP 00000126D6C7C040 P0 PC 00000126FC4F40C0 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[01:20:23.651][t82542] cmd: "utsplit.net" -> 1
+[01:20:24.492][t82643] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:20:31.643][t83501] cmd: "utsplit.players"
+[01:20:31.644][t83501] players: P1 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:20:31.644][t83501] players: P2 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:20:31.644][t83501] players: P3 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:20:31.644][t83501] players: P4 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:20:31.644][t83501] cmd: "utsplit.players" -> 1
+[01:20:34.493][t83843] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:20:39.651][t84462] cmd: "utsplit.net"
+[01:20:39.651][t84462] net: mode 2, ready 1, offsets 1, joins sent 0/5
+[01:20:39.651][t84462] net: mode 2 players [0 LP 00000126D6C7C040 P0 PC 00000126FC4F40C0 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[01:20:39.651][t84462] cmd: "utsplit.net" -> 1
+[01:20:44.493][t85043] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:20:47.649][t85413] cmd: "utsplit.players"
+[01:20:47.650][t85413] players: P1 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:20:47.650][t85413] players: P2 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:20:47.650][t85413] players: P3 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:20:47.650][t85413] players: P4 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:20:47.650][t85413] cmd: "utsplit.players" -> 1
+[01:20:54.491][t86234] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:20:55.649][t86373] cmd: "utsplit.net"
+[01:20:55.649][t86373] net: mode 2, ready 1, offsets 1, joins sent 0/5
+[01:20:55.649][t86373] net: mode 2 players [0 LP 00000126D6C7C040 P0 PC 00000126FC4F40C0 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[01:20:55.649][t86373] cmd: "utsplit.net" -> 1
+[01:21:03.650][t87333] cmd: "utsplit.players"
+[01:21:03.650][t87333] players: P1 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:21:03.650][t87333] players: P2 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:21:03.650][t87333] players: P3 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:21:03.651][t87333] players: P4 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:21:03.651][t87333] cmd: "utsplit.players" -> 1
+[01:21:04.492][t87434] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:21:11.651][t88293] cmd: "utsplit.net"
+[01:21:11.651][t88293] net: mode 2, ready 1, offsets 1, joins sent 0/5
+[01:21:11.651][t88293] net: mode 2 players [0 LP 00000126D6C7C040 P0 PC 00000126FC4F40C0 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[01:21:11.651][t88293] cmd: "utsplit.net" -> 1
+[01:21:14.492][t88634] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:21:19.643][t89252] cmd: "utsplit.players"
+[01:21:19.643][t89252] players: P1 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:21:19.644][t89252] players: P2 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:21:19.644][t89252] players: P3 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:21:19.644][t89252] players: P4 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:21:19.644][t89252] cmd: "utsplit.players" -> 1
+[01:21:24.494][t89834] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:21:27.643][t90212] cmd: "utsplit.net"
+[01:21:27.643][t90212] net: mode 2, ready 1, offsets 1, joins sent 0/5
+[01:21:27.643][t90212] net: mode 2 players [0 LP 00000126D6C7C040 P0 PC 00000126FC4F40C0 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[01:21:27.643][t90212] cmd: "utsplit.net" -> 1
+[01:21:34.486][t91033] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:21:35.645][t91172] cmd: "utsplit.players"
+[01:21:35.645][t91172] players: P1 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:21:35.645][t91172] players: P2 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:21:35.645][t91172] players: P3 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:21:35.645][t91172] players: P4 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:21:35.645][t91172] cmd: "utsplit.players" -> 1
+[01:21:43.646][t92132] cmd: "utsplit.net"
+[01:21:43.646][t92132] net: mode 2, ready 1, offsets 1, joins sent 0/5
+[01:21:43.646][t92132] net: mode 2 players [0 LP 00000126D6C7C040 P0 PC 00000126FC4F40C0 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[01:21:43.646][t92132] cmd: "utsplit.net" -> 1
+[01:21:44.487][t92233] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:21:51.646][t93092] cmd: "utsplit.players"
+[01:21:51.646][t93092] players: P1 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:21:51.647][t93092] players: P2 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:21:51.647][t93092] players: P3 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:21:51.647][t93092] players: P4 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:21:51.647][t93092] cmd: "utsplit.players" -> 1
+[01:21:54.488][t93433] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:21:59.646][t94052] cmd: "utsplit.net"
+[01:21:59.646][t94052] net: mode 2, ready 1, offsets 1, joins sent 0/5
+[01:21:59.646][t94052] net: mode 2 players [0 LP 00000126D6C7C040 P0 PC 00000126FC4F40C0 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[01:21:59.646][t94052] cmd: "utsplit.net" -> 1
+[01:22:04.488][t94633] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:22:07.643][t95010] cmd: "utsplit.players"
+[01:22:07.643][t95010] players: P1 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:22:07.643][t95010] players: P2 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:22:07.643][t95010] players: P3 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:22:07.643][t95010] players: P4 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:22:07.643][t95010] cmd: "utsplit.players" -> 1
+[01:22:14.493][t95832] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:22:15.643][t95970] cmd: "utsplit.net"
+[01:22:15.643][t95970] net: mode 2, ready 1, offsets 1, joins sent 0/5
+[01:22:15.643][t95970] net: mode 2 players [0 LP 00000126D6C7C040 P0 PC 00000126FC4F40C0 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[01:22:15.643][t95970] cmd: "utsplit.net" -> 1
+[01:22:23.643][t96930] cmd: "utsplit.players"
+[01:22:23.643][t96930] players: P1 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:22:23.643][t96930] players: P2 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:22:23.643][t96930] players: P3 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:22:23.643][t96930] players: P4 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:22:23.643][t96930] cmd: "utsplit.players" -> 1
+[01:22:24.493][t97032] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:22:31.643][t97890] cmd: "utsplit.net"
+[01:22:31.643][t97890] net: mode 2, ready 1, offsets 1, joins sent 0/5
+[01:22:31.643][t97890] net: mode 2 players [0 LP 00000126D6C7C040 P0 PC 00000126FC4F40C0 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[01:22:31.644][t97890] cmd: "utsplit.net" -> 1
+[01:22:34.493][t98232] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:22:39.643][t98850] cmd: "utsplit.players"
+[01:22:39.643][t98850] players: P1 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:22:39.643][t98850] players: P2 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:22:39.645][t98850] players: P3 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:22:39.645][t98850] players: P4 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:22:39.645][t98850] cmd: "utsplit.players" -> 1
+[01:22:44.486][t99431] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:22:47.645][t99810] cmd: "utsplit.net"
+[01:22:47.645][t99810] net: mode 2, ready 1, offsets 1, joins sent 0/5
+[01:22:47.645][t99810] net: mode 2 players [0 LP 00000126D6C7C040 P0 PC 00000126FC4F40C0 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[01:22:47.645][t99810] cmd: "utsplit.net" -> 1
+[01:22:54.487][t100631] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:22:55.645][t100770] cmd: "utsplit.players"
+[01:22:55.645][t100770] players: P1 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:22:55.645][t100770] players: P2 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:22:55.645][t100770] players: P3 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:22:55.645][t100770] players: P4 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:22:55.645][t100770] cmd: "utsplit.players" -> 1
+[01:23:03.645][t101730] cmd: "utsplit.net"
+[01:23:03.646][t101730] net: mode 2, ready 1, offsets 1, joins sent 0/5
+[01:23:03.646][t101730] net: mode 2 players [0 LP 00000126D6C7C040 P0 PC 00000126FC4F40C0 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[01:23:03.646][t101730] cmd: "utsplit.net" -> 1
+[01:23:04.488][t101831] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:23:05.431][t101944] slot 0 (ControllerId 0): pawn 00000126A21620E0 -> 0000000000000000 (PC=00000126FC4F40C0)
+[01:23:11.645][t102690] cmd: "utsplit.players"
+[01:23:11.645][t102690] players: P1 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:23:11.645][t102690] players: P2 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:23:11.645][t102690] players: P3 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:23:11.645][t102690] players: P4 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:23:11.645][t102690] cmd: "utsplit.players" -> 1
+[01:23:12.625][t102807] slot 0 (ControllerId 0): pawn 0000000000000000 -> 00000126A3AD50B0 (PC=00000126FC4F40C0)
+[01:23:14.488][t103031] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:23:19.646][t103650] cmd: "utsplit.net"
+[01:23:19.646][t103650] net: mode 2, ready 1, offsets 1, joins sent 0/5
+[01:23:19.646][t103650] net: mode 2 players [0 LP 00000126D6C7C040 P0 PC 00000126FC4F40C0 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[01:23:19.646][t103650] cmd: "utsplit.net" -> 1
+[01:23:24.493][t104231] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:23:27.646][t104608] cmd: "utsplit.players"
+[01:23:27.646][t104608] players: P1 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:23:27.646][t104608] players: P2 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:23:27.647][t104608] players: P3 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:23:27.647][t104608] players: P4 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:23:27.647][t104608] cmd: "utsplit.players" -> 1
+[01:23:33.056][t105257] slot 0 (ControllerId 0): pawn 00000126A3AD50B0 -> 0000000000000000 (PC=00000126FC4F40C0)
+[01:23:34.489][t105429] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:23:35.647][t105568] cmd: "utsplit.net"
+[01:23:35.647][t105568] net: mode 2, ready 1, offsets 1, joins sent 0/5
+[01:23:35.647][t105568] net: mode 2 players [0 LP 00000126D6C7C040 P0 PC 00000126FC4F40C0 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[01:23:35.647][t105568] cmd: "utsplit.net" -> 1
+[01:23:40.629][t106165] slot 0 (ControllerId 0): pawn 0000000000000000 -> 00000126907D30D0 (PC=00000126FC4F40C0)
+[01:23:43.647][t106528] cmd: "utsplit.players"
+[01:23:43.647][t106528] players: P1 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:23:43.647][t106528] players: P2 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:23:43.647][t106528] players: P3 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:23:43.647][t106528] players: P4 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:23:43.647][t106528] cmd: "utsplit.players" -> 1
+[01:23:44.489][t106629] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:23:51.647][t107488] cmd: "utsplit.net"
+[01:23:51.647][t107488] net: mode 2, ready 1, offsets 1, joins sent 0/5
+[01:23:51.647][t107488] net: mode 2 players [0 LP 00000126D6C7C040 P0 PC 00000126FC4F40C0 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[01:23:51.648][t107488] cmd: "utsplit.net" -> 1
+[01:23:54.489][t107829] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:23:59.648][t108448] cmd: "utsplit.players"
+[01:23:59.648][t108448] players: P1 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:23:59.648][t108448] players: P2 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:23:59.648][t108448] players: P3 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:23:59.648][t108448] players: P4 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:23:59.648][t108448] cmd: "utsplit.players" -> 1
+[01:24:04.490][t109029] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:24:07.647][t109408] cmd: "utsplit.net"
+[01:24:07.648][t109408] net: mode 2, ready 1, offsets 1, joins sent 0/5
+[01:24:07.648][t109408] net: mode 2 players [0 LP 00000126D6C7C040 P0 PC 00000126FC4F40C0 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[01:24:07.648][t109408] cmd: "utsplit.net" -> 1
+[01:24:14.490][t110229] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:24:15.649][t110368] cmd: "utsplit.players"
+[01:24:15.649][t110368] players: P1 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:24:15.649][t110368] players: P2 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:24:15.649][t110368] players: P3 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:24:15.649][t110368] players: P4 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:24:15.649][t110368] cmd: "utsplit.players" -> 1
+[01:24:23.648][t111328] cmd: "utsplit.net"
+[01:24:23.648][t111328] net: mode 2, ready 1, offsets 1, joins sent 0/5
+[01:24:23.648][t111328] net: mode 2 players [0 LP 00000126D6C7C040 P0 PC 00000126FC4F40C0 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[01:24:23.648][t111328] cmd: "utsplit.net" -> 1
+[01:24:24.491][t111429] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:24:31.649][t112288] cmd: "utsplit.players"
+[01:24:31.649][t112288] players: P1 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:24:31.649][t112288] players: P2 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:24:31.649][t112288] players: P3 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:24:31.649][t112288] players: P4 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:24:31.650][t112288] cmd: "utsplit.players" -> 1
+[01:24:34.491][t112629] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:24:39.642][t113247] cmd: "utsplit.net"
+[01:24:39.642][t113247] net: mode 2, ready 1, offsets 1, joins sent 0/5
+[01:24:39.642][t113247] net: mode 2 players [0 LP 00000126D6C7C040 P0 PC 00000126FC4F40C0 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[01:24:39.642][t113247] cmd: "utsplit.net" -> 1
+[01:24:44.492][t113829] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:24:47.642][t114207] cmd: "utsplit.players"
+[01:24:47.642][t114207] players: P1 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:24:47.642][t114207] players: P2 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:24:47.642][t114207] players: P3 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:24:47.642][t114207] players: P4 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:24:47.642][t114207] cmd: "utsplit.players" -> 1
+[01:24:54.487][t115028] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:24:55.646][t115167] cmd: "utsplit.net"
+[01:24:55.646][t115167] net: mode 2, ready 1, offsets 1, joins sent 0/5
+[01:24:55.646][t115167] net: mode 2 players [0 LP 00000126D6C7C040 P0 PC 00000126FC4F40C0 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[01:24:55.646][t115167] cmd: "utsplit.net" -> 1
+[01:25:03.646][t116127] cmd: "utsplit.players"
+[01:25:03.646][t116127] players: P1 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:25:03.646][t116127] players: P2 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:25:03.646][t116127] players: P3 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:25:03.646][t116127] players: P4 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[01:25:03.646][t116127] cmd: "utsplit.players" -> 1
+[01:25:04.488][t116228] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=InProgress ids=[0 -1 -1 -1] padOffset=1
+[01:25:11.649][t117087] cmd: "utsplit.net"
+[01:25:11.649][t117087] net: mode 2, ready 1, offsets 1, joins sent 0/5
+[01:25:11.649][t117087] net: mode 2 players [0 LP 00000126D6C7C040 P0 PC 00000126FC4F40C0 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[01:25:11.649][t117087] cmd: "utsplit.net" -> 1

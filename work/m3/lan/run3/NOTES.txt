@@ -1,0 +1,21 @@
+M3 LAN run3 (2026-10-31 00:52-01:06), 0.0.0.8-lan. Headless listen host (-nullrhi, P1 as ?SpectatorOnly=1, HUD hidden,
+rocket WeaponArena so no Link/Shock weapon-screen render targets) + windowed client to 10.0.1.174:7779 (LAN address, not
+127.0.0.1), client P1 = pad 0, P2/P3 = synthetic pads 1/2.
+VERIFIED
+- Client P1 login: server "PostLogin ... rebelancap via remote MAIN connection" (UT4UU logs "Rejecting Preloging for a client
+  with invalid UniqueId." = UT's "already in game" early return; P1 invalid id here).
+- P2 split-join (00:56:11): client "SendSplitJoin ... net id = P1's", server "PostLogin PC ... "Player 2" via split CHILD
+  connection ... (children 1, NetPlayerIndex 1)"; client "child PC ... bound by NetPlayerIndex 1", "StatsID not sent for
+  P2", "P2 name "Player 2" sent to the server (ServerChangeName)". P3 the same at 00:57:06 (children 2, NetPlayerIndex 2).
+- Client view split in two, then three: shot01-two-views.png, shot03-three-views.png. Pawns for P2/P3 replicated from the
+  server (client log "slot 1/2 ... pawn ... -> ..." deaths and respawns).
+- P2 menu > Suicide on the client went through the RPC: "ServerSuicide via RPC (client)", pawn gone 44 ms later,
+  respawned 7 s later (server-authoritative).
+- P1 menu on the client: Match options greyed "host only" (shot02-p1-menu.png).
+- Host travel (utsplit.mo travel -> UWorld::ServerTravel absolute ?listen): the client followed (LoadMap 10.0.1.174:7779/...)
+  and the engine re-sent both split-joins.
+FAILED (fixed after this run)
+- After the travel the host refused both split-joins "Login failed: Server full." and the NMT_Failure dropped the whole client
+  to UT-Entry: UT's ?BotFill=N sets GameSession->MaxPlayers = N, and matchopts rebuilt the URL with BotFill = 1 local human
+  + 1 bot = 2. Fix: on a listen host UTSplit keeps GameSession->MaxPlayers >= 10 (UT's DefaultMaxPlayers).
+- The leave/rejoin part did not run (client back at the menu). Both processes killed by the agent at 01:06.

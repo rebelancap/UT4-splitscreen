@@ -23,6 +23,7 @@
 
 #include "funchook.h"
 #include "overlay.h"
+#include "net.h"
 #include "players.h"
 #include "profiles.h"
 #include "settings.h"
@@ -1341,8 +1342,8 @@ int Overlay_Prepare(funchook* Hooks, const FOverlayHost& Host)
     Ok &= Resolve(pFindLP, Eng, "?FindLocalPlayerFromControllerId@UGameInstance@@QEBAPEAVULocalPlayer@@H@Z");
     Ok &= Resolve(pFirstLP, Eng, "?GetFirstGamePlayer@UGameInstance@@QEBAPEAVULocalPlayer@@XZ");
     Resolve(pGetFont, UT, "?GetFontFromSizeIndex@AUTHUD@@UEBAPEAVUFont@@H@Z");   // optional (null font = engine medium)
-    Resolve(pSwitchTeam, UT, "?ServerSwitchTeam_Implementation@AUTPlayerController@@UEAAXXZ");
-    Resolve(pSuicide, UT, "?ServerSuicide_Implementation@AUTPlayerController@@UEAAXXZ");
+    pSwitchTeam = &Net_ServerSwitchTeam;   // M3: _Implementation on a host, the RPC on a LAN client
+    pSuicide = &Net_ServerSuicide;
     Resolve(pReturnToMainMenu, UT, "?ReturnToMainMenu@UUTLocalPlayer@@UEAAXXZ");
     if (!Ok) { Log(L"overlay: disabled (missing exports)"); return -1; }
     gOffCanvas = PPOCanvas();

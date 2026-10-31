@@ -24,6 +24,7 @@
 #include "overlay.h"
 #include "players.h"
 #include "matchopts.h"
+#include "net.h"
 
 namespace
 {
@@ -1047,8 +1048,10 @@ const wchar_t* EntryReason(int Slot)
 {
     if (Slot != 1) return L"host only";
     if (!gReady) return L"not available";
+    int NM = gWorld ? (pGetNetMode(gWorld) & 0xFF) : -1;
+    if (NM == 3 /*NM_Client*/) return L"host only";   // M3: on a LAN client the server owns the match
     if (!gWorld || !pGetAuthGM(gWorld)) return L"not in a match";
-    if ((pGetNetMode(gWorld) & 0xFF) != 0 /*NM_Standalone*/) return L"local games only";
+    if (NM != 0 /*NM_Standalone*/ && NM != 2 /*NM_ListenServer: the host edits its own server*/) return L"local games only";
     return nullptr;
 }
 } // namespace
@@ -1119,7 +1122,8 @@ void MatchOpts_Tick(void* GameInstance, void* World)
         gTravelNow = false;
         UTSplit_OverlayClose(1);   // P1's menu (the pause page we came back to) closes before the travel
         gPostWorld = World;
-        UTSplit_EngineExec(gTravelUrl);
+        if (Net_IsListen()) Net_ServerTravel(gTravelUrl + 5);   // M3: "open " dropped; clients travel with the host
+        else UTSplit_EngineExec(gTravelUrl);
         return;
     }
     // After our travel: fields UT has no URL option for, on the first match world with a game mode.
@@ -1151,6 +1155,14 @@ bool MatchOpts_Exec(const wchar_t* Rest)
     while (*A == L' ') ++A;
     if (!gReady) { UTSplit_Log(L"matchopts: off"); return true; }
     if (!_wcsnicmp(A, L"maps", 4)) { gScanned = false; gNumMaps = 0; Scan(); return true; }
+    if (!_wcsnicmp(A, L"travel", 6))   // M3 test hook: restart the live match through the apply path (open / listen ServerTravel)
+    {
+        FOpts Live;
+        if (gEditing || !ReadLive(Live)) { UTSplit_Log(L"matchopts: travel: %s", gEditing ? L"page open" : L"no game mode"); return true; }
+        gPend = Live;
+        QueueTravel(L"console utsplit.mo travel");
+        return true;
+    }
     FOpts L; bool Ok = ReadLive(L);
     wchar_t U[640];
     if (Ok) { BuildUrl(L, NumLocalPlayers(), U, _countof(U)); UTSplit_Log(L"matchopts: live: %s", U); }

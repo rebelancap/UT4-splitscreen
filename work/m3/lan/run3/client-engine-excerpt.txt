@@ -1,0 +1,41 @@
+[2026.10.31-06.52.52:500][  0]LogNetVersion: GetLocalNetworkVersion: CL: 3525109, ProjectName: unrealtournament, ProjectVersion: , EngineNetworkVersion: 2, GameNetworkVersion: 0, NetworkChecksum: 2353595020
+[2026.10.31-06.53.02:137][  0]UT4UU: Temporarily suppressing LogNetVersion log messages
+[2026.10.31-06.53.04:262][  0]LogLoad: LoadMap: /Game/RestrictedAssets/Maps/UT-Entry?Character=/Game/EpicInternal/Teams/BlackLegion/NecrisFemale01.NecrisFemale01_C?Team=255?PartySize=1?PartyLeader=ea26b1face0825b30add16cbaa527c94?Name=Player?VersionCheck=1?Rank=1500
+[2026.10.31-06.53.05:017][  0]LogLoad: Took 0.755737 seconds to LoadMap(/Game/RestrictedAssets/Maps/UT-Entry)
+[2026.10.31-06.53.06:004][ 61]LogNetVersion: GetLocalNetworkVersionOverride: NetworkChecksum: 3525360
+[2026.10.31-06.53.06:069][ 64]LogLoad: LoadMap: 10.0.1.174:7779//Game/RestrictedAssets/Maps/DM-Chill?Character=/Game/EpicInternal/Teams/BlackLegion/NecrisFemale01.NecrisFemale01_C?Team=255?PartySize=1?PartyLeader=ea26b1face0825b30add16cbaa527c94?Name=Player?VersionCheck=1?Rank=0?game=/Script/UnrealTournament.UTDMGameMode
+[2026.10.31-06.53.07:819][ 64]LogLoad: Took 1.750191 seconds to LoadMap(/Game/RestrictedAssets/Maps/DM-Chill)
+[2026.10.31-06.53.08:400][ 65]LogNetPackageMap:Warning: GetObjectFromNetGUID: Async loading package. Path: /Game/EpicInternal/Teams/BlackLegion/NecrisMale02, NetGUID: 157
+[2026.10.31-06.53.08:401][ 65]LogNetPackageMap:Warning: GetObjectFromNetGUID: Async loading package. Path: /Game/RestrictedAssets/Character/Bots/BlackLegion/Kragoth, NetGUID: 161
+[2026.10.31-06.53.08:401][ 65]LogNetPackageMap:Warning: GetObjectFromNetGUID: Async loading package. Path: /Game/EpicInternal/Teams/BlackLegion/CosmeticItems/BL_Beanie/BP_BeanieGrey, NetGUID: 165
+[2026.10.31-06.53.08:402][ 65]LogNetPackageMap:Warning: GetObjectFromNetGUID: Async loading package. Path: /Game/EpicInternal/Teams/BlackLegion/NecrisFemale01, NetGUID: 171
+[2026.10.31-06.53.08:490][ 67]LogNetPackageMap:Warning: AsyncPackageCallback: Package loaded. Path: /Game/RestrictedAssets/Character/Bots/BlackLegion/Kragoth, NetGUID: 161
+[2026.10.31-06.53.08:974][ 78]LogNetPackageMap:Warning: AsyncPackageCallback: Package loaded. Path: /Game/EpicInternal/Teams/BlackLegion/CosmeticItems/BL_Beanie/BP_BeanieGrey, NetGUID: 165
+[2026.10.31-06.53.08:974][ 78]LogNetPackageMap:Warning: AsyncPackageCallback: Package loaded. Path: /Game/EpicInternal/Teams/BlackLegion/NecrisFemale01, NetGUID: 171
+[2026.10.31-06.53.08:990][ 78]LogNetPackageMap:Warning: AsyncPackageCallback: Package loaded. Path: /Game/EpicInternal/Teams/BlackLegion/NecrisMale02, NetGUID: 157
+[2026.10.31-06.53.09:193][ 78]LogNetPackageMap:Warning: GetObjectFromNetGUID: Async loading package. Path: /Game/EpicInternal/Teams/ThunderCrash/TC_Male02, NetGUID: 219
+[2026.10.31-06.53.09:193][ 78]LogNetPackageMap:Warning: GetObjectFromNetGUID: Async loading package. Path: /Game/RestrictedAssets/Character/Bots/BlackLegion/Thannis, NetGUID: 223
+[2026.10.31-06.53.09:193][ 78]LogNetPackageMap:Warning: GetObjectFromNetGUID: Async loading package. Path: /Game/EpicInternal/Teams/ThunderCrash/TC_Male03, NetGUID: 231
+[2026.10.31-06.53.09:194][ 78]LogNetPackageMap:Warning: GetObjectFromNetGUID: Async loading package. Path: /Game/RestrictedAssets/Character/Bots/ThunderCrash/Riker, NetGUID: 235
+[2026.10.31-06.53.09:194][ 78]LogNetPackageMap:Warning: GetObjectFromNetGUID: Async loading package. Path: /Game/EpicInternal/Teams/ThunderCrash/CosmeticItems/TC_HockeyMask/BP_TC_HockeyMask, NetGUID: 239
+[2026.10.31-06.53.09:194][ 78]LogNetPackageMap:Warning: GetObjectFromNetGUID: Async loading package. Path: /Game/tidu/20_Cos/Hood/BP_HoodHat, NetGUID: 243
+[2026.10.31-06.53.09:194][ 78]LogNetPackageMap:Warning: GetObjectFromNetGUID: Async loading package. Path: /Game/EnigmaMask/BP_EnigmaMask01, NetGUID: 247
+[2026.10.31-06.53.09:194][ 78]LogNetPackageMap:Warning: GetObjectFromNetGUID: Async loading package. Path: /Game/RestrictedAssets/Blueprints/Taunts/Taunt_Boom, NetGUID: 251
+[2026.10.31-06.53.09:195][ 78]LogNetPackageMap:Warning: GetObjectFromNetGUID: Async loading package. Path: /Game/RestrictedAssets/Blueprints/Taunts/Taunt_Bow, NetGUID: 255
+[2026.10.31-06.53.09:195][ 78]LogNetPackageMap:Warning: GetObjectFromNetGUID: Async loading package. Path: /Game/RestrictedAssets/Blueprints/Taunts/GroupTaunt_FacePalm, NetGUID: 259
+[2026.10.31-06.53.09:248][ 80]LogNetPackageMap:Warning: AsyncPackageCallback: Package loaded. Path: /Game/RestrictedAssets/Character/Bots/BlackLegion/Thannis, NetGUID: 223
+[2026.10.31-06.53.09:249][ 80]LogNetPackageMap:Warning: AsyncPackageCallback: Package loaded. Path: /Game/RestrictedAssets/Character/Bots/ThunderCrash/Riker, NetGUID: 235
+[2026.10.31-06.53.09:401][ 82]LogNetPackageMap:Warning: AsyncPackageCallback: Package loaded. Path: /Game/EpicInternal/Teams/ThunderCrash/TC_Male02, NetGUID: 219
+[2026.10.31-06.53.09:401][ 82]LogNetPackageMap:Warning: AsyncPackageCallback: Package loaded. Path: /Game/EnigmaMask/BP_EnigmaMask01, NetGUID: 247
+[2026.10.31-06.53.09:401][ 82]LogNetPackageMap:Warning: AsyncPackageCallback: Package loaded. Path: /Game/RestrictedAssets/Blueprints/Taunts/Taunt_Boom, NetGUID: 251
+[2026.10.31-06.53.09:401][ 82]LogNetPackageMap:Warning: AsyncPackageCallback: Package loaded. Path: /Game/RestrictedAssets/Blueprints/Taunts/Taunt_Bow, NetGUID: 255
+[2026.10.31-06.53.09:402][ 82]LogNetPackageMap:Warning: AsyncPackageCallback: Package loaded. Path: /Game/RestrictedAssets/Blueprints/Taunts/GroupTaunt_FacePalm, NetGUID: 259
+[2026.10.31-06.53.09:403][ 82]LogNetPackageMap:Warning: AsyncPackageCallback: Package loaded. Path: /Game/tidu/20_Cos/Hood/BP_HoodHat, NetGUID: 243
+[2026.10.31-06.53.09:403][ 82]LogNetPackageMap:Warning: AsyncPackageCallback: Package loaded. Path: /Game/EpicInternal/Teams/ThunderCrash/TC_Male03, NetGUID: 231
+[2026.10.31-06.53.09:403][ 82]LogNetPackageMap:Warning: AsyncPackageCallback: Package loaded. Path: /Game/EpicInternal/Teams/ThunderCrash/CosmeticItems/TC_HockeyMask/BP_TC_HockeyMask, NetGUID: 239
+[2026.10.31-06.59.51:990][113]LogLoad: LoadMap: 10.0.1.174:7779//Game/RestrictedAssets/Maps/DM-Chill?Character=/Game/EpicInternal/Teams/BlackLegion/NecrisFemale01.NecrisFemale01_C?Team=255?PartySize=1?PartyLeader=ea26b1face0825b30add16cbaa527c94?Name=Player?VersionCheck=1?TimeLimit=0?GoalScore=0?BotFill=2?Difficulty=3?ForceRespawn=1?RespawnWait=2?StartArmor=0?Mutator=WeaponArena?ArenaWeaponPath=/Game/RestrictedAssets/Weapons/RocketLauncher/BP_RocketLauncher.BP_RocketLauncher_C?listen?Rank=0?game=/Script/UnrealTournament.UTDMGameMode
+[2026.10.31-06.59.53:155][113]LogLoad: Took 1.164944 seconds to LoadMap(/Game/RestrictedAssets/Maps/DM-Chill)
+[2026.10.31-06.59.53:362][115]LogNet:Warning: Network Failure: GameNetDriver[FailureReceived]: Server full.
+[2026.10.31-06.59.53:366][115]LogNet:Warning: Network Failure: GameNetDriver[ConnectionLost]: Your connection to the host has been lost.
+[2026.10.31-06.59.53:435][116]LogLoad: LoadMap: /Game/RestrictedAssets/Maps/UT-Entry?closed?Character=/Game/EpicInternal/Teams/BlackLegion/NecrisFemale01.NecrisFemale01_C?Team=255?PartySize=1?PartyLeader=ea26b1face0825b30add16cbaa527c94?Name=Player?VersionCheck=1?Rank=1500
+[2026.10.31-06.59.54:001][116]LogLoad: Took 0.566881 seconds to LoadMap(/Game/RestrictedAssets/Maps/UT-Entry)

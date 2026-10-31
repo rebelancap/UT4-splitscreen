@@ -1,0 +1,11 @@
+M3 LAN run1 (2026-10-31 00:26-00:27), 0.0.0.8-lan (commit 012ec6f code).
+Server: headless listen (-nullrhi -port=7779) with -utsplit=2 (P1 + one local extra player).
+- All 10 Ghidra offsets matched reflection; UChildConnection::HandleClientPlayer vtable slot +0x268 verified against the
+  UNetConnection export.
+- Listen server local join WORKS: "CreateLocalPlayer(ControllerId=1) on a LISTEN server: PC via SpawnPlayActor(?VersionCheck=1)"
+  -> SpawnPlayActor -> 1, PC spawned, SetPlayerName "Player 2", ServerToggleWarmup, both local pawns spawned (06:27:14).
+- 16 s later the headless server died: "Assertion failed: RenderTarget [Canvas.cpp:260]" on the render thread
+  (nullrhi + two local views; not our code path). Next runs keep the headless server at one local player.
+- Bug found: "-utsplit_log=" also matched the engine's LOG= switch (engine log written to UTSplit-server.log);
+  renamed to -utsplit_logname=.
+The client (launched 00:27:40) found no server and was killed by the agent. server-engine-log.txt = that engine log.

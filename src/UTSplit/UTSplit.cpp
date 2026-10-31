@@ -25,6 +25,7 @@
 #include "settings.h"
 #include "controls.h"
 #include "aim.h"
+#include "net.h"
 
 // ---------------------------------------------------------------------------
 // Minimal UE4 ABI pieces
@@ -217,11 +218,20 @@ static void Log(const wchar_t* Fmt, ...)
 
 static void OpenOwnLog()
 {
+    // M3: -utsplit_logname=<file name> (not -utsplit_log=: the engine would read its LOG= too) (two instances on one box, e.g. a LAN test: each needs its own log)
+    wchar_t Name[64] = L"UTSplit.log";
+    if (const wchar_t* P = wcsstr(GetCommandLineW(), L"-utsplit_logname="))
+    {
+        size_t n = 0;
+        for (P += 17; *P && *P != L' ' && *P != L'"' && n + 1 < _countof(Name); ++P)
+            if (iswalnum(*P) || *P == L'-' || *P == L'_' || *P == L'.') Name[n++] = *P;
+        if (n) Name[n] = 0;
+    }
     PWSTR Docs = nullptr;
     if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Documents, 0, nullptr, &Docs)))
     {
         wchar_t Path[MAX_PATH * 2];
-        _snwprintf_s(Path, _countof(Path), _TRUNCATE, L"%s\\UnrealTournament\\Saved\\Logs\\UTSplit.log", Docs);
+        _snwprintf_s(Path, _countof(Path), _TRUNCATE, L"%s\\UnrealTournament\\Saved\\Logs\\%s", Docs, Name);
         CoTaskMemFree(Docs);
         gLogFile = _wfsopen(Path, L"w, ccs=UTF-8", _SH_DENYWR);
     }
@@ -386,9 +396,23 @@ static FString* HookValidatePlayerName(void* PS, FString* Ret)
 static void* AddPlayer(void* GI, int ControllerId)
 {
     if (!GI || !pCreateLocalPlayer) return nullptr;
+    if (Net_IsListen() && gLastWorld)
+    {
+        // M3: a listen server's login needs ?VersionCheck=1 (AUTGameSession::ApproveLogin); the engine passes "".
+        wchar_t E[256];
+        Log(L"CreateLocalPlayer(ControllerId=%d) on a LISTEN server: PC via SpawnPlayActor(?VersionCheck=1) ...", ControllerId);
+        void* LPL = Net_ListenAddPlayer(GI, gLastWorld, ControllerId, E, _countof(E));
+        void* PCL = LPL ? *(void**)((uint8_t*)LPL + OFF_UPlayer_PlayerController) : nullptr;
+        Log(L"CreateLocalPlayer(ControllerId=%d) returned LP=%p PC=%p OutError=\"%s\" NumLocalPlayers=%d", ControllerId, LPL, PCL, E,
+            pGetNumLocalPlayers ? pGetNumLocalPlayers(GI) : -1);
+        if (LPL) ApplyPadMode(L"add");
+        return LPL;
+    }
     FString Err = { nullptr, 0, 0 };
-    Log(L"CreateLocalPlayer(ControllerId=%d, bSpawnActor=true) on GameInstance %p ...", ControllerId, GI);
+    Log(L"CreateLocalPlayer(ControllerId=%d, bSpawnActor=true) on GameInstance %p%s ...", ControllerId, GI,
+        Net_IsClient() ? L" (LAN CLIENT: split-join to the server)" : L"");
     void* LP = pCreateLocalPlayer(GI, ControllerId, &Err, true);
+    if (LP) Net_ClientJoinSent();
     void* PC = LP ? *(void**)((uint8_t*)LP + OFF_UPlayer_PlayerController) : nullptr;
     Log(L"CreateLocalPlayer(ControllerId=%d) returned LP=%p PC=%p OutError=\"%s\" NumLocalPlayers=%d",
         ControllerId, LP, PC, (Err.Data && Err.Num) ? Err.Data : L"", pGetNumLocalPlayers ? pGetNumLocalPlayers(GI) : -1);
@@ -408,7 +432,7 @@ static bool RemovePlayer(void* GI, int ControllerId)
     void* LP = pFindLocalPlayer(GI, ControllerId);
     if (!LP) { Log(L"remove: no local player for ControllerId %d", ControllerId); return false; }
     if (LP == pGetFirstGamePlayer(GI)) { Log(L"remove: refusing to remove the primary player"); return false; }
-    bool Ok = pRemoveLocalPlayer(GI, LP);
+    bool Ok = Net_IsClient() ? Net_ClientLeave(GI, LP) : pRemoveLocalPlayer(GI, LP);   // M3: a client drops its child connection
     Log(L"RemoveLocalPlayer(ControllerId=%d, LP=%p) -> %d NumLocalPlayers=%d", ControllerId, LP, Ok ? 1 : 0,
         pGetNumLocalPlayers(GI));
     return Ok;
@@ -520,7 +544,7 @@ static void MonitorMatch(void* ViewportClient, void* GI, void* World)
         {
             S.RestartTried = true;
             Log(L"slot %d: no pawn %llu ms after joining an in-progress match; ServerRestartPlayer", Id, Now - S.JoinMs);
-            pServerRestartPlayer(PC);
+            Net_ServerRestartPlayer(PC);   // M3: RPC on a LAN client
         }
         // Still waiting to start (ForceWarmup missing/ignored): ready every local player once.
         if (gAutoStart && !InProgress && gAddDone && !gWarmupFallbackDone && Now - S.JoinMs > 3000 && Now - gWorldMs > 3000 &&
@@ -529,7 +553,7 @@ static void MonitorMatch(void* ViewportClient, void* GI, void* World)
             // Standalone: ServerToggleWarmup_Implementation just sets bIsWarmingUp (= ready); AUTGameMode::ReadyToStartMatch
             // then starts once every non-bot player is ready. (?ForceWarmup=1 on the URL did not ready anyone in run2.)
             Log(L"slot %d: autostart: ServerToggleWarmup (ready up)", Id);
-            pServerToggleWarmup(PC);
+            Net_ServerToggleWarmup(PC);   // M3: RPC on a LAN client (the _Implementation only changes our copy)
             if (Id == 4 || !pFindLocalPlayer(GI, Id + 1)) gWarmupFallbackDone = true;
         }
     }
@@ -596,6 +620,7 @@ static void HookTick(void* This, float DeltaTime)
                 gCmdHold ? L"held until the match is in progress" : L"not affected");
         }
     }
+    Net_Tick(GI, World);             // M3: net mode, server-side leave requests, client names
     Players_Tick(This, GI, World);   // M1: join/leave/hint state machine
     Aim_Tick(GI, World, DeltaTime);  // M3: right-stick aim + aim assist for pad players (DeltaTime = this frame's engine delta)
     MatchOpts_Tick(GI, World);       // M2: deferred match-options apply (one travel)
@@ -680,7 +705,7 @@ static bool HookExec(void* This, void* World, const wchar_t* Cmd, void* Ar)
                 if (swscanf_s(Rest + 8, L"%63s %f", K, (unsigned)_countof(K), &V) == 2) Input_InjectKbm(K, V, StartsWithI(Rest, L"minject"));
                 else Log(L"usage: utsplit.kinject <Key> <0|1> | utsplit.minject <MouseX|MouseY> <value>");
             }
-            else if (Players_Exec(Rest) || Overlay_Exec(Rest) || MatchOpts_Exec(Rest) || Settings_Exec(Rest) || Controls_Exec(Rest) || Aim_Exec(Rest))
+            else if (Net_Exec(Rest) || Players_Exec(Rest) || Overlay_Exec(Rest) || MatchOpts_Exec(Rest) || Settings_Exec(Rest) || Controls_Exec(Rest) || Aim_Exec(Rest))
             {
             }
             else
@@ -722,7 +747,7 @@ bool  UTSplit_RemovePlayer(void* GI, int ControllerId) { return RemovePlayer(GI,
 // SetPlayerName hook, which also remembers the state so ValidatePlayerName cannot replace it.
 static void ComposeName(int i)
 {
-    _snwprintf_s(gNames[i], _countof(gNames[i]), _TRUNCATE, L"%.20s%s", gBaseNames[i], gNameMark[i] ? L" +" : L"");
+    _snwprintf_s(gNames[i], _countof(gNames[i]), _TRUNCATE, gNameMark[i] ? L"%.18s +" : L"%.20s", gBaseNames[i]);   // UT clamps names at 20: base cut to 18 when " +" is appended
 }
 
 void UTSplit_SetSlotMark(int Slot, bool On, void* PlayerState)
@@ -741,6 +766,13 @@ void UTSplit_SetSlotName(int Slot, const wchar_t* Name, void* PlayerState)
     if (Name != gBaseNames[Slot - 1]) _snwprintf_s(gBaseNames[Slot - 1], _countof(gBaseNames[Slot - 1]), _TRUNCATE, L"%.20s", Name);
     ComposeName(Slot - 1);
     if (wcscmp(Old, gNames[Slot - 1]) != 0) Log(L"name: P%d \"%s\" -> \"%s\"", Slot, Old, gNames[Slot - 1]);
+    if (Net_IsClient())
+    {
+        // M3: the server owns the PlayerState. Slot 1 is intentionally not pushed (Net_PushName ignores it): on a LAN
+        // client P1 is UT's own login whose name the engine already sent; writing the replicated PS would be undone.
+        Net_PushName(Slot, Profiles_SlotLP(Slot), gNames[Slot - 1]);
+        return;
+    }
     if (PlayerState)
     {
         FString Tmp = { gNames[Slot - 1], (int32_t)wcslen(gNames[Slot - 1]) + 1, (int32_t)wcslen(gNames[Slot - 1]) + 1 };
@@ -907,7 +939,8 @@ public:
         int R6 = funchook_prepare(gHooks, (void**)&pOrigSetPlayerName, (void*)&HookSetPlayerName);
         Players_Init(CmdLine, gWantPlayers, gPadOffset);
         if (gWantPlayers >= 1) Settings_ApplyToPlayers();   // M2: join options from settings.txt unless a switch set them
-        if (gWantPlayers >= 1) Profiles_Init();   // M1 T4 store (only with -utsplit: installed = inert)
+        if (gWantPlayers >= 1) Profiles_Init();    // M1 T4 store
+        if (gWantPlayers >= 1) Net_Init(CmdLine);  // M3 LAN
         int R11 = Profiles_PrepareHooks(gHooks);  // P2..P4 never save user_profile_2.local
         int R9 = Input_PrepareHooks(gHooks);   // non-fatal: join/leave need it, the rest does not
         FOverlayHost OvHost = { &Log, []() -> void* { return gViewportClient ? pVPGetGameInstance(gViewportClient) : nullptr; } };
@@ -915,12 +948,13 @@ public:
         Players_WireOverlay();   // M1: overlay <-> players (slot map, leave, hint)
         if (gWantPlayers >= 1) MatchOpts_Init();  // M2 match options page (registers its overlay pages)
         int R12 = gWantPlayers >= 1 ? Settings_PrepareHooks(gHooks) : -1;   // M2: layout hook (UpdateActiveSplitscreenType)
+        int R13 = gWantPlayers >= 1 ? Net_PrepareHooks(gHooks) : -1;        // M3: split-join id, child PC binding, leave, logs
         if (gWantPlayers >= 1) { Settings_InitPages(); Controls_Init(); }    // M2: Splitscreen settings, Controls, Buttons pages
         if (gWantPlayers >= 1) Aim_Init();                                    // M3: right-stick aim feel + aim assist
         int R3 = (R1 == 0 && R2 == 0 && R4 == 0 && R5 == 0 && R6 == 0) ? funchook_install(gHooks, 0) : -100;
         Log(L"hooks: prepare Tick=%d Exec=%d GetNickname=%d ValidatePlayerName=%d SetPlayerName=%d install=%d (%S)",
             R1, R2, R4, R5, R6, R3, R3 == 0 ? "ok" : funchook_error_message(gHooks));
-        Log(L"hooks: input (InputKey/InputAxis) prepare=%d, overlay (PostRender) prepare=%d, profiles (save guards) prepare=%d, layout prepare=%d", R9, R10, R11, R12);
+        Log(L"hooks: input (InputKey/InputAxis) prepare=%d, overlay (PostRender) prepare=%d, profiles (save guards) prepare=%d, layout prepare=%d, net prepare=%d", R9, R10, R11, R12, R13);
         if (R3 == 0 && gWantPlayers >= 1) ApplyPadMode(L"startup");
         if (R3 != 0)
         {

@@ -1,0 +1,100 @@
+﻿[00:33:24.603][t0] settings: ignored line "menu_size "1.00""
+[00:33:24.603][t0] settings: ignored line "aim_assist_allowed "on""
+[00:33:24.604][t0] settings: ignored line "splitscreen "enabled""
+[00:33:24.604][t0] settings: loaded C:\Users\austi\Documents\UnrealTournament\Saved\UTSplit\settings.txt
+[00:33:24.605][t0] ==== UTSplit 0.0.0.8-lan (build Oct 31 2026 00:29:08) loaded; Core=00007FFACF2B0000 Engine=00007FFA408F0000 UT=00007FFA59340000; utsplit=1 shot=0 delay=120 start=1 map="10.0.1.174:7779" ====
+[00:33:24.605][t0] options: p1=pad (padOffset=0) names=[Player 2|Player 3|Player 4] cmds=97 "utsplit.net,utsplit.players,utsplit.hold 1 800 A,utsplit.hold 1 100 A,utsplit.players,utsplit.net,utsplit.net,utsplit.shot,utsplit.hold 0 100 Start,utsplit.hold 0 100 DPad_Down,utsplit.hold 0 100 DPad_Down,utsplit.shot,utsplit.hold 0 100 Start,utsplit.hold 2 800 A,utsplit.hold 2 100 A,utsplit.players,utsplit.net,utsplit.net,utsplit.shot,utsplit.hold 1 100 Start,utsplit.hold 1 100 DPad_Down,utsplit.hold 1 100 DPad_Down,utsplit.hold 1 100 DPad_Down,utsplit.hold 1 100 A,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.players,utsplit.net,utsplit.shot,utsplit.hold 1 100 Start,utsplit.hold 1 100 DPad_Down,utsplit.hold 1 100 DPad_Down,utsplit.hold 1 100 DPad_Down,utsplit.hold 1 100 DPad_Down,utsplit.hold 1 100 A,utsplit.hold 1 100 DPad_Down,utsplit.hold 1 100 A,utsplit.players,utsplit.net,utsplit.shot,utsplit.hold 1 800 A,utspli
+[00:33:24.606][t0] players: join ON; button Gamepad_FaceButton_Bottom (A) hold 700 ms; leave Back+Start 2000 ms; max 4; hint mode 1; pads pad 0 = P1
+[00:33:24.606][t0] players: options now: join button A, hold 700 ms, hint mode 1, max 4 players, leave 2000 ms
+[00:33:24.606][t0] settings: live: two Top / bottom, three Wide view on bottom, join A 700 ms, hint 1, max 4, P1 next launch Keyboard + mouse (this run: cmdline)
+[00:33:24.606][t0] profiles: store C:\Users\austi\Documents\UnrealTournament\Saved\UTSplit\profiles: 0 profile(s); guest defaults invert 0 fov 100 sens 1.00 autoswitch 1
+[00:33:24.606][t0] net: offset Role              0x118 (Ghidra)  reflection 0x118  ok
+[00:33:24.606][t0] net: offset Player            0x3f0 (Ghidra)  reflection 0x3f0  ok
+[00:33:24.606][t0] net: offset NetConnection     0x570 (Ghidra)  reflection 0x570  ok
+[00:33:24.606][t0] net: offset PlayerController  0x30 (Ghidra)  reflection 0x30  ok
+[00:33:24.606][t0] net: offset Children          0x48 (Ghidra)  reflection 0x48  ok
+[00:33:24.606][t0] net: offset Driver            0x58 (Ghidra)  reflection 0x58  ok
+[00:33:24.606][t0] net: offset OwningActor       0x90 (Ghidra)  reflection 0x90  ok
+[00:33:24.606][t0] net: offset Parent            0x336a8 (Ghidra)  reflection 0x336a8  ok
+[00:33:24.606][t0] net: offset ServerConnection  0x70 (Ghidra)  reflection 0x70  ok
+[00:33:24.606][t0] net: offset NetPlayerIndex    0x52c (Ghidra)  reflection 0x52c  ok
+[00:33:24.606][t0] net: APlayerState::PlayerName +0x390, AController::PlayerState +0x3a8 (reflection)
+[00:33:24.606][t0] net: ready; offsets ok; split-join net id P1's; max 5 split joins per connection
+[00:33:24.607][t0] profiles: prepare SaveProfileSettings=0 SaveLocalProfileSettings=0; UT apply ready (CurrentProfileSettings +0x5e0)
+[00:33:24.607][t0] input: 30 gamepad key names resolved (A = index 620); GetGameViewport 00007FFA40E331C0 GetMouseX 00007FFA41284090
+[00:33:24.607][t0] input: prepare InputKey=0 InputAxis=0
+[00:33:24.607][t0] overlay: prepare PostRender=0 AHUD::Canvas offset 0x3d0 font=00007FFA5961AA40 switch=00007FFA5D5A2F40 suicide=00007FFA5D5A2EC0 menu=00007FFA596EEDB0 -> ready
+[00:33:24.607][t0] players: overlay wired (slot by LP/ControllerId, leave -> RemoveLocalPlayer, hint in P1's view)
+[00:33:24.607][t0] matchopts: ready (7 modes, 0 saved sets, dir C:\Users\austi\Documents\UnrealTournament\Saved\UTSplit; now setters: time 00007FFA595E7760 goal 00007FFA595E76B0 bots 00007FFA595B3CE0)
+[00:33:24.607][t0] overlay: page provider 100..119 registered
+[00:33:24.607][t0] settings: prepare UpdateActiveSplitscreenType=0 (ActiveSplitscreenType +0x78)
+[00:33:24.607][t0] net: vtable +0x268: UNetConnection 00007FFA40FC9520 (export 00007FFA40FC9520) match; UChildConnection 00007FFA40FC9270
+[00:33:24.607][t0] net: hooks prepared (0)
+[00:33:24.607][t0] overlay: page provider 120..120 registered
+[00:33:24.607][t0] settings: page registered
+[00:33:24.609][t0] overlay: page provider 130..133 registered
+[00:33:24.609][t0] controls: ready (pages registered)
+[00:33:24.609][t0] hooks: prepare Tick=0 Exec=0 GetNickname=0 ValidatePlayerName=0 SetPlayerName=0 install=0 (ok)
+[00:33:24.609][t0] hooks: input (InputKey/InputAxis) prepare=0, overlay (PostRender) prepare=0, profiles (save guards) prepare=0, layout prepare=0, net prepare=0
+[00:33:24.609][t0] pads(startup): GameMapsSettings CDO 000001AD55E17400 bUseSplitscreen=1 bOffsetPlayerGamepadIds 0 -> 0  => P1 = keyboard/mouse + pad 0, pad N -> player N (ControllerId N)
+[00:33:26.534][t0] settings: UpdateActiveSplitscreenType: engine/UT chose 0 -> 0
+[00:33:27.191][t0] SetPlayerName(PS=000001AD70F9AB00, "rebelancap")
+[00:33:27.495][t0] net(server): PostLogin PC 000001AD7113E680 "rebelancap" via player 000001AD804540C0
+[00:33:27.740][t1] World changed 0000000000000000 -> 000001AD70F96B40 (NumLocalPlayers=1)
+[00:33:27.740][t1] net: net mode -1 -> 0 (standalone)
+[00:33:27.740][t1] players: world 0000000000000000 -> 000001AD70F96B40 (menu)
+[00:33:28.445][t61] menu world: exec "open 10.0.1.174:7779" -> 1
+[00:33:28.456][t62] net: net mode 0 -> 3 (CLIENT)
+[00:33:28.456][t62] net: mode 3 players [0 LP 000001AD804540C0 P1 PC 000001AD7113E680 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[00:33:28.456][t62] Match world ready (LP0=000001AD804540C0 PC0=000001AD7113E680 ControllerId=0 ProfileSettings=000001AD652FD280); adding 0 player(s) in 120 ticks
+[00:33:28.568][t64] net(server): Logout controller 000001AD7113E680 "rebelancap"
+[00:33:29.826][t65] World changed 000001AD70F96B40 -> 000001AD704B20E0 (NumLocalPlayers=1)
+[00:33:29.826][t65] net: server connection 000001AD6BF80000; split-join budget 0 of 5 used
+[00:33:29.826][t65] net: mode 3 players [0 LP 000001AD804540C0 P1 PC 000001AD8F8498D0 role 3 npi 0 conn 0000000000000000]  server connection 000001AD6BF80000 children 0
+[00:33:29.826][t65] players: world 000001AD70F96B40 -> 000001AD704B20E0 (game)
+[00:33:29.828][t65] Match world ready (LP0=000001AD804540C0 PC0=000001AD8F8498D0 ControllerId=0 ProfileSettings=000001AD652FD280); adding 0 player(s) in 120 ticks
+[00:33:30.235][t66] net: mode 3 players [0 LP 000001AD804540C0 P1 PC 000001ADFD9EB380 role 2 npi 0 conn 000001AD6BF80000]  server connection 000001AD6BF80000 children 0
+[00:33:31.827][t181] players: match up (join allowed)
+[00:33:31.860][t185] match state: (none) -> WaitingToStart
+[00:33:31.860][t185] world: running
+[00:33:31.860][t185] slot 0: local player 0000000000000000 -> 000001AD804540C0
+[00:33:31.860][t185] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=waiting ids=[0 -1 -1 -1] padOffset=0
+[00:33:34.877][t547] slot 0: autostart: ServerToggleWarmup (ready up)
+[00:33:34.877][t547] net: ServerToggleWarmup via RPC (client) on PC 000001ADFD9EB380
+[00:33:41.860][t1385] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=waiting ids=[0 -1 -1 -1] padOffset=0
+[00:33:51.859][t2529] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=waiting ids=[0 -1 -1 -1] padOffset=0
+[00:34:01.860][t3729] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=waiting ids=[0 -1 -1 -1] padOffset=0
+[00:34:11.862][t4929] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=waiting ids=[0 -1 -1 -1] padOffset=0
+[00:34:21.857][t6128] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=waiting ids=[0 -1 -1 -1] padOffset=0
+[00:34:31.860][t7328] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=waiting ids=[0 -1 -1 -1] padOffset=0
+[00:34:34.251][t7584] SetPlayerName(PS=000001AD7ED2D580, "rebelancap")
+[00:34:34.520][t7584] net(server): PostLogin PC 000001ADED918080 "rebelancap" via local player P1
+[00:34:34.715][t7585] World changed 000001AD704B20E0 -> 000001ADFCBD95C0 (NumLocalPlayers=1)
+[00:34:34.715][t7585] travel: auto start re-armed (start=1); scripted commands not affected
+[00:34:34.715][t7585] net: net mode 3 -> 0 (standalone)
+[00:34:34.715][t7585] players: world 000001AD704B20E0 -> 000001ADFCBD95C0 (menu)
+[00:39:55.155][t45656] input: pad 0 Gamepad_LeftX active (0.44) -> ControllerId 0, owner P1
+[00:39:55.155][t45656] input: pad 0 Gamepad_LeftStick_Right (LS-Right) pressed -> ControllerId 0, owner P1
+[00:39:55.221][t45660] input: pad 0 Gamepad_LeftStick_Up (LS-Up) pressed -> ControllerId 0, owner P1
+[00:39:55.235][t45661] input: pad 0 Gamepad_LeftY active (0.30) -> ControllerId 0, owner P1
+[00:39:55.645][t45709] input: pad 0 Gamepad_LeftY centered (0.29) -> ControllerId 0, owner P1
+[00:39:55.662][t45711] input: pad 0 Gamepad_LeftStick_Up (LS-Up) released -> ControllerId 0, owner P1
+[00:39:55.672][t45712] input: pad 0 Gamepad_LeftX centered (0.26) -> ControllerId 0, owner P1
+[00:39:55.678][t45713] input: pad 0 Gamepad_LeftStick_Right (LS-Right) released -> ControllerId 0, owner P1
+[00:39:55.838][t45732] input: pad 0 Gamepad_LeftY active (0.34) -> ControllerId 0, owner P1
+[00:39:55.838][t45732] input: pad 0 Gamepad_LeftStick_Up (LS-Up) pressed -> ControllerId 0, owner P1
+[00:39:55.854][t45734] input: pad 0 Gamepad_LeftStick_Left (LS-Left) pressed -> ControllerId 0, owner P1
+[00:39:55.904][t45740] input: pad 0 Gamepad_LeftStick_Left (LS-Left) released -> ControllerId 0, owner P1
+[00:39:55.953][t45746] input: pad 0 Gamepad_LeftY centered (0.20) -> ControllerId 0, owner P1
+[00:39:55.953][t45746] input: pad 0 Gamepad_LeftStick_Up (LS-Up) released -> ControllerId 0, owner P1
+[00:39:56.129][t45767] input: pad 0 Gamepad_LeftStick_Right (LS-Right) pressed -> ControllerId 0, owner P1
+[00:39:56.137][t45768] input: pad 0 Gamepad_LeftX active (0.36) -> ControllerId 0, owner P1
+[00:39:56.138][t45768] input: pad 0 Gamepad_LeftY active (0.32) -> ControllerId 0, owner P1
+[00:39:56.138][t45768] input: pad 0 Gamepad_LeftStick_Up (LS-Up) pressed -> ControllerId 0, owner P1
+[00:39:56.221][t45778] input: pad 0 Gamepad_LeftX centered (0.28) -> ControllerId 0, owner P1
+[00:39:56.229][t45779] input: pad 0 Gamepad_LeftStick_Right (LS-Right) released -> ControllerId 0, owner P1
+[00:39:56.254][t45782] input: pad 0 Gamepad_LeftY centered (0.20) -> ControllerId 0, owner P1
+[00:39:56.254][t45782] input: pad 0 Gamepad_LeftStick_Up (LS-Up) released -> ControllerId 0, owner P1
+[00:39:56.620][t45826] input: pad 0 Gamepad_RightTrigger (RT) pressed -> ControllerId 0, owner P1
+[00:39:56.814][t45827] net(server): Logout controller 000001ADED918080 "rebelancap"
+[00:39:57.339][t45827] UTSplit shutdown

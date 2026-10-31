@@ -5,7 +5,7 @@
 //   APlayerController::GetPlayerViewPoint(FVector&, FRotator&) camera location/rotation of that player
 //   APlayerCameraManager::GetFOVAngle()                       current FOV (LockedFOV when a zoom locks it)
 //   AUTPlayerController::LineOfSightTo(Other, FVector, bool)   trace from the given view point to Other (body, then head)
-//   AActor::K2_GetActorLocation(), AController::GetPawn(), AUTCharacter::IsDead(), UWorld::GetNetMode/IsPaused/GetDeltaSeconds
+//   AActor::K2_GetActorLocation(), AController::GetPawn(), AUTCharacter::IsDead(), UWorld::IsPaused (net mode via Net_Mode())/GetDeltaSeconds
 // Fields by UE reflection (UPROPERTY): APlayerController InputYawScale/InputPitchScale/MyHUD/PlayerCameraManager,
 //   AController ControlRotation/PlayerState, APlayerCameraManager DefaultFOV, AGameStateBase PlayerArray, AActor Owner.
 // Raw offsets (Ghidra, DESIGN §1.5): AUTHUD bShowComsMenu +0x9c1 / bShowWeaponWheel +0x9c2 / bShowDropMenu +0x9c3;
@@ -26,6 +26,7 @@
 #include "controls.h"
 #include "overlay.h"
 #include "settings.h"
+#include "net.h"
 
 namespace
 {
@@ -48,7 +49,6 @@ typedef bool  (*LOS_t)(const void* PC, const void* Other, FVec* ViewPoint, bool 
 typedef FVec* (*ActorLoc_t)(const void* Actor, FVec* Ret);
 typedef void* (*GetPawn_t)(const void* Controller);
 typedef bool  (*CharBool_t)(const void* Char);
-typedef int   (*WorldNetMode_t)(const void* World);
 typedef bool  (*WorldBool_t)(const void* World);
 typedef float (*WorldFloat_t)(const void* World);
 typedef void* (*WorldGS_t)(const void* World);
@@ -63,7 +63,7 @@ LOS_t pLOS;
 ActorLoc_t pActorLoc;
 GetPawn_t pGetPawn;
 CharBool_t pIsDead;
-WorldNetMode_t pNetMode; WorldBool_t pIsPaused; WorldFloat_t pWorldDelta; WorldGS_t pGetGS;
+WorldBool_t pIsPaused; WorldFloat_t pWorldDelta; WorldGS_t pGetGS;
 SetCtlRot_t pSetCtlRot;
 
 bool gReady = false, gAssistReady = false;
@@ -399,7 +399,6 @@ void Aim_Init()
     Ok &= Res(pAddPitch, Eng, "?AddPitchInput@APlayerController@@UEAAXM@Z");
     Ok &= Res(pGetFOV, Eng, "?GetFOVAngle@APlayerCameraManager@@UEBAMXZ");
     Ok &= Res(pGetPawn, Eng, "?GetPawn@AController@@QEBAPEAVAPawn@@XZ");
-    Ok &= Res(pNetMode, Eng, "?GetNetMode@UWorld@@QEBA?AW4ENetMode@@XZ");
     Ok &= Res(pIsPaused, Eng, "?IsPaused@UWorld@@QEBA_NXZ");
     Ok &= Res(pClsUTHUD, UT, "?StaticClass@AUTHUD@@SAPEAVUClass@@XZ");
     Ok &= Res(pClsUTPS, UT, "?StaticClass@AUTPlayerState@@SAPEAVUClass@@XZ");
@@ -468,7 +467,7 @@ void Aim_Tick(void* GI, void* World, float Dt)
         gWorld = World;
         for (FAimSlot& S : gS) { S.Target = nullptr; S.TgtValid = false; S.LosActor = nullptr; S.AssistW = 0.f; }
     }
-    int NM = pNetMode(World);
+    int NM = Net_Mode();   // one net-mode reader: net.cpp (cached; Net_Tick runs before Aim_Tick)
     if (NM != gNetMode) { UTSplit_Log(L"aim: world net mode %d (0 standalone, 2 listen server, 3 client)", NM); gNetMode = NM; }
     gLastDt = Dt;
     if (Players_InMenuWorld() || pIsPaused(World) || Dt <= 0.f || Dt > 0.25f) return;
