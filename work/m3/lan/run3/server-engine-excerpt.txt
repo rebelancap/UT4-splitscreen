@@ -1,0 +1,214 @@
+[2026.10.31-06.52.30:957][  0]LogNetVersion: GetLocalNetworkVersion: CL: 3525109, ProjectName: unrealtournament, ProjectVersion: , EngineNetworkVersion: 2, GameNetworkVersion: 0, NetworkChecksum: 2353595020
+[2026.10.31-06.52.33:327][  0]UT4UUHelper: Loaded
+[2026.10.31-06.52.33:899][  0]UT4UU: Loaded
+[2026.10.31-06.52.34:079][  0]UT4UU: Initialized exported symbols
+[2026.10.31-06.52.34:079][  0]UT4UU: Hook Startup/IndexExpansionContent @ 0x00007FFA59575030 | Success (0)
+[2026.10.31-06.52.34:079][  0]UT4UU: Hook Startup/Logout @ 0x00007FFA595A8520 | Success (0)
+[2026.10.31-06.52.34:079][  0]UT4UU: Hook Startup/GameModePreLogin @ 0x00007FFA595AD5F0 | Success (0)
+[2026.10.31-06.52.34:080][  0]UT4UU: Hook Startup/InitGame @ 0x00007FFA595A3F00 | Success (0)
+[2026.10.31-06.52.34:080][  0]UT4UU: Hook Download/DownloadRedirect @ 0x00007FFA595F0D80 | Success (0)
+[2026.10.31-06.52.34:080][  0]UT4UU: Hook Download/UpdateRedirects @ 0x00007FFA595F7960 | Success (0)
+[2026.10.31-06.52.34:080][  0]UT4UU: Hook Download/HideRedirectDownload @ 0x00007FFA596D83B0 | Success (0)
+[2026.10.31-06.52.34:193][  0]UT4UUDownload: Successfully reloaded HTTP module to ensure fast downloading speeds
+[2026.10.31-06.52.34:193][  0]UT4UU: Hook LevelSystem/GetLevelForXP @ 0x00007FFA593F5BF0 | Success (0)
+[2026.10.31-06.52.34:193][  0]UT4UU: Hook LevelSystem/GetXPForLevel @ 0x00007FFA593F6950 | Success (0)
+[2026.10.31-06.52.34:193][  0]UT4UU: Hook ExtraGameBinds/GetDefaultGameActions @ 0x00007FFA59780FF0 | Success (0)
+[2026.10.31-06.52.34:193][  0]UT4UU: Hook ExtraGameBinds/SetupInputComponent @ 0x00007FFA59747BB0 | Success (0)
+[2026.10.31-06.52.34:193][  0]UT4UU: Hook ExtraGameBinds/ApplyInputSettings @ 0x00007FFA5977D510 | Success (0)
+[2026.10.31-06.52.34:193][  0]UT4UU: Hook ExtraGameBinds/ValidateGameActions @ 0x00007FFA59789CE0 | Success (0)
+[2026.10.31-06.52.34:193][  0]UT4UU: Hook ExtraGameBinds/ExecuteCustomBind @ 0x00007FFA5974ECF0 | Success (0)
+[2026.10.31-06.52.34:193][  0]UT4UU: Hook ExtraGameBinds/UpdateWeaponGroupKeys @ 0x00007FFA5974CAA0 | Success (0)
+[2026.10.31-06.52.34:193][  0]UT4UU: Hook Login/ShowAuth @ 0x00007FFA596F6A70 | Success (0)
+[2026.10.31-06.52.34:193][  0]UT4UU: Hook Login/CloseAuth @ 0x00007FFA596BFE70 | Success (0)
+[2026.10.31-06.52.34:193][  0]UT4UU: Hook Login/AreMenusOpen @ 0x00007FFA596BA720 | Success (0)
+[2026.10.31-06.52.34:194][  0]UT4UU: Hook Login/FinalizeLogin @ 0x00007FFA596C9620 | Success (0)
+[2026.10.31-06.52.34:194][  0]UT4UU: Hook LevelSystem/GetAvailableGameData @ 0x00007FFA595DCEE0 | Success (0)
+[2026.10.31-06.52.34:194][  0]UT4UU: Hook Replays/GetReplayBrowser @ 0x00007FFA596D5D60 | Success (0)
+[2026.10.31-06.52.34:194][  0]UT4UU: Hook Replays/PlayReplay @ 0x00007FFA59583A20 | Success (0)
+[2026.10.31-06.52.34:194][  0]UT4UU: Hook MenuEdit/ShowMenu @ 0x00007FFA596F9C30 | Success (0)
+[2026.10.31-06.52.34:194][  0]UT4UU: Hook BlueprintSupport/ExecuteConsoleCommand @ 0x00007FFA278AB1C0 | Success (0)
+[2026.10.31-06.52.34:194][  0]UT4UU: Hook Friends/UpdatePresence @ 0x00007FFA596FEBA0 | Success (0)
+[2026.10.31-06.52.34:194][  0]UT4UU: Hook Lobby/CheckInstanceHealth @ 0x00007FFA5968D6C0 | Success (0)
+[2026.10.31-06.52.34:194][  0]UT4UU: Hook Lobby/AddDedicatedInstance @ 0x00007FFA5968C400 | Success (0)
+[2026.10.31-06.52.34:194][  0]UT4UU: Hook Lobby/LaunchGameInstance @ 0x00007FFA59692A50 | Success (0)
+[2026.10.31-06.52.34:194][  0]UT4UU: Hook Online/ApplyGameSettings @ 0x00007FFA59712FF0 | Success (0)
+[2026.10.31-06.52.34:194][  0]UT4UU: Hook Online/ApplyGameSettingsRanked @ 0x00007FFA595C7440 | Success (0)
+[2026.10.31-06.52.34:194][  0]UT4UU:Warning: Hook Online/UpdateSessionGameState @ 0x0000000000000000 | No target
+[2026.10.31-06.52.34:195][  0]UT4UU: Hook Online/GetPlaylistURL @ 0x00007FFA598A0880 | Success (0)
+[2026.10.31-06.52.34:195][  0]UT4UU: Hook Online/RegisterServerWithSession @ 0x00007FFA595B0100 | Success (0)
+[2026.10.31-06.52.34:195][  0]UT4UU: Hook GUI/HideEnemyPlayerName @ 0x00007FFA5984C700 | Success (0)
+[2026.10.31-06.52.34:195][  0]UT4UU: Hook GUI/DrawUTHUD @ 0x00007FFA59612890 | Success (0)
+[2026.10.31-06.52.34:195][  0]UT4UU: Hook GUI/BlitzDrawFlagBaseWorld @ 0x00007FFA59639F40 | Success (0)
+[2026.10.31-06.52.34:195][  0]UT4UU: Hook GUI/BlitzDrawPlayerIcon @ 0x00007FFA5955BE30 | Success (0)
+[2026.10.31-06.52.34:195][  0]UT4UU: Hook Gameplay/BlitzRallyChargingEffect @ 0x00007FFA597C09A0 | Success (0)
+[2026.10.31-06.52.34:195][  0]UT4UU: Hook Gameplay/ForceChracterModel @ 0x00007FFA594A4250 | Success (0)
+[2026.10.31-06.52.34:195][  0]UT4UU: Hook Gameplay/WeaponLocation @ 0x00007FFA5984DD00 | Success (0)
+[2026.10.31-06.52.34:196][  0]UT4UU: Hook Audio/ClientSay @ 0x00007FFA59737C70 | Success (0)
+[2026.10.31-06.52.34:196][  0]UT4UU: Hook Audio/DisableAnnouncements @ 0x00007FFA59429480 | Success (0)
+[2026.10.31-06.52.34:196][  0]UT4UU: Hook Other/DeathMessageReceive @ 0x00007FFA59526860 | Success (0)
+[2026.10.31-06.52.34:196][  0]UT4UU: Hook Other/GetMaxTickRate @ 0x00007FFA59574670 | Success (0)
+[2026.10.31-06.52.34:196][  0]UT4UU: Hook Other/SetMouse @ 0x00007FFA6CE0FA50 | Success (0)
+[2026.10.31-06.52.34:196][  0]UT4UU: Hook Other/ConsoleColor @ 0x00007FFA27D7B350 | Success (0)
+[2026.10.31-06.52.39:001][  0]UT4UUCache: Loaded 123 entries
+[2026.10.31-06.52.39:001][  0]UT4UU: Temporarily suppressing LogNetVersion log messages
+[2026.10.31-06.52.39:001][  0]UT4UU: Processing custom content (HashingTime + MountTime + RegistryTime)
+[2026.10.31-06.52.39:004][  0]UT4UU: Mounted ( 0.0ms +  0.1ms +  0.2ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/AntiCheatV3-WindowsNoEditor_P.pak'
+[2026.10.31-06.52.39:007][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  2.2ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/AS-Ballistic-2021-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:009][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  1.5ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/AS-Desertstorm-2021-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:010][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  1.4ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/AS-Desolate-2021-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:013][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  2.5ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/AS-Fallencity-2021-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:016][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  2.6ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/AS-Frigate-2021-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:016][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/CAKE-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:017][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.5ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/CustomHUD-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:018][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.2ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Aerowalk_b1-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:019][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.9ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-AgentsOfOblivionFinal-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:021][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  1.3ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-AgonyRemastered-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:025][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  3.7ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Akar-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:027][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  1.2ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Albatross-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:027][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.4ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Andok_Scaled-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:029][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  1.0ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Archer-III-Launch-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:032][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  3.3ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Artemis-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:034][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  1.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-ASDF-IV-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:034][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.5ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-AXIOM-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:038][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  2.9ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Biohazard-v15-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:043][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  4.8ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Bishop-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:043][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.3ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Bowser-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:047][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  3.5ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Cheops-2025-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:048][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.8ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Cheops-IV-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:049][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Chiller-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:049][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Cipe-Elim-v03-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:050][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.4ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Deck-Elite-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:056][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  5.9ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-DeepBlueAstral_20241229-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:056][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.2ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-DeepInside-v14-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:058][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  1.4ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Deserted-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:059][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.5ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Devolve-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:060][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.3ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Diesel-v01-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:061][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  1.4ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Diesel-v11-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:063][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  1.3ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-dp4-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:064][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.5ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Elucidation-IV-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:066][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  1.4ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Entropic-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:066][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-EO-Portland-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:066][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.2ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-EraseV2_a07-2-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:072][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  4.7ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-EraseV2_b02-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:072][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.2ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-EraseV2_ELIM_VERSION-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:072][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.2ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Eternal-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:075][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  2.9ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-EternalTemple-Supv5b-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:076][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.9ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Faze-CE-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:078][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  1.6ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Grendel-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:081][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  2.9ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Haunted-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:082][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.8ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Honk-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:083][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.6ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Invictus-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:085][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  1.6ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Malevolence-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:092][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  6.3ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/dm-mall-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:093][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.7ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Mountain_Outpost-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:094][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.2ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Mythic-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:095][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.8ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-NetherVillage-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:096][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.5ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-NickMesh-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:096][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.3ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-NoName-Elite-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:098][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  1.7ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Pending-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:099][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.9ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-PhobosGhost_UT4_vI-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:100][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.8ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-PipeWorks-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:101][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.4ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Pressure-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:102][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.4ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Pure_vrc_3-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:102][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.3ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Q3DM17-UNG-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:104][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  1.4ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-QWERTY-V09-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:106][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  1.7ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Ra-v21-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:107][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  1.3ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Rankin-J-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:108][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Relic-v06-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:108][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.2ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Remedy-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:108][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.3ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Resident-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:112][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  3.3ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-RisingSun-v16-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:113][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.7ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-River-v05-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:113][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Rocketland-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:114][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.8ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Signify-UFC-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:116][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  1.7ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Structured-IV-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:117][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.4ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-TomBennett-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:119][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  2.2ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Turbine-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:120][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.3ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Under-Elite-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:122][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  2.0ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Unnamed-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:125][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  3.4ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Waisten-III-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:127][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.5ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Waterworks_05-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:133][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  5.8ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Yzen-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:134][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  1.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/Elimination_113-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:134][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.5ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/ElimZoHUD-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:135][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/Enforcement-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:138][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  2.2ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/FR-Ashes01-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:138][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.2ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/FR-Avast-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:139][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/FR-Basilica-v2-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:139][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  1.0ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/FR-Ceres-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:139][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/FR-Cheops-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:141][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.2ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/FR-Coastal-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:141][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.2ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/FR-D-Day-v3-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:142][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.5ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/FR-District-v5-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:142][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/FR-FaceClassic-v04-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:143][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.2ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/FR-Fallen-v13-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:143][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/FR-Forever-Beta003-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:144][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.9ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/FR-Grim-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:144][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/FR-LavaGiant-v01-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:145][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/FR-Megapheus-v01-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:147][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  2.5ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/FR-MeltDown2025a-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:148][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.2ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/FR-NecrisLohBetaoptimized-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:148][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.2ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/FR-Nexus_WIP1-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:149][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.5ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/FR-RicSim_Bathroom-v01-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:150][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.4ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/FR-Villa-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:150][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/Global_StatSQL-v2-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:150][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/HiddenWeaponsUTPL-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:151][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.2ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/hostcommands-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:152][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  1.4ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/Mutator_ProMode-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:153][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/Mutator_RemoveGrenadeLauncher-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:153][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/Mutator_RemovePickups-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:154][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.4ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/MutHitsounds-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:154][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/MutKickVoting-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:154][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/MutNoESP-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:154][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/MutNSFF-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:155][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.3ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/MutTeamSkins-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:155][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/Mut_LogoSplash_V2-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:155][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/NoAlias-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:156][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/NoCampers-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:156][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/NoWarmupHostKick-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:157][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.5ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/ProCTF-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:157][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/SetNetSpeed-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:164][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  6.2ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/TiduHats01-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:167][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  2.8ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/UNG-Elite-Master-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:168][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  1.5ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/UNG-Elite-Weapons-MutatorB19-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:168][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/UnMask-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:169][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.8ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/UT-EntryRank-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:173][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  3.3ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/UTPlus-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:174][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/UTPlusMovement-WindowsNoEditor.pak'
+[2026.10.31-06.52.39:176][  0]UT4UU: Custom content loaded in 0.174893 seconds
+[2026.10.31-06.52.39:177][  0]UT4UUCache: Saved cache for 123 files
+[2026.10.31-06.52.39:857][  0]LogOnline:Warning: MCP: AutoLogin Failed. missing AUTH_LOGIN=<login id>.
+[2026.10.31-06.52.40:490][  0]LogLoad: LoadMap: /Game/RestrictedAssets/Maps/UT-Entry?Character=/Game/EpicInternal/Teams/BlackLegion/NecrisFemale01.NecrisFemale01_C?Team=255?PartySize=1?PartyLeader=ea26b1face0825b30add16cbaa527c94?Name=Player?VersionCheck=1?Rank=1500
+[2026.10.31-06.52.40:972][  0]LogLoad: Took 0.482089 seconds to LoadMap(/Game/RestrictedAssets/Maps/UT-Entry)
+[2026.10.31-06.52.41:708][ 61]LogLoad: LoadMap: /Game/RestrictedAssets/Maps/DM-Chill?Character=/Game/EpicInternal/Teams/BlackLegion/NecrisFemale01.NecrisFemale01_C?Team=255?PartySize=1?PartyLeader=ea26b1face0825b30add16cbaa527c94?Name=Player?VersionCheck=1?listen?SpectatorOnly=1?Game=DM?BotFill=4?TimeLimit=0?ForceRespawn=1?Mutator=WeaponArena?ArenaWeaponPath=/Game/RestrictedAssets/Weapons/RocketLauncher/BP_RocketLauncher.BP_RocketLauncher_C?Rank=0
+[2026.10.31-06.52.42:867][ 61]LogOnline:Warning: MCP: AutoLogin Failed. missing AUTH_LOGIN=<login id>.
+[2026.10.31-06.52.42:871][ 61]UT4UULogin: Renewing token for ea26b1face0825b30add16cbaa527c94
+[2026.10.31-06.52.43:111][ 61]UT4UU: UpdatePresence 1 1 1 0
+[2026.10.31-06.52.43:145][ 61]UT4UU: UpdatePresence 1 1 1 0
+[2026.10.31-06.52.43:170][ 61]UT4UU: UpdatePresence 1 1 1 0
+[2026.10.31-06.52.43:244][ 61]UT4UU: UpdatePresence 1 1 1 0
+[2026.10.31-06.52.43:307][ 61]UT4UU: UpdatePresence 1 1 1 0
+[2026.10.31-06.52.43:322][ 61]LogLoad: Took 1.613832 seconds to LoadMap(/Game/RestrictedAssets/Maps/DM-Chill)
+[2026.10.31-06.52.43:412][ 65]UT4UULogin:Error: Weird response, probably error. Content: {"errorCode":"errors.com.epicgames.common.oauth.invalid_credentials","errorMessage":"Invalid credentials","messageVars":[],"numericErrorCode":0,"originatingService":"com.epicgames.account.public","intent":"prod","error_description":"Invalid credentials","error":"invalid_credentials"}
+[2026.10.31-06.53.06:016][755]LogNetVersion: GetLocalNetworkVersionOverride: NetworkChecksum: 3525360
+[2026.10.31-06.53.06:025][756]UT4UU:Warning: Rejecting Preloging for a client with invalid UniqueId.
+[2026.10.31-06.53.07:838][973]UT4UU: UpdatePresence 1 1 1 0
+[2026.10.31-06.55.31:853][873]UT4UU: UpdatePresence 1 1 1 0
+[2026.10.31-06.56.11:986][638]UT4UU:Warning: Rejecting Preloging for a client with invalid UniqueId.
+[2026.10.31-06.56.11:987][638]UT4UU: UpdatePresence 1 1 1 0
+[2026.10.31-06.57.06:938][215]UT4UU:Warning: Rejecting Preloging for a client with invalid UniqueId.
+[2026.10.31-06.57.06:940][215]UT4UU: UpdatePresence 1 1 1 0
+[2026.10.31-06.59.49:854][708]LogEngine: Server switch level: DM-Chill?Game=/Script/UnrealTournament.UTDMGameMode?TimeLimit=0?GoalScore=0?BotFill=2?Difficulty=3?ForceRespawn=1?RespawnWait=2?StartArmor=0?Mutator=WeaponArena?ArenaWeaponPath=/Game/RestrictedAssets/Weapons/RocketLauncher/BP_RocketLauncher.BP_RocketLauncher_C?listen
+[2026.10.31-06.59.49:856][708]LogLoad: LoadMap: /Game/RestrictedAssets/Maps/DM-Chill?Game=/Script/UnrealTournament.UTDMGameMode?TimeLimit=0?GoalScore=0?BotFill=2?Difficulty=3?ForceRespawn=1?RespawnWait=2?StartArmor=0?Mutator=WeaponArena?ArenaWeaponPath=/Game/RestrictedAssets/Weapons/RocketLauncher/BP_RocketLauncher.BP_RocketLauncher_C?listen?Character=/Game/EpicInternal/Teams/BlackLegion/NecrisFemale01.NecrisFemale01_C?Team=255?PartySize=1?PartyLeader=ea26b1face0825b30add16cbaa527c94?Name=Player?VersionCheck=1?Rank=0
+[2026.10.31-06.59.50:903][708]LogOnline:Warning: MCP: AutoLogin Failed. missing AUTH_LOGIN=<login id>.
+[2026.10.31-06.59.51:345][708]UT4UU: UpdatePresence 1 1 1 0
+[2026.10.31-06.59.51:457][708]UT4UU: UpdatePresence 1 1 1 0
+[2026.10.31-06.59.51:466][708]LogLoad: Took 1.611563 seconds to LoadMap(/Game/RestrictedAssets/Maps/DM-Chill)
+[2026.10.31-06.59.51:907][740]UT4UU:Warning: Rejecting Preloging for a client with invalid UniqueId.
+[2026.10.31-06.59.53:166][891]UT4UU: UpdatePresence 1 1 1 0
+[2026.10.31-06.59.53:216][897]UT4UU:Warning: Rejecting Preloging for a client with invalid UniqueId.
+[2026.10.31-06.59.53:216][897]LogSpawn:Warning: Login failed: Server full.
+[2026.10.31-06.59.53:216][897]UT4UU:Warning: Rejecting Preloging for a client with invalid UniqueId.
+[2026.10.31-06.59.53:217][897]LogSpawn:Warning: Login failed: Server full.
+[2026.10.31-06.59.54:161][  0]UT4UU: UpdatePresence 1 1 1 0
+[2026.10.31-07.02.15:086][717]UT4UU: UpdatePresence 1 1 1 0

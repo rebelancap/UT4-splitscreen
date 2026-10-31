@@ -1,0 +1,550 @@
+﻿[00:53:00.619][t0] settings: loaded C:\Users\austi\Documents\UnrealTournament\Saved\UTSplit\settings.txt
+[00:53:00.619][t0] ==== UTSplit 0.0.0.8-lan (build Oct 31 2026 00:48:29) loaded; Core=00007FFA76590000 Engine=00007FFA272D0000 UT=00007FFA59340000; utsplit=1 shot=0 delay=120 start=1 map="10.0.1.174:7779" ====
+[00:53:00.619][t0] options: p1=pad (padOffset=0) names=[Player 2|Player 3|Player 4] cmds=109 "utsplit.net,utsplit.players,utsplit.hold 1 800 A,utsplit.hold 1 100 A,utsplit.players,utsplit.net,utsplit.net,utsplit.shot,utsplit.hold 0 100 Start,utsplit.hold 0 100 DPad_Down,utsplit.hold 0 100 DPad_Down,utsplit.shot,utsplit.hold 0 100 Start,utsplit.hold 2 800 A,utsplit.hold 2 100 A,utsplit.players,utsplit.net,utsplit.net,utsplit.shot,utsplit.hold 1 100 Start,utsplit.hold 1 100 DPad_Down,utsplit.hold 1 100 DPad_Down,utsplit.hold 1 100 DPad_Down,utsplit.hold 1 100 A,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.players,utsplit.net,utsplit.shot,utsplit.hold 1 100 Start,utsplit.hold 1 100 DPad_Down,utsplit.hold 1 100 DPad_Down,utsplit.hold 1 100 DPad_Down,utsplit.hold 1 100 DPad
+[00:53:00.620][t0] players: join ON; button Gamepad_FaceButton_Bottom (A) hold 700 ms; leave Back+Start 2000 ms; max 4; hint mode 1; pads pad 0 = P1
+[00:53:00.620][t0] players: options now: join button A, hold 700 ms, hint mode 1, max 4 players, leave 2000 ms
+[00:53:00.620][t0] settings: live: two Top / bottom, three Wide view on bottom, join A 700 ms, hint 1, max 4, P1 next launch Keyboard + mouse (this run: cmdline)
+[00:53:00.621][t0] profiles: store C:\Users\austi\Documents\UnrealTournament\Saved\UTSplit\profiles: 0 profile(s); guest defaults invert 0 fov 100 sens 1.00 autoswitch 1
+[00:53:00.621][t0] net: offset Role              0x118 (Ghidra)  reflection 0x118  ok
+[00:53:00.621][t0] net: offset Player            0x3f0 (Ghidra)  reflection 0x3f0  ok
+[00:53:00.621][t0] net: offset NetConnection     0x570 (Ghidra)  reflection 0x570  ok
+[00:53:00.621][t0] net: offset PlayerController  0x30 (Ghidra)  reflection 0x30  ok
+[00:53:00.621][t0] net: offset Children          0x48 (Ghidra)  reflection 0x48  ok
+[00:53:00.621][t0] net: offset Driver            0x58 (Ghidra)  reflection 0x58  ok
+[00:53:00.621][t0] net: offset OwningActor       0x90 (Ghidra)  reflection 0x90  ok
+[00:53:00.621][t0] net: offset Parent            0x336a8 (Ghidra)  reflection 0x336a8  ok
+[00:53:00.621][t0] net: offset ServerConnection  0x70 (Ghidra)  reflection 0x70  ok
+[00:53:00.622][t0] net: offset NetPlayerIndex    0x52c (Ghidra)  reflection 0x52c  ok
+[00:53:00.622][t0] net: APlayerState::PlayerName +0x390, AController::PlayerState +0x3a8 (reflection)
+[00:53:00.622][t0] net: ready; offsets ok; split-join net id P1's; max 5 split joins per connection
+[00:53:00.622][t0] profiles: prepare SaveProfileSettings=0 SaveLocalProfileSettings=0; UT apply ready (CurrentProfileSettings +0x5e0)
+[00:53:00.622][t0] input: 30 gamepad key names resolved (A = index 620); GetGameViewport 00007FFA278131C0 GetMouseX 00007FFA27C64090
+[00:53:00.622][t0] input: prepare InputKey=0 InputAxis=0
+[00:53:00.622][t0] overlay: prepare PostRender=0 AHUD::Canvas offset 0x3d0 font=00007FFA5961AA40 switch=00007FFA688433C0 suicide=00007FFA68843340 menu=00007FFA596EEDB0 -> ready
+[00:53:00.622][t0] players: overlay wired (slot by LP/ControllerId, leave -> RemoveLocalPlayer, hint in P1's view)
+[00:53:00.623][t0] matchopts: ready (7 modes, 0 saved sets, dir C:\Users\austi\Documents\UnrealTournament\Saved\UTSplit; now setters: time 00007FFA595E7760 goal 00007FFA595E76B0 bots 00007FFA595B3CE0)
+[00:53:00.623][t0] overlay: page provider 100..119 registered
+[00:53:00.623][t0] settings: prepare UpdateActiveSplitscreenType=0 (ActiveSplitscreenType +0x78)
+[00:53:00.623][t0] net: vtable +0x268: UNetConnection 00007FFA279A9520 (export 00007FFA279A9520) match; UChildConnection 00007FFA279A9270
+[00:53:00.623][t0] net: hooks prepared (0)
+[00:53:00.623][t0] overlay: page provider 120..120 registered
+[00:53:00.623][t0] settings: page registered
+[00:53:00.623][t0] overlay: page provider 130..133 registered
+[00:53:00.624][t0] controls: ready (pages registered)
+[00:53:00.624][t0] hooks: prepare Tick=0 Exec=0 GetNickname=0 ValidatePlayerName=0 SetPlayerName=0 install=0 (ok)
+[00:53:00.624][t0] hooks: input (InputKey/InputAxis) prepare=0, overlay (PostRender) prepare=0, profiles (save guards) prepare=0, layout prepare=0, net prepare=0
+[00:53:00.624][t0] pads(startup): GameMapsSettings CDO 0000023554667400 bUseSplitscreen=1 bOffsetPlayerGamepadIds 0 -> 0  => P1 = keyboard/mouse + pad 0, pad N -> player N (ControllerId N)
+[00:53:03.529][t0] settings: UpdateActiveSplitscreenType: engine/UT chose 0 -> 0
+[00:53:04.439][t0] SetPlayerName(PS=00000235685FAB00, "rebelancap")
+[00:53:04.801][t0] net(server): PostLogin PC 0000023568170100 "rebelancap" via player 000002357A7320E0
+[00:53:05.089][t1] World changed 0000000000000000 -> 00000235685F6B40 (NumLocalPlayers=1)
+[00:53:05.089][t1] net: net mode -1 -> 0 (standalone)
+[00:53:05.089][t1] players: world 0000000000000000 -> 00000235685F6B40 (menu)
+[00:53:05.430][t11] input: pad 0 Gamepad_FaceButton_Right (B) pressed -> ControllerId 0, owner P1
+[00:53:05.463][t12] input: pad 0 Gamepad_LeftX active (-0.98) -> ControllerId 0, owner P1
+[00:53:05.521][t14] input: pad 0 Gamepad_LeftX centered (0.00) -> ControllerId 0, owner P1
+[00:53:05.521][t14] input: pad 0 Gamepad_LeftStick_Left (LS-Left) released -> ControllerId 0, owner P1
+[00:53:05.909][t50] input: pad 0 Gamepad_LeftStick_Up (LS-Up) pressed -> ControllerId 0, owner P1
+[00:53:05.918][t51] input: pad 0 Gamepad_LeftY active (0.49) -> ControllerId 0, owner P1
+[00:53:05.926][t52] input: pad 0 Gamepad_LeftStick_Left (LS-Left) pressed -> ControllerId 0, owner P1
+[00:53:05.935][t53] input: pad 0 Gamepad_LeftX active (-0.31) -> ControllerId 0, owner P1
+[00:53:05.994][t61] menu world: exec "open 10.0.1.174:7779" -> 1
+[00:53:06.007][t62] net: net mode 0 -> 3 (CLIENT)
+[00:53:06.008][t62] net: mode 3 players [0 LP 000002357A7320E0 P1 PC 0000023568170100 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[00:53:06.008][t62] Match world ready (LP0=000002357A7320E0 PC0=0000023568170100 ControllerId=0 ProfileSettings=000002355E92CF00); adding 0 player(s) in 120 ticks
+[00:53:06.071][t64] net(server): Logout controller 0000023568170100 "rebelancap"
+[00:53:07.832][t65] World changed 00000235685F6B40 -> 000002356F3F1640 (NumLocalPlayers=1)
+[00:53:07.832][t65] net: server connection 0000023588C90000; split-join budget 0 of 5 used
+[00:53:07.832][t65] net: mode 3 players [0 LP 000002357A7320E0 P1 PC 00000235743E19D0 role 3 npi 0 conn 0000000000000000]  server connection 0000023588C90000 children 0
+[00:53:07.832][t65] players: world 00000235685F6B40 -> 000002356F3F1640 (game)
+[00:53:07.832][t65] Match world ready (LP0=000002357A7320E0 PC0=00000235743E19D0 ControllerId=0 ProfileSettings=000002355E92CF00); adding 0 player(s) in 120 ticks
+[00:53:08.407][t66] net: mode 3 players [0 LP 000002357A7320E0 P1 PC 00000235F86E9A00 role 2 npi 0 conn 0000023588C90000]  server connection 0000023588C90000 children 0
+[00:53:09.842][t97] players: match up (join allowed)
+[00:53:11.085][t185] match state: (none) -> WaitingToStart
+[00:53:11.085][t185] world: running
+[00:53:11.086][t185] slot 0: local player 0000000000000000 -> 000002357A7320E0
+[00:53:11.086][t185] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=waiting ids=[0 -1 -1 -1] padOffset=0
+[00:53:14.099][t510] slot 0: autostart: ServerToggleWarmup (ready up)
+[00:53:14.099][t510] net: ServerToggleWarmup via RPC (client) on PC 00000235F86E9A00
+[00:53:14.139][t513] slot 0 (ControllerId 0): pawn 0000000000000000 -> 000002358C55D030 (PC=00000235F86E9A00)
+[00:53:21.083][t1296] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=waiting ids=[0 -1 -1 -1] padOffset=0
+[00:53:28.526][t1447] slot 0 (ControllerId 0): pawn 000002358C55D030 -> 0000000000000000 (PC=00000235F86E9A00)
+[00:53:31.079][t1642] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=waiting ids=[0 -1 -1 -1] padOffset=0
+[00:53:36.039][t2226] slot 0 (ControllerId 0): pawn 0000000000000000 -> 000002358C5440C0 (PC=00000235F86E9A00)
+[00:53:41.084][t2791] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=waiting ids=[0 -1 -1 -1] padOffset=0
+[00:53:48.165][t3633] slot 0 (ControllerId 0): pawn 000002358C5440C0 -> 0000000000000000 (PC=00000235F86E9A00)
+[00:53:51.088][t3980] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=waiting ids=[0 -1 -1 -1] padOffset=0
+[00:53:56.048][t4571] slot 0 (ControllerId 0): pawn 0000000000000000 -> 000002357BD4E020 (PC=00000235F86E9A00)
+[00:54:01.082][t5164] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=waiting ids=[0 -1 -1 -1] padOffset=0
+[00:54:11.082][t6363] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=waiting ids=[0 -1 -1 -1] padOffset=0
+[00:54:21.084][t7562] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=waiting ids=[0 -1 -1 -1] padOffset=0
+[00:54:31.082][t8761] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=waiting ids=[0 -1 -1 -1] padOffset=0
+[00:54:41.082][t9936] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=waiting ids=[0 -1 -1 -1] padOffset=0
+[00:54:51.079][t11135] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=waiting ids=[0 -1 -1 -1] padOffset=0
+[00:55:01.082][t12334] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=waiting ids=[0 -1 -1 -1] padOffset=0
+[00:55:11.085][t13529] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=waiting ids=[0 -1 -1 -1] padOffset=0
+[00:55:17.865][t14332] match state: WaitingToStart -> PlayerIntro
+[00:55:17.865][t14332] slot 0 (ControllerId 0): pawn 000002357BD4E020 -> 0000000000000000 (PC=00000235F86E9A00)
+[00:55:21.081][t14712] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=waiting ids=[0 -1 -1 -1] padOffset=0
+[00:55:21.399][t14748] slot 0 (ControllerId 0): pawn 0000000000000000 -> 000002357BD4E020 (PC=00000235F86E9A00)
+[00:55:27.850][t15520] match state: PlayerIntro -> CountdownToBegin
+[00:55:27.851][t15520] slot 0 (ControllerId 0): pawn 000002357BD4E020 -> 0000000000000000 (PC=00000235F86E9A00)
+[00:55:31.081][t15907] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=waiting ids=[0 -1 -1 -1] padOffset=0
+[00:55:31.871][t16001] slot 0 (ControllerId 0): pawn 0000000000000000 -> 00000235E7849070 (PC=00000235F86E9A00)
+[00:55:31.908][t16006] match state: CountdownToBegin -> InProgress
+[00:55:31.908][t16006] match: IN PROGRESS (GameState=00000235F3AB6700)
+[00:55:38.483][t16744] slot 0 (ControllerId 0): pawn 00000235E7849070 -> 0000000000000000 (PC=00000235F86E9A00)
+[00:55:41.082][t17056] heartbeat: paused=0 NumLocalPlayers=1 withPawn=0 match=InProgress ids=[0 -1 -1 -1] padOffset=0
+[00:55:46.031][t17648] slot 0 (ControllerId 0): pawn 0000000000000000 -> 000002356F4160A0 (PC=00000235F86E9A00)
+[00:55:51.085][t18254] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=InProgress ids=[0 -1 -1 -1] padOffset=0
+[00:55:56.912][t18953] cmd: "utsplit.net"
+[00:55:56.913][t18953] net: mode 3, ready 1, offsets 1, joins sent 0/5
+[00:55:56.914][t18953] net: mode 3 players [0 LP 000002357A7320E0 P1 PC 00000235F86E9A00 role 2 npi 0 conn 0000023588C90000]  server connection 0000023588C90000 children 0
+[00:55:56.914][t18953] cmd: "utsplit.net" -> 1
+[00:56:01.082][t19452] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=InProgress ids=[0 -1 -1 -1] padOffset=0
+[00:56:01.909][t19551] cmd: "utsplit.players"
+[00:56:01.909][t19551] players: P1 used=1 missing=0 ControllerId=0 LP=000002357A7320E0 profile=Player 1 reserved=0
+[00:56:01.911][t19551] players: P2 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[00:56:01.911][t19551] players: P3 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[00:56:01.911][t19551] players: P4 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[00:56:01.911][t19551] cmd: "utsplit.players" -> 1
+[00:56:06.908][t20147] cmd: "utsplit.hold 1 800 A"
+[00:56:06.908][t20147] utsplit.hold: pad 1, 800 ms, 1 key(s), via engine InputKey
+[00:56:06.909][t20147] input: FViewport = FSceneViewport 000002355E928900 + 8 (GetMouseX at vtable slot 22)
+[00:56:06.909][t20147] input: pad 1 Gamepad_FaceButton_Bottom (A) pressed -> ControllerId 1, owner none (no local player) [synthetic via engine InputKey]
+[00:56:06.910][t20147] input: engine InputKey(pad 1, Gamepad_FaceButton_Bottom, pressed) returned 0
+[00:56:06.910][t20147] cmd: "utsplit.hold 1 800 A" -> 1
+[00:56:06.911][t20147] overlay: slot 1 HUD=000002356F3F0100 Canvas=000002357BA45800 (PPO 976) ClipX=1280 ClipY=720
+[00:56:06.916][t20148] hint[pad 1]: Player 2: hold A to join
+[00:56:07.611][t20191] join: pad 1 held A 700 ms -> P2 reserved (ControllerId 1); picker open (pad's last profile: Guest)
+[00:56:07.613][t20191] overlay: slot 2 page 4 ("Player 2 - who's playing?") depth 1 sel 0
+[00:56:07.614][t20191] overlay: slot 2 join picker open (preselected row 0 = Guest), drawn in P1's view
+[00:56:07.615][t20191] hint[pad 1]: (none)
+[00:56:07.734][t20195] input: pad 1 Gamepad_FaceButton_Bottom (A) released -> ControllerId 1, owner none (no local player) [synthetic via engine InputKey] [swallowed]
+[00:56:07.734][t20195] input: engine InputKey(pad 1, Gamepad_FaceButton_Bottom, released) returned 1
+[00:56:11.079][t20520] heartbeat: paused=0 NumLocalPlayers=1 withPawn=1 match=InProgress ids=[0 -1 -1 -1] padOffset=0
+[00:56:11.918][t20584] cmd: "utsplit.hold 1 100 A"
+[00:56:11.918][t20584] utsplit.hold: pad 1, 100 ms, 1 key(s), via engine InputKey
+[00:56:11.919][t20584] overlay: slot 2 accept row 0 "Guest"
+[00:56:11.920][t20584] join: P2 picked Guest; creating the player on the next tick
+[00:56:11.920][t20584] overlay: slot 2 menu closed (picked: joining)
+[00:56:11.920][t20584] input: pad 1 Gamepad_FaceButton_Bottom (A) pressed -> ControllerId 1, owner none (no local player) [synthetic via engine InputKey] [swallowed]
+[00:56:11.920][t20584] input: engine InputKey(pad 1, Gamepad_FaceButton_Bottom, pressed) returned 1
+[00:56:11.920][t20584] cmd: "utsplit.hold 1 100 A" -> 1
+[00:56:11.949][t20585] profiles: P2 plays as Guest
+[00:56:11.950][t20585] join: pad 1 -> P2 (ControllerId 1) as "Player 2"
+[00:56:11.951][t20585] CreateLocalPlayer(ControllerId=1, bSpawnActor=true) on GameInstance 000002357A873E80 (LAN CLIENT: split-join to the server) ...
+[00:56:11.956][t20585] settings: UpdateActiveSplitscreenType: engine/UT chose 1 -> 1
+[00:56:11.956][t20585] net: SendSplitJoin LP 000002357A3010F0 (ControllerId slot 2): server connection 0000023588C90000 state 3; net id = P1's (casting-guide style)
+[00:56:11.956][t20585] net: split-join sent (1 of 5 this connection)
+[00:56:11.956][t20585] CreateLocalPlayer(ControllerId=1) returned LP=000002357A3010F0 PC=0000000000000000 OutError="" NumLocalPlayers=2
+[00:56:11.956][t20585]   LP=000002357A3010F0 ControllerId=1 ProfileSettings=000002355FE7B300
+[00:56:11.957][t20585] pads(add): GameMapsSettings CDO 0000023554667400 bUseSplitscreen=1 bOffsetPlayerGamepadIds 0 -> 0  => P1 = keyboard/mouse + pad 0, pad N -> player N (ControllerId N)
+[00:56:11.958][t20585] profiles: reflected offsets: UUTProfileSettings PlayerName 0x40 PlayerFOV 0x108 bAutoWeaponSwitch 0000023566B89900; AUTPlayerController ConfigDefaultFOV 0x9a0; APlayerController PlayerCameraManager 0x420 PlayerInput 0x490 PlayerState 0x3a8; APlayerCameraManager DefaultFOV 0x3a0; UUTLocalPlayer CurrentProfileSettings 0x5e0 (REA said 0x5e0)
+[00:56:11.961][t20585] profiles: P2 UUTProfileSettings: UT's own 000002355FE7B300, P1's 000002355E92CF00 -> duplicate 0000023574949E00 (ApplyAllSettings done); GetProfileSettings() = 0000023574949E00
+[00:56:11.961][t20585] profiles: P2 applied (join): "Player 2" profile obj 0000023574949E00; FOV 100 (ConfigDefaultFOV -, camera -); invert look 0; look sens 1.00 (RightX -1.00 RightY -1.00); auto weapon switch 1
+[00:56:11.962][t20585] profiles: P2 has a non-null profile object, so the unchecked GetProfileSettings()-> callers (SUTPlayerInfoDialog.cpp:958, UTLocalPlayer.cpp:5857 chat, :7240 tutorial) are safe for it
+[00:56:11.962][t20585] P2 JOINED: pad 1, ControllerId 1, LP 000002357A3010F0, profile Player 2
+[00:56:11.962][t20585] note[P2] (3.0 s): Player 2 joined
+[00:56:11.962][t20585] slot 1: local player 0000000000000000 -> 000002357A3010F0
+[00:56:11.979][t20586] net: mode 3 players [0 LP 000002357A7320E0 P1 PC 00000235F86E9A00 role 2 npi 0 conn 0000023588C90000] [1 LP 000002357A3010F0 P2 PC 0000000000000000 role 0 npi 0 conn 0000000000000000]  server connection 0000023588C90000 children 0
+[00:56:12.003][t20586] net: child PC 00000235EDAF2740 bound by NetPlayerIndex 1 (child connection 0000023589940000)
+[00:56:12.072][t20586] net: StatsID not sent for P2 (guest of this PC)
+[00:56:12.091][t20587] net: P2 name "Player 2" sent to the server (ServerChangeName on PC 00000235EDAF2740)
+[00:56:12.091][t20587] net: mode 3 players [0 LP 000002357A7320E0 P1 PC 00000235F86E9A00 role 2 npi 0 conn 0000023588C90000] [1 LP 000002357A3010F0 P2 PC 00000235EDAF2740 role 2 npi 1 conn 0000023588C90000]  server connection 0000023588C90000 children 1
+[00:56:12.091][t20587] profiles: PlayerInput 00000235F69AAD50 right stick base: X ok sens 1.00, Y ok sens 1.00 invert 0
+[00:56:12.091][t20587] profiles: P2 applied (new PC (travel)): "Player 2" profile obj 0000023574949E00; FOV 100 (ConfigDefaultFOV set, camera set); invert look 0; look sens 1.00 (RightX 1.00 RightY 1.00); auto weapon switch 1
+[00:56:12.104][t20587] controls: layout: UUTProfileSettings GameActions +0x2b0; FKeyConfigurationInfo GameActionTag +0x0 GamepadKey +0x58 stride 0xb8; FInputActionKeyMapping ActionName +0x0 Key +0x8 stride 0x28; UPlayerInput ActionMappings +0x140 (Ghidra) -> ok
+[00:56:12.104][t20587] controls: UT default pad layout (50 GameActions): Jump=A Crouch=L3 SingleTapDodge=Down Slide=-- Fire=RT AltFire=LT NextWeapon=LB PrevWeapon=RB BestWeapon=-- ToggleWepaonWheel=Up ThrowWeapon=-- ActivateSpecial=-- ShowScores=Back ComsMenu=B RequestRally=Y DropCarriedObject=-- FeignDeath=-- Taunt1=Left Taunt2=Right GroupTaunt=Down
+[00:56:12.107][t20587] controls: P2 applied (new PC (travel)): ApplyInputSettings(obj 0000023574949E00, LP 000002357A3010F0) -> PC 00000235EDAF2740 PlayerInput 00000235F69AAD50; UT's (kept) table; crouch hold (0 pad mapping(s) -> ToggleCrouch, 0 restored); GameActions: Jump=A Crouch=L3 SingleTapDodge=Down Slide=-- Fire=RT AltFire=LT NextWeapon=LB PrevWeapon=RB BestWeapon=-- ToggleWepaonWheel=Up ThrowWeapon=-- ActivateSpecial=-- ShowScores=Back ComsMenu=B RequestRally=Y DropCarriedObject=-- FeignDeath=-- Taunt1=Left Taunt2=Right GroupTaunt=Down
+[00:56:12.107][t20587] controls: P2 deadzone 0.25 on both sticks (PlayerInput 00000235F69AAD50; Gamepad_LeftX now 0.25)
+[00:56:12.107][t20587] input: pad 1 Gamepad_FaceButton_Bottom (A) released -> ControllerId 1, owner P2 [synthetic via engine InputKey]
+[00:56:12.107][t20587] input: engine InputKey(pad 1, Gamepad_FaceButton_Bottom, released) returned 0
+[00:56:12.109][t20587] overlay: slot 2 HUD=00000235F1074B60 Canvas=000002357BA45800 (PPO 976) ClipX=1280 ClipY=360
+[00:56:16.912][t21101] cmd: "utsplit.players"
+[00:56:16.912][t21101] players: P1 used=1 missing=0 ControllerId=0 LP=000002357A7320E0 profile=Player 1 reserved=0
+[00:56:16.913][t21101] players: P2 used=1 missing=0 ControllerId=1 LP=000002357A3010F0 profile=Player 2 reserved=0
+[00:56:16.914][t21101] players: P3 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[00:56:16.914][t21101] players: P4 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[00:56:16.914][t21101] cmd: "utsplit.players" -> 1
+[00:56:16.970][t21108] slot 1: no pawn 5016 ms after joining an in-progress match; ServerRestartPlayer
+[00:56:16.970][t21108] net: ServerRestartPlayer via RPC (client) on PC 00000235EDAF2740
+[00:56:16.997][t21110] slot 1 (ControllerId 1): pawn 0000000000000000 -> 00000235F6939070 (PC=00000235EDAF2740)
+[00:56:16.997][t21110] match: all 2 local players have pawns
+[00:56:21.078][t21590] heartbeat: paused=0 NumLocalPlayers=2 withPawn=2 match=InProgress ids=[0 1 -1 -1] padOffset=0
+[00:56:21.448][t21634] slot 0 (ControllerId 0): pawn 000002356F4160A0 -> 0000000000000000 (PC=00000235F86E9A00)
+[00:56:21.908][t21689] cmd: "utsplit.net"
+[00:56:21.908][t21689] net: mode 3, ready 1, offsets 1, joins sent 1/5
+[00:56:21.909][t21689] net: mode 3 players [0 LP 000002357A7320E0 P1 PC 00000235F86E9A00 role 2 npi 0 conn 0000023588C90000] [1 LP 000002357A3010F0 P2 PC 00000235EDAF2740 role 2 npi 1 conn 0000023588C90000]  server connection 0000023588C90000 children 1
+[00:56:21.909][t21689] cmd: "utsplit.net" -> 1
+[00:56:26.909][t22248] cmd: "utsplit.net"
+[00:56:26.910][t22248] net: mode 3, ready 1, offsets 1, joins sent 1/5
+[00:56:26.910][t22248] net: mode 3 players [0 LP 000002357A7320E0 P1 PC 00000235F86E9A00 role 2 npi 0 conn 0000023588C90000] [1 LP 000002357A3010F0 P2 PC 00000235EDAF2740 role 2 npi 1 conn 0000023588C90000]  server connection 0000023588C90000 children 1
+[00:56:26.910][t22248] cmd: "utsplit.net" -> 1
+[00:56:29.060][t22441] slot 0 (ControllerId 0): pawn 0000000000000000 -> 00000235E7D68080 (PC=00000235F86E9A00)
+[00:56:31.090][t22603] heartbeat: paused=0 NumLocalPlayers=2 withPawn=2 match=InProgress ids=[0 1 -1 -1] padOffset=0
+[00:56:31.912][t22678] cmd: "utsplit.shot"
+[00:56:31.915][t22678] Screenshot requested (args "")
+[00:56:31.915][t22678] cmd: "utsplit.shot" -> 1
+[00:56:36.914][t23223] cmd: "utsplit.hold 0 100 Start"
+[00:56:36.914][t23223] utsplit.hold: pad 0, 100 ms, 1 key(s), via engine InputKey
+[00:56:36.915][t23223] overlay: slot 1 page 0 ("Player 1") depth 1 sel 0
+[00:56:36.916][t23223] overlay: slot 1 menu opened (Start)
+[00:56:36.916][t23223] input: pad 0 Gamepad_Special_Right (Start) pressed -> ControllerId 0, owner P1 [synthetic via engine InputKey] [swallowed]
+[00:56:36.916][t23223] input: engine InputKey(pad 0, Gamepad_Special_Right, pressed) returned 1
+[00:56:36.916][t23223] cmd: "utsplit.hold 0 100 Start" -> 1
+[00:56:37.018][t23235] input: pad 0 Gamepad_Special_Right (Start) released -> ControllerId 0, owner P1 [synthetic via engine InputKey] [swallowed]
+[00:56:37.018][t23235] input: engine InputKey(pad 0, Gamepad_Special_Right, released) returned 1
+[00:56:38.935][t23449] slot 1 (ControllerId 1): pawn 00000235F6939070 -> 0000000000000000 (PC=00000235EDAF2740)
+[00:56:41.082][t23684] heartbeat: paused=0 NumLocalPlayers=2 withPawn=1 match=InProgress ids=[0 1 -1 -1] padOffset=0
+[00:56:41.910][t23782] cmd: "utsplit.hold 0 100 DPad_Down"
+[00:56:41.910][t23782] utsplit.hold: pad 0, 100 ms, 1 key(s), via engine InputKey
+[00:56:41.911][t23782] overlay: slot 1 down row 0 -> 4 ("Splitscreen settings")
+[00:56:41.911][t23782] input: pad 0 Gamepad_DPad_Down (Down) pressed -> ControllerId 0, owner P1 [synthetic via engine InputKey] [swallowed]
+[00:56:41.911][t23782] input: engine InputKey(pad 0, Gamepad_DPad_Down, pressed) returned 1
+[00:56:41.911][t23782] cmd: "utsplit.hold 0 100 DPad_Down" -> 1
+[00:56:42.018][t23795] input: pad 0 Gamepad_DPad_Down (Down) released -> ControllerId 0, owner P1 [synthetic via engine InputKey]
+[00:56:42.018][t23795] input: engine InputKey(pad 0, Gamepad_DPad_Down, released) returned 0
+[00:56:46.042][t24254] slot 1 (ControllerId 1): pawn 0000000000000000 -> 00000235EA0FE020 (PC=00000235EDAF2740)
+[00:56:46.909][t24349] cmd: "utsplit.hold 0 100 DPad_Down"
+[00:56:46.909][t24349] utsplit.hold: pad 0, 100 ms, 1 key(s), via engine InputKey
+[00:56:46.910][t24349] overlay: slot 1 down row 4 -> 6 ("Suicide")
+[00:56:46.910][t24349] input: pad 0 Gamepad_DPad_Down (Down) pressed -> ControllerId 0, owner P1 [synthetic via engine InputKey] [swallowed]
+[00:56:46.910][t24349] input: engine InputKey(pad 0, Gamepad_DPad_Down, pressed) returned 1
+[00:56:46.910][t24349] cmd: "utsplit.hold 0 100 DPad_Down" -> 1
+[00:56:47.016][t24362] input: pad 0 Gamepad_DPad_Down (Down) released -> ControllerId 0, owner P1 [synthetic via engine InputKey]
+[00:56:47.017][t24362] input: engine InputKey(pad 0, Gamepad_DPad_Down, released) returned 0
+[00:56:51.083][t24844] heartbeat: paused=0 NumLocalPlayers=2 withPawn=2 match=InProgress ids=[0 1 -1 -1] padOffset=0
+[00:56:51.913][t24937] cmd: "utsplit.shot"
+[00:56:51.913][t24937] Screenshot requested (args "")
+[00:56:51.915][t24937] cmd: "utsplit.shot" -> 1
+[00:56:54.050][t25155] slot 1 (ControllerId 1): pawn 00000235EA0FE020 -> 0000000000000000 (PC=00000235EDAF2740)
+[00:56:56.913][t25483] cmd: "utsplit.hold 0 100 Start"
+[00:56:56.913][t25483] utsplit.hold: pad 0, 100 ms, 1 key(s), via engine InputKey
+[00:56:56.915][t25483] overlay: slot 1 menu closed (Start)
+[00:56:56.915][t25483] input: pad 0 Gamepad_Special_Right (Start) pressed -> ControllerId 0, owner P1 [synthetic via engine InputKey] [swallowed]
+[00:56:56.915][t25483] input: engine InputKey(pad 0, Gamepad_Special_Right, pressed) returned 1
+[00:56:56.915][t25483] cmd: "utsplit.hold 0 100 Start" -> 1
+[00:56:57.015][t25493] input: pad 0 Gamepad_Special_Right (Start) released -> ControllerId 0, owner P1 [synthetic via engine InputKey] [swallowed]
+[00:56:57.015][t25493] input: engine InputKey(pad 0, Gamepad_Special_Right, released) returned 1
+[00:57:01.039][t25973] slot 1 (ControllerId 1): pawn 0000000000000000 -> 00000235E7AF8080 (PC=00000235EDAF2740)
+[00:57:01.079][t25977] heartbeat: paused=0 NumLocalPlayers=2 withPawn=2 match=InProgress ids=[0 1 -1 -1] padOffset=0
+[00:57:01.909][t26074] cmd: "utsplit.hold 2 800 A"
+[00:57:01.909][t26074] utsplit.hold: pad 2, 800 ms, 1 key(s), via engine InputKey
+[00:57:01.910][t26074] input: pad 2 Gamepad_FaceButton_Bottom (A) pressed -> ControllerId 2, owner none (no local player) [synthetic via engine InputKey]
+[00:57:01.910][t26074] input: engine InputKey(pad 2, Gamepad_FaceButton_Bottom, pressed) returned 0
+[00:57:01.910][t26074] cmd: "utsplit.hold 2 800 A" -> 1
+[00:57:01.919][t26075] hint[pad 2]: Player 3: hold A to join
+[00:57:02.610][t26149] join: pad 2 held A 700 ms -> P3 reserved (ControllerId 2); picker open (pad's last profile: Guest)
+[00:57:02.610][t26149] overlay: slot 3 page 4 ("Player 3 - who's playing?") depth 1 sel 0
+[00:57:02.612][t26149] overlay: slot 3 join picker open (preselected row 0 = Guest), drawn in P1's view
+[00:57:02.612][t26149] hint[pad 2]: (none)
+[00:57:02.726][t26156] input: pad 2 Gamepad_FaceButton_Bottom (A) released -> ControllerId 2, owner none (no local player) [synthetic via engine InputKey] [swallowed]
+[00:57:02.726][t26156] input: engine InputKey(pad 2, Gamepad_FaceButton_Bottom, released) returned 1
+[00:57:06.910][t26643] cmd: "utsplit.hold 2 100 A"
+[00:57:06.910][t26643] utsplit.hold: pad 2, 100 ms, 1 key(s), via engine InputKey
+[00:57:06.911][t26643] overlay: slot 3 accept row 0 "Guest"
+[00:57:06.911][t26643] join: P3 picked Guest; creating the player on the next tick
+[00:57:06.911][t26643] overlay: slot 3 menu closed (picked: joining)
+[00:57:06.911][t26643] input: pad 2 Gamepad_FaceButton_Bottom (A) pressed -> ControllerId 2, owner none (no local player) [synthetic via engine InputKey] [swallowed]
+[00:57:06.911][t26643] input: engine InputKey(pad 2, Gamepad_FaceButton_Bottom, pressed) returned 1
+[00:57:06.912][t26643] cmd: "utsplit.hold 2 100 A" -> 1
+[00:57:06.918][t26644] profiles: P3 plays as Guest
+[00:57:06.918][t26644] join: pad 2 -> P3 (ControllerId 2) as "Player 3"
+[00:57:06.918][t26644] CreateLocalPlayer(ControllerId=2, bSpawnActor=true) on GameInstance 000002357A873E80 (LAN CLIENT: split-join to the server) ...
+[00:57:06.925][t26644] settings: UpdateActiveSplitscreenType: engine/UT chose 3 -> 4
+[00:57:06.925][t26644] net: SendSplitJoin LP 00000235F69E40C0 (ControllerId slot 3): server connection 0000023588C90000 state 3; net id = P1's (casting-guide style)
+[00:57:06.926][t26644] net: split-join sent (2 of 5 this connection)
+[00:57:06.926][t26644] CreateLocalPlayer(ControllerId=2) returned LP=00000235F69E40C0 PC=0000000000000000 OutError="" NumLocalPlayers=3
+[00:57:06.926][t26644]   LP=00000235F69E40C0 ControllerId=2 ProfileSettings=00000235F3558200
+[00:57:06.926][t26644] pads(add): GameMapsSettings CDO 0000023554667400 bUseSplitscreen=1 bOffsetPlayerGamepadIds 0 -> 0  => P1 = keyboard/mouse + pad 0, pad N -> player N (ControllerId N)
+[00:57:06.929][t26644] profiles: P3 UUTProfileSettings: UT's own 00000235F3558200, P1's 000002355E92CF00 -> duplicate 000002355EC55800 (ApplyAllSettings done); GetProfileSettings() = 000002355EC55800
+[00:57:06.929][t26644] profiles: P3 applied (join): "Player 3" profile obj 000002355EC55800; FOV 100 (ConfigDefaultFOV -, camera -); invert look 0; look sens 1.00 (RightX -1.00 RightY -1.00); auto weapon switch 1
+[00:57:06.930][t26644] P3 JOINED: pad 2, ControllerId 2, LP 00000235F69E40C0, profile Player 3
+[00:57:06.930][t26644] note[P3] (3.0 s): Player 3 joined
+[00:57:06.930][t26644] slot 2: local player 0000000000000000 -> 00000235F69E40C0
+[00:57:06.934][t26645] net: mode 3 players [0 LP 000002357A7320E0 P1 PC 00000235F86E9A00 role 2 npi 0 conn 0000023588C90000] [1 LP 000002357A3010F0 P2 PC 00000235EDAF2740 role 2 npi 1 conn 0000023588C90000] [2 LP 00000235F69E40C0 P3 PC 0000000000000000 role 0 npi 0 conn 0000000000000000]  server connection 0000023588C90000 children 1
+[00:57:06.950][t26645] net: child PC 00000235F6031A80 bound by NetPlayerIndex 2 (child connection 00000235890B0000)
+[00:57:07.023][t26645] net: StatsID not sent for P3 (guest of this PC)
+[00:57:07.036][t26646] net: P3 name "Player 3" sent to the server (ServerChangeName on PC 00000235F6031A80)
+[00:57:07.037][t26646] net: mode 3 players [0 LP 000002357A7320E0 P1 PC 00000235F86E9A00 role 2 npi 0 conn 0000023588C90000] [1 LP 000002357A3010F0 P2 PC 00000235EDAF2740 role 2 npi 1 conn 0000023588C90000] [2 LP 00000235F69E40C0 P3 PC 00000235F6031A80 role 2 npi 2 conn 0000023588C90000]  server connection 0000023588C90000 children 2
+[00:57:07.038][t26646] profiles: PlayerInput 00000235EA102F50 right stick base: X ok sens 1.00, Y ok sens 1.00 invert 0
+[00:57:07.038][t26646] profiles: P3 applied (new PC (travel)): "Player 3" profile obj 000002355EC55800; FOV 100 (ConfigDefaultFOV set, camera set); invert look 0; look sens 1.00 (RightX 1.00 RightY 1.00); auto weapon switch 1
+[00:57:07.040][t26646] controls: P3 applied (new PC (travel)): ApplyInputSettings(obj 000002355EC55800, LP 00000235F69E40C0) -> PC 00000235F6031A80 PlayerInput 00000235EA102F50; UT's (kept) table; crouch hold (0 pad mapping(s) -> ToggleCrouch, 0 restored); GameActions: Jump=A Crouch=L3 SingleTapDodge=Down Slide=-- Fire=RT AltFire=LT NextWeapon=LB PrevWeapon=RB BestWeapon=-- ToggleWepaonWheel=Up ThrowWeapon=-- ActivateSpecial=-- ShowScores=Back ComsMenu=B RequestRally=Y DropCarriedObject=-- FeignDeath=-- Taunt1=Left Taunt2=Right GroupTaunt=Down
+[00:57:07.040][t26646] controls: P3 deadzone 0.25 on both sticks (PlayerInput 00000235EA102F50; Gamepad_LeftX now 0.25)
+[00:57:07.041][t26646] input: pad 2 Gamepad_FaceButton_Bottom (A) released -> ControllerId 2, owner P3 [synthetic via engine InputKey]
+[00:57:07.041][t26646] input: engine InputKey(pad 2, Gamepad_FaceButton_Bottom, released) returned 0
+[00:57:07.044][t26646] overlay: slot 3 HUD=00000235F87A8B20 Canvas=000002357BA45800 (PPO 976) ClipX=1280 ClipY=360
+[00:57:11.083][t27062] heartbeat: paused=0 NumLocalPlayers=3 withPawn=2 match=InProgress ids=[0 1 2 -1] padOffset=0
+[00:57:11.910][t27156] cmd: "utsplit.players"
+[00:57:11.910][t27156] players: P1 used=1 missing=0 ControllerId=0 LP=000002357A7320E0 profile=Player 1 reserved=0
+[00:57:11.911][t27156] players: P2 used=1 missing=0 ControllerId=1 LP=000002357A3010F0 profile=Player 2 reserved=0
+[00:57:11.911][t27156] players: P3 used=1 missing=0 ControllerId=2 LP=00000235F69E40C0 profile=Player 3 reserved=0
+[00:57:11.912][t27156] players: P4 used=0 missing=0 ControllerId=0 LP=0000000000000000 profile=- reserved=0
+[00:57:11.912][t27156] cmd: "utsplit.players" -> 1
+[00:57:11.936][t27159] slot 2: no pawn 5016 ms after joining an in-progress match; ServerRestartPlayer
+[00:57:11.936][t27159] net: ServerRestartPlayer via RPC (client) on PC 00000235F6031A80
+[00:57:11.959][t27161] slot 2 (ControllerId 2): pawn 0000000000000000 -> 00000235E718C040 (PC=00000235F6031A80)
+[00:57:16.910][t27582] cmd: "utsplit.net"
+[00:57:16.913][t27582] net: mode 3, ready 1, offsets 1, joins sent 2/5
+[00:57:16.914][t27582] net: mode 3 players [0 LP 000002357A7320E0 P1 PC 00000235F86E9A00 role 2 npi 0 conn 0000023588C90000] [1 LP 000002357A3010F0 P2 PC 00000235EDAF2740 role 2 npi 1 conn 0000023588C90000] [2 LP 00000235F69E40C0 P3 PC 00000235F6031A80 role 2 npi 2 conn 0000023588C90000]  server connection 0000023588C90000 children 2
+[00:57:16.915][t27582] cmd: "utsplit.net" -> 1
+[00:57:21.089][t27940] heartbeat: paused=0 NumLocalPlayers=3 withPawn=3 match=InProgress ids=[0 1 2 -1] padOffset=0
+[00:57:21.910][t28018] cmd: "utsplit.net"
+[00:57:21.910][t28018] net: mode 3, ready 1, offsets 1, joins sent 2/5
+[00:57:21.911][t28018] net: mode 3 players [0 LP 000002357A7320E0 P1 PC 00000235F86E9A00 role 2 npi 0 conn 0000023588C90000] [1 LP 000002357A3010F0 P2 PC 00000235EDAF2740 role 2 npi 1 conn 0000023588C90000] [2 LP 00000235F69E40C0 P3 PC 00000235F6031A80 role 2 npi 2 conn 0000023588C90000]  server connection 0000023588C90000 children 2
+[00:57:21.911][t28018] cmd: "utsplit.net" -> 1
+[00:57:26.905][t28494] cmd: "utsplit.shot"
+[00:57:26.905][t28494] Screenshot requested (args "")
+[00:57:26.906][t28494] cmd: "utsplit.shot" -> 1
+[00:57:27.772][t28550] slot 0 (ControllerId 0): pawn 00000235E7D68080 -> 0000000000000000 (PC=00000235F86E9A00)
+[00:57:31.087][t28838] heartbeat: paused=0 NumLocalPlayers=3 withPawn=2 match=InProgress ids=[0 1 2 -1] padOffset=0
+[00:57:31.916][t28924] cmd: "utsplit.hold 1 100 Start"
+[00:57:31.916][t28924] utsplit.hold: pad 1, 100 ms, 1 key(s), via engine InputKey
+[00:57:31.918][t28924] input: pad 1 Start swallowed for P2 (UT's menu stays P1's)
+[00:57:31.918][t28924] overlay: slot 2 page 0 ("Player 2") depth 1 sel 0
+[00:57:31.918][t28924] overlay: slot 2 menu opened (Start)
+[00:57:31.918][t28924] input: pad 1 Gamepad_Special_Right (Start) pressed -> ControllerId 1, owner P2 [synthetic via engine InputKey] [swallowed]
+[00:57:31.918][t28924] input: engine InputKey(pad 1, Gamepad_Special_Right, pressed) returned 1
+[00:57:31.918][t28924] cmd: "utsplit.hold 1 100 Start" -> 1
+[00:57:32.020][t28934] input: pad 1 Gamepad_Special_Right (Start) released -> ControllerId 1, owner P2 [synthetic via engine InputKey] [swallowed]
+[00:57:32.020][t28934] input: engine InputKey(pad 1, Gamepad_Special_Right, released) returned 1
+[00:57:35.038][t29211] slot 0 (ControllerId 0): pawn 0000000000000000 -> 000002359D2250B0 (PC=00000235F86E9A00)
+[00:57:36.916][t29345] cmd: "utsplit.hold 1 100 DPad_Down"
+[00:57:36.916][t29345] utsplit.hold: pad 1, 100 ms, 1 key(s), via engine InputKey
+[00:57:36.917][t29345] overlay: slot 2 down row 0 -> 1 ("Controls")
+[00:57:36.917][t29345] input: pad 1 Gamepad_DPad_Down (Down) pressed -> ControllerId 1, owner P2 [synthetic via engine InputKey] [swallowed]
+[00:57:36.917][t29345] input: engine InputKey(pad 1, Gamepad_DPad_Down, pressed) returned 1
+[00:57:36.917][t29345] cmd: "utsplit.hold 1 100 DPad_Down" -> 1
+[00:57:37.017][t29354] input: pad 1 Gamepad_DPad_Down (Down) released -> ControllerId 1, owner P2 [synthetic via engine InputKey]
+[00:57:37.018][t29354] input: engine InputKey(pad 1, Gamepad_DPad_Down, released) returned 0
+[00:57:41.082][t29702] heartbeat: paused=0 NumLocalPlayers=3 withPawn=3 match=InProgress ids=[0 1 2 -1] padOffset=0
+[00:57:41.916][t29767] cmd: "utsplit.hold 1 100 DPad_Down"
+[00:57:41.916][t29767] utsplit.hold: pad 1, 100 ms, 1 key(s), via engine InputKey
+[00:57:41.917][t29767] overlay: slot 2 down row 1 -> 2 ("Profile: Player 2")
+[00:57:41.917][t29767] input: pad 1 Gamepad_DPad_Down (Down) pressed -> ControllerId 1, owner P2 [synthetic via engine InputKey] [swallowed]
+[00:57:41.917][t29767] input: engine InputKey(pad 1, Gamepad_DPad_Down, pressed) returned 1
+[00:57:41.917][t29767] cmd: "utsplit.hold 1 100 DPad_Down" -> 1
+[00:57:42.019][t29775] input: pad 1 Gamepad_DPad_Down (Down) released -> ControllerId 1, owner P2 [synthetic via engine InputKey]
+[00:57:42.020][t29775] input: engine InputKey(pad 1, Gamepad_DPad_Down, released) returned 0
+[00:57:43.915][t29931] slot 0 (ControllerId 0): pawn 000002359D2250B0 -> 0000000000000000 (PC=00000235F86E9A00)
+[00:57:46.911][t30180] cmd: "utsplit.hold 1 100 DPad_Down"
+[00:57:46.911][t30180] utsplit.hold: pad 1, 100 ms, 1 key(s), via engine InputKey
+[00:57:46.913][t30180] overlay: slot 2 down row 2 -> 4 ("Suicide")
+[00:57:46.914][t30180] input: pad 1 Gamepad_DPad_Down (Down) pressed -> ControllerId 1, owner P2 [synthetic via engine InputKey] [swallowed]
+[00:57:46.914][t30180] input: engine InputKey(pad 1, Gamepad_DPad_Down, pressed) returned 1
+[00:57:46.914][t30180] cmd: "utsplit.hold 1 100 DPad_Down" -> 1
+[00:57:47.018][t30192] input: pad 1 Gamepad_DPad_Down (Down) released -> ControllerId 1, owner P2 [synthetic via engine InputKey]
+[00:57:47.018][t30192] input: engine InputKey(pad 1, Gamepad_DPad_Down, released) returned 0
+[00:57:51.038][t30584] slot 0 (ControllerId 0): pawn 0000000000000000 -> 000002359D31E020 (PC=00000235F86E9A00)
+[00:57:51.081][t30587] heartbeat: paused=0 NumLocalPlayers=3 withPawn=3 match=InProgress ids=[0 1 2 -1] padOffset=0
+[00:57:51.919][t30654] cmd: "utsplit.hold 1 100 A"
+[00:57:51.919][t30654] utsplit.hold: pad 1, 100 ms, 1 key(s), via engine InputKey
+[00:57:51.920][t30654] overlay: slot 2 accept row 4 "Suicide"
+[00:57:51.920][t30654] overlay: slot 2 Suicide (PC=00000235EDAF2740)
+[00:57:51.920][t30654] net: ServerSuicide via RPC (client) on PC 00000235EDAF2740
+[00:57:51.921][t30654] overlay: slot 2 menu closed (Suicide)
+[00:57:51.921][t30654] input: pad 1 Gamepad_FaceButton_Bottom (A) pressed -> ControllerId 1, owner P2 [synthetic via engine InputKey] [swallowed]
+[00:57:51.921][t30654] input: engine InputKey(pad 1, Gamepad_FaceButton_Bottom, pressed) returned 1
+[00:57:51.921][t30654] cmd: "utsplit.hold 1 100 A" -> 1
+[00:57:51.964][t30656] slot 1 (ControllerId 1): pawn 00000235E7AF8080 -> 0000000000000000 (PC=00000235EDAF2740)
+[00:57:52.042][t30659] input: pad 1 Gamepad_FaceButton_Bottom (A) released -> ControllerId 1, owner P2 [synthetic via engine InputKey]
+[00:57:52.042][t30659] input: engine InputKey(pad 1, Gamepad_FaceButton_Bottom, released) returned 0
+[00:57:56.908][t31057] cmd: "utsplit.net"
+[00:57:56.909][t31057] net: mode 3, ready 1, offsets 1, joins sent 2/5
+[00:57:56.912][t31057] net: mode 3 players [0 LP 000002357A7320E0 P1 PC 00000235F86E9A00 role 2 npi 0 conn 0000023588C90000] [1 LP 000002357A3010F0 P2 PC 00000235EDAF2740 role 2 npi 1 conn 0000023588C90000] [2 LP 00000235F69E40C0 P3 PC 00000235F6031A80 role 2 npi 2 conn 0000023588C90000]  server connection 0000023588C90000 children 2
+[00:57:56.912][t31057] cmd: "utsplit.net" -> 1
+[00:57:59.039][t31235] slot 1 (ControllerId 1): pawn 0000000000000000 -> 00000235F2CE8080 (PC=00000235EDAF2740)
+[00:58:01.085][t31405] heartbeat: paused=0 NumLocalPlayers=3 withPawn=3 match=InProgress ids=[0 1 2 -1] padOffset=0
+[00:58:01.906][t31476] cmd: "utsplit.net"
+[00:58:01.907][t31476] net: mode 3, ready 1, offsets 1, joins sent 2/5
+[00:58:01.908][t31476] net: mode 3 players [0 LP 000002357A7320E0 P1 PC 00000235F86E9A00 role 2 npi 0 conn 0000023588C90000] [1 LP 000002357A3010F0 P2 PC 00000235EDAF2740 role 2 npi 1 conn 0000023588C90000] [2 LP 00000235F69E40C0 P3 PC 00000235F6031A80 role 2 npi 2 conn 0000023588C90000]  server connection 0000023588C90000 children 2
+[00:58:01.908][t31476] cmd: "utsplit.net" -> 1
+[00:58:06.912][t31880] cmd: "utsplit.net"
+[00:58:06.912][t31880] net: mode 3, ready 1, offsets 1, joins sent 2/5
+[00:58:06.913][t31880] net: mode 3 players [0 LP 000002357A7320E0 P1 PC 00000235F86E9A00 role 2 npi 0 conn 0000023588C90000] [1 LP 000002357A3010F0 P2 PC 00000235EDAF2740 role 2 npi 1 conn 0000023588C90000] [2 LP 00000235F69E40C0 P3 PC 00000235F6031A80 role 2 npi 2 conn 0000023588C90000]  server connection 0000023588C90000 children 2
+[00:58:06.913][t31880] cmd: "utsplit.net" -> 1
+[00:58:09.813][t32129] slot 2 (ControllerId 2): pawn 00000235E718C040 -> 0000000000000000 (PC=00000235F6031A80)
+[00:58:11.085][t32237] heartbeat: paused=0 NumLocalPlayers=3 withPawn=2 match=InProgress ids=[0 1 2 -1] padOffset=0
+[00:58:11.916][t32304] cmd: "utsplit.net"
+[00:58:11.916][t32304] net: mode 3, ready 1, offsets 1, joins sent 2/5
+[00:58:11.917][t32304] net: mode 3 players [0 LP 000002357A7320E0 P1 PC 00000235F86E9A00 role 2 npi 0 conn 0000023588C90000] [1 LP 000002357A3010F0 P2 PC 00000235EDAF2740 role 2 npi 1 conn 0000023588C90000] [2 LP 00000235F69E40C0 P3 PC 00000235F6031A80 role 2 npi 2 conn 0000023588C90000]  server connection 0000023588C90000 children 2
+[00:58:11.917][t32304] cmd: "utsplit.net" -> 1
+[00:58:16.912][t32728] cmd: "utsplit.net"
+[00:58:16.912][t32728] net: mode 3, ready 1, offsets 1, joins sent 2/5
+[00:58:16.913][t32728] net: mode 3 players [0 LP 000002357A7320E0 P1 PC 00000235F86E9A00 role 2 npi 0 conn 0000023588C90000] [1 LP 000002357A3010F0 P2 PC 00000235EDAF2740 role 2 npi 1 conn 0000023588C90000] [2 LP 00000235F69E40C0 P3 PC 00000235F6031A80 role 2 npi 2 conn 0000023588C90000]  server connection 0000023588C90000 children 2
+[00:58:16.913][t32728] cmd: "utsplit.net" -> 1
+[00:58:17.029][t32737] slot 2 (ControllerId 2): pawn 0000000000000000 -> 00000235E74C50B0 (PC=00000235F6031A80)
+[00:58:21.084][t33078] heartbeat: paused=0 NumLocalPlayers=3 withPawn=3 match=InProgress ids=[0 1 2 -1] padOffset=0
+[00:58:21.912][t33156] cmd: "utsplit.net"
+[00:58:21.912][t33156] net: mode 3, ready 1, offsets 1, joins sent 2/5
+[00:58:21.913][t33156] net: mode 3 players [0 LP 000002357A7320E0 P1 PC 00000235F86E9A00 role 2 npi 0 conn 0000023588C90000] [1 LP 000002357A3010F0 P2 PC 00000235EDAF2740 role 2 npi 1 conn 0000023588C90000] [2 LP 00000235F69E40C0 P3 PC 00000235F6031A80 role 2 npi 2 conn 0000023588C90000]  server connection 0000023588C90000 children 2
+[00:58:21.913][t33156] cmd: "utsplit.net" -> 1
+[00:58:23.775][t33328] slot 1 (ControllerId 1): pawn 00000235F2CE8080 -> 0000000000000000 (PC=00000235EDAF2740)
+[00:58:26.905][t33635] cmd: "utsplit.net"
+[00:58:26.905][t33635] net: mode 3, ready 1, offsets 1, joins sent 2/5
+[00:58:26.906][t33635] net: mode 3 players [0 LP 000002357A7320E0 P1 PC 00000235F86E9A00 role 2 npi 0 conn 0000023588C90000] [1 LP 000002357A3010F0 P2 PC 00000235EDAF2740 role 2 npi 1 conn 0000023588C90000] [2 LP 00000235F69E40C0 P3 PC 00000235F6031A80 role 2 npi 2 conn 0000023588C90000]  server connection 0000023588C90000 children 2
+[00:58:26.906][t33635] cmd: "utsplit.net" -> 1
+[00:58:31.029][t34065] slot 1 (ControllerId 1): pawn 0000000000000000 -> 00000235F3A99070 (PC=00000235EDAF2740)
+[00:58:31.076][t34070] heartbeat: paused=0 NumLocalPlayers=3 withPawn=3 match=InProgress ids=[0 1 2 -1] padOffset=0
+[00:58:31.910][t34144] cmd: "utsplit.net"
+[00:58:31.910][t34144] net: mode 3, ready 1, offsets 1, joins sent 2/5
+[00:58:31.911][t34144] net: mode 3 players [0 LP 000002357A7320E0 P1 PC 00000235F86E9A00 role 2 npi 0 conn 0000023588C90000] [1 LP 000002357A3010F0 P2 PC 00000235EDAF2740 role 2 npi 1 conn 0000023588C90000] [2 LP 00000235F69E40C0 P3 PC 00000235F6031A80 role 2 npi 2 conn 0000023588C90000]  server connection 0000023588C90000 children 2
+[00:58:31.911][t34144] cmd: "utsplit.net" -> 1
+[00:58:36.916][t34589] cmd: "utsplit.net"
+[00:58:36.916][t34589] net: mode 3, ready 1, offsets 1, joins sent 2/5
+[00:58:36.918][t34589] net: mode 3 players [0 LP 000002357A7320E0 P1 PC 00000235F86E9A00 role 2 npi 0 conn 0000023588C90000] [1 LP 000002357A3010F0 P2 PC 00000235EDAF2740 role 2 npi 1 conn 0000023588C90000] [2 LP 00000235F69E40C0 P3 PC 00000235F6031A80 role 2 npi 2 conn 0000023588C90000]  server connection 0000023588C90000 children 2
+[00:58:36.918][t34589] cmd: "utsplit.net" -> 1
+[00:58:41.082][t35021] heartbeat: paused=0 NumLocalPlayers=3 withPawn=3 match=InProgress ids=[0 1 2 -1] padOffset=0
+[00:58:41.911][t35093] cmd: "utsplit.net"
+[00:58:41.911][t35093] net: mode 3, ready 1, offsets 1, joins sent 2/5
+[00:58:41.912][t35093] net: mode 3 players [0 LP 000002357A7320E0 P1 PC 00000235F86E9A00 role 2 npi 0 conn 0000023588C90000] [1 LP 000002357A3010F0 P2 PC 00000235EDAF2740 role 2 npi 1 conn 0000023588C90000] [2 LP 00000235F69E40C0 P3 PC 00000235F6031A80 role 2 npi 2 conn 0000023588C90000]  server connection 0000023588C90000 children 2
+[00:58:41.913][t35093] cmd: "utsplit.net" -> 1
+[00:58:46.907][t35552] cmd: "utsplit.net"
+[00:58:46.907][t35552] net: mode 3, ready 1, offsets 1, joins sent 2/5
+[00:58:46.908][t35552] net: mode 3 players [0 LP 000002357A7320E0 P1 PC 00000235F86E9A00 role 2 npi 0 conn 0000023588C90000] [1 LP 000002357A3010F0 P2 PC 00000235EDAF2740 role 2 npi 1 conn 0000023588C90000] [2 LP 00000235F69E40C0 P3 PC 00000235F6031A80 role 2 npi 2 conn 0000023588C90000]  server connection 0000023588C90000 children 2
+[00:58:46.908][t35552] cmd: "utsplit.net" -> 1
+[00:58:51.080][t35940] heartbeat: paused=0 NumLocalPlayers=3 withPawn=3 match=InProgress ids=[0 1 2 -1] padOffset=0
+[00:58:51.906][t36039] cmd: "utsplit.net"
+[00:58:51.906][t36039] net: mode 3, ready 1, offsets 1, joins sent 2/5
+[00:58:51.907][t36039] net: mode 3 players [0 LP 000002357A7320E0 P1 PC 00000235F86E9A00 role 2 npi 0 conn 0000023588C90000] [1 LP 000002357A3010F0 P2 PC 00000235EDAF2740 role 2 npi 1 conn 0000023588C90000] [2 LP 00000235F69E40C0 P3 PC 00000235F6031A80 role 2 npi 2 conn 0000023588C90000]  server connection 0000023588C90000 children 2
+[00:58:51.907][t36039] cmd: "utsplit.net" -> 1
+[00:58:56.907][t36609] cmd: "utsplit.net"
+[00:58:56.907][t36609] net: mode 3, ready 1, offsets 1, joins sent 2/5
+[00:58:56.908][t36609] net: mode 3 players [0 LP 000002357A7320E0 P1 PC 00000235F86E9A00 role 2 npi 0 conn 0000023588C90000] [1 LP 000002357A3010F0 P2 PC 00000235EDAF2740 role 2 npi 1 conn 0000023588C90000] [2 LP 00000235F69E40C0 P3 PC 00000235F6031A80 role 2 npi 2 conn 0000023588C90000]  server connection 0000023588C90000 children 2
+[00:58:56.908][t36609] cmd: "utsplit.net" -> 1
+[00:59:01.082][t37110] heartbeat: paused=0 NumLocalPlayers=3 withPawn=3 match=InProgress ids=[0 1 2 -1] padOffset=0
+[00:59:01.907][t37209] cmd: "utsplit.net"
+[00:59:01.907][t37209] net: mode 3, ready 1, offsets 1, joins sent 2/5
+[00:59:01.908][t37209] net: mode 3 players [0 LP 000002357A7320E0 P1 PC 00000235F86E9A00 role 2 npi 0 conn 0000023588C90000] [1 LP 000002357A3010F0 P2 PC 00000235EDAF2740 role 2 npi 1 conn 0000023588C90000] [2 LP 00000235F69E40C0 P3 PC 00000235F6031A80 role 2 npi 2 conn 0000023588C90000]  server connection 0000023588C90000 children 2
+[00:59:01.908][t37209] cmd: "utsplit.net" -> 1
+[00:59:04.223][t37486] input: pad 0 Gamepad_LeftX centered (-0.01) -> ControllerId 0, owner P1
+[00:59:04.223][t37486] input: pad 0 Gamepad_LeftY centered (-0.08) -> ControllerId 0, owner P1
+[00:59:04.240][t37488] input: pad 0 Gamepad_LeftY active (-0.37) -> ControllerId 0, owner P1
+[00:59:04.240][t37488] input: pad 0 Gamepad_LeftStick_Down (LS-Down) pressed -> ControllerId 0, owner P1
+[00:59:04.415][t37509] input: pad 0 Gamepad_LeftStick_Right (LS-Right) pressed -> ControllerId 0, owner P1
+[00:59:04.431][t37511] input: pad 0 Gamepad_LeftX active (0.33) -> ControllerId 0, owner P1
+[00:59:04.657][t37538] input: pad 0 Gamepad_LeftY centered (-0.28) -> ControllerId 0, owner P1
+[00:59:04.673][t37540] input: pad 0 Gamepad_LeftStick_Down (LS-Down) released -> ControllerId 0, owner P1
+[00:59:04.774][t37552] input: pad 0 Gamepad_LeftX centered (0.21) -> ControllerId 0, owner P1
+[00:59:04.774][t37552] input: pad 0 Gamepad_LeftStick_Right (LS-Right) released -> ControllerId 0, owner P1
+[00:59:05.048][t37585] input: pad 0 Gamepad_RightTrigger (RT) pressed -> ControllerId 0, owner P1
+[00:59:05.057][t37586] input: pad 0 Gamepad_RightTriggerAxis active (0.45) -> ControllerId 0, owner P1
+[00:59:05.173][t37600] input: pad 0 Gamepad_RightTriggerAxis centered (0.25) -> ControllerId 0, owner P1
+[00:59:05.181][t37601] input: pad 0 Gamepad_RightTrigger (RT) released -> ControllerId 0, owner P1
+[00:59:05.331][t37619] input: pad 0 Gamepad_LeftStick_Down (LS-Down) pressed -> ControllerId 0, owner P1
+[00:59:05.340][t37620] input: pad 0 Gamepad_LeftY active (-0.31) -> ControllerId 0, owner P1
+[00:59:05.340][t37620] input: pad 0 Gamepad_LeftStick_Left (LS-Left) pressed -> ControllerId 0, owner P1
+[00:59:05.348][t37621] input: pad 0 Gamepad_LeftX active (-0.39) -> ControllerId 0, owner P1
+[00:59:05.540][t37644] input: pad 0 Gamepad_LeftY centered (-0.22) -> ControllerId 0, owner P1
+[00:59:05.540][t37644] input: pad 0 Gamepad_LeftStick_Down (LS-Down) released -> ControllerId 0, owner P1
+[00:59:05.549][t37645] input: pad 0 Gamepad_LeftX centered (-0.18) -> ControllerId 0, owner P1
+[00:59:05.549][t37645] input: pad 0 Gamepad_LeftStick_Left (LS-Left) released -> ControllerId 0, owner P1
+[00:59:05.649][t37657] input: pad 0 Gamepad_LeftStick_Down (LS-Down) pressed -> ControllerId 0, owner P1
+[00:59:05.656][t37658] input: pad 0 Gamepad_LeftY active (-0.39) -> ControllerId 0, owner P1
+[00:59:05.799][t37675] input: pad 0 Gamepad_LeftY centered (-0.21) -> ControllerId 0, owner P1
+[00:59:05.799][t37675] input: pad 0 Gamepad_LeftStick_Down (LS-Down) released -> ControllerId 0, owner P1
+[00:59:05.923][t37690] input: pad 0 Gamepad_LeftStick_Right (LS-Right) pressed -> ControllerId 0, owner P1
+[00:59:05.932][t37691] input: pad 0 Gamepad_LeftX active (0.39) -> ControllerId 0, owner P1
+[00:59:06.115][t37713] input: pad 0 Gamepad_LeftX centered (0.26) -> ControllerId 0, owner P1
+[00:59:06.123][t37714] input: pad 0 Gamepad_LeftStick_Right (LS-Right) released -> ControllerId 0, owner P1
+[00:59:06.247][t37729] input: pad 0 Gamepad_LeftY active (0.35) -> ControllerId 0, owner P1
+[00:59:06.249][t37729] input: pad 0 Gamepad_LeftStick_Up (LS-Up) pressed -> ControllerId 0, owner P1
+[00:59:06.457][t37754] input: pad 0 Gamepad_LeftStick_Right (LS-Right) pressed -> ControllerId 0, owner P1
+[00:59:06.465][t37755] input: pad 0 Gamepad_LeftX active (0.31) -> ControllerId 0, owner P1
+[00:59:06.832][t37799] input: pad 0 Gamepad_LeftY centered (0.30) -> ControllerId 0, owner P1
+[00:59:06.865][t37803] input: pad 0 Gamepad_LeftStick_Up (LS-Up) released -> ControllerId 0, owner P1
+[00:59:06.908][t37809] cmd: "utsplit.net"
+[00:59:06.908][t37809] net: mode 3, ready 1, offsets 1, joins sent 2/5
+[00:59:06.909][t37809] net: mode 3 players [0 LP 000002357A7320E0 P1 PC 00000235F86E9A00 role 2 npi 0 conn 0000023588C90000] [1 LP 000002357A3010F0 P2 PC 00000235EDAF2740 role 2 npi 1 conn 0000023588C90000] [2 LP 00000235F69E40C0 P3 PC 00000235F6031A80 role 2 npi 2 conn 0000023588C90000]  server connection 0000023588C90000 children 2
+[00:59:06.909][t37809] cmd: "utsplit.net" -> 1
+[00:59:06.939][t37812] input: pad 0 Gamepad_LeftX centered (0.17) -> ControllerId 0, owner P1
+[00:59:06.939][t37812] input: pad 0 Gamepad_LeftStick_Right (LS-Right) released -> ControllerId 0, owner P1
+[00:59:08.917][t38050] slot 2 (ControllerId 2): pawn 00000235E74C50B0 -> 0000000000000000 (PC=00000235F6031A80)
+[00:59:11.083][t38310] heartbeat: paused=0 NumLocalPlayers=3 withPawn=2 match=InProgress ids=[0 1 2 -1] padOffset=0
+[00:59:11.908][t38409] cmd: "utsplit.net"
+[00:59:11.908][t38409] net: mode 3, ready 1, offsets 1, joins sent 2/5
+[00:59:11.909][t38409] net: mode 3 players [0 LP 000002357A7320E0 P1 PC 00000235F86E9A00 role 2 npi 0 conn 0000023588C90000] [1 LP 000002357A3010F0 P2 PC 00000235EDAF2740 role 2 npi 1 conn 0000023588C90000] [2 LP 00000235F69E40C0 P3 PC 00000235F6031A80 role 2 npi 2 conn 0000023588C90000]  server connection 0000023588C90000 children 2
+[00:59:11.909][t38409] cmd: "utsplit.net" -> 1
+[00:59:16.029][t38903] slot 2 (ControllerId 2): pawn 0000000000000000 -> 000002359D3A50B0 (PC=00000235F6031A80)
+[00:59:16.909][t39009] cmd: "utsplit.net"
+[00:59:16.909][t39009] net: mode 3, ready 1, offsets 1, joins sent 2/5
+[00:59:16.909][t39009] net: mode 3 players [0 LP 000002357A7320E0 P1 PC 00000235F86E9A00 role 2 npi 0 conn 0000023588C90000] [1 LP 000002357A3010F0 P2 PC 00000235EDAF2740 role 2 npi 1 conn 0000023588C90000] [2 LP 00000235F69E40C0 P3 PC 00000235F6031A80 role 2 npi 2 conn 0000023588C90000]  server connection 0000023588C90000 children 2
+[00:59:16.909][t39009] cmd: "utsplit.net" -> 1
+[00:59:21.084][t39510] heartbeat: paused=0 NumLocalPlayers=3 withPawn=3 match=InProgress ids=[0 1 2 -1] padOffset=0
+[00:59:21.908][t39609] cmd: "utsplit.net"
+[00:59:21.908][t39609] net: mode 3, ready 1, offsets 1, joins sent 2/5
+[00:59:21.910][t39609] net: mode 3 players [0 LP 000002357A7320E0 P1 PC 00000235F86E9A00 role 2 npi 0 conn 0000023588C90000] [1 LP 000002357A3010F0 P2 PC 00000235EDAF2740 role 2 npi 1 conn 0000023588C90000] [2 LP 00000235F69E40C0 P3 PC 00000235F6031A80 role 2 npi 2 conn 0000023588C90000]  server connection 0000023588C90000 children 2
+[00:59:21.910][t39609] cmd: "utsplit.net" -> 1
+[00:59:26.912][t40119] cmd: "utsplit.net"
+[00:59:26.912][t40119] net: mode 3, ready 1, offsets 1, joins sent 2/5
+[00:59:26.913][t40119] net: mode 3 players [0 LP 000002357A7320E0 P1 PC 00000235F86E9A00 role 2 npi 0 conn 0000023588C90000] [1 LP 000002357A3010F0 P2 PC 00000235EDAF2740 role 2 npi 1 conn 0000023588C90000] [2 LP 00000235F69E40C0 P3 PC 00000235F6031A80 role 2 npi 2 conn 0000023588C90000]  server connection 0000023588C90000 children 2
+[00:59:26.913][t40119] cmd: "utsplit.net" -> 1
+[00:59:31.079][t40617] heartbeat: paused=0 NumLocalPlayers=3 withPawn=3 match=InProgress ids=[0 1 2 -1] padOffset=0
+[00:59:31.904][t40716] cmd: "utsplit.net"
+[00:59:31.904][t40716] net: mode 3, ready 1, offsets 1, joins sent 2/5
+[00:59:31.905][t40716] net: mode 3 players [0 LP 000002357A7320E0 P1 PC 00000235F86E9A00 role 2 npi 0 conn 0000023588C90000] [1 LP 000002357A3010F0 P2 PC 00000235EDAF2740 role 2 npi 1 conn 0000023588C90000] [2 LP 00000235F69E40C0 P3 PC 00000235F6031A80 role 2 npi 2 conn 0000023588C90000]  server connection 0000023588C90000 children 2
+[00:59:31.905][t40716] cmd: "utsplit.net" -> 1
+[00:59:36.905][t41316] cmd: "utsplit.net"
+[00:59:36.905][t41316] net: mode 3, ready 1, offsets 1, joins sent 2/5
+[00:59:36.905][t41316] net: mode 3 players [0 LP 000002357A7320E0 P1 PC 00000235F86E9A00 role 2 npi 0 conn 0000023588C90000] [1 LP 000002357A3010F0 P2 PC 00000235EDAF2740 role 2 npi 1 conn 0000023588C90000] [2 LP 00000235F69E40C0 P3 PC 00000235F6031A80 role 2 npi 2 conn 0000023588C90000]  server connection 0000023588C90000 children 2
+[00:59:36.905][t41316] cmd: "utsplit.net" -> 1
+[00:59:41.080][t41817] heartbeat: paused=0 NumLocalPlayers=3 withPawn=3 match=InProgress ids=[0 1 2 -1] padOffset=0
+[00:59:41.904][t41916] cmd: "utsplit.net"
+[00:59:41.904][t41916] net: mode 3, ready 1, offsets 1, joins sent 2/5
+[00:59:41.906][t41916] net: mode 3 players [0 LP 000002357A7320E0 P1 PC 00000235F86E9A00 role 2 npi 0 conn 0000023588C90000] [1 LP 000002357A3010F0 P2 PC 00000235EDAF2740 role 2 npi 1 conn 0000023588C90000] [2 LP 00000235F69E40C0 P3 PC 00000235F6031A80 role 2 npi 2 conn 0000023588C90000]  server connection 0000023588C90000 children 2
+[00:59:41.906][t41916] cmd: "utsplit.net" -> 1
+[00:59:45.947][t42399] match state: InProgress -> WaitingTravel
+[00:59:45.947][t42399] match: not in progress (GameState=00000235F3AB6700)
+[00:59:46.906][t42514] cmd: "utsplit.net"
+[00:59:46.907][t42514] net: mode 3, ready 1, offsets 1, joins sent 2/5
+[00:59:46.907][t42514] net: mode 3 players [0 LP 000002357A7320E0 P1 PC 00000235F86E9A00 role 2 npi 0 conn 0000023588C90000] [1 LP 000002357A3010F0 P2 PC 00000235EDAF2740 role 2 npi 1 conn 0000023588C90000] [2 LP 00000235F69E40C0 P3 PC 00000235F6031A80 role 2 npi 2 conn 0000023588C90000]  server connection 0000023588C90000 children 2
+[00:59:46.908][t42514] cmd: "utsplit.net" -> 1
+[00:59:51.078][t43014] heartbeat: paused=0 NumLocalPlayers=3 withPawn=3 match=waiting ids=[0 1 2 -1] padOffset=0
+[00:59:51.903][t43113] cmd: "utsplit.net"
+[00:59:51.903][t43113] net: mode 3, ready 1, offsets 1, joins sent 2/5
+[00:59:51.904][t43113] net: mode 3 players [0 LP 000002357A7320E0 P1 PC 00000235F86E9A00 role 2 npi 0 conn 0000023588C90000] [1 LP 000002357A3010F0 P2 PC 00000235EDAF2740 role 2 npi 1 conn 0000023588C90000] [2 LP 00000235F69E40C0 P3 PC 00000235F6031A80 role 2 npi 2 conn 0000023588C90000]  server connection 0000023588C90000 children 2
+[00:59:51.904][t43113] cmd: "utsplit.net" -> 1
+[00:59:53.161][t43114] World changed 000002356F3F1640 -> 00000235F68960A0 (NumLocalPlayers=3)
+[00:59:53.161][t43114] travel: auto start re-armed (start=1); scripted commands held until the match is in progress
+[00:59:53.161][t43114] net: server connection 000002358B5A0000; split-join budget 2 of 5 used
+[00:59:53.161][t43114] net: mode 3 players [0 LP 000002357A7320E0 P1 PC 00000235F6D63990 role 3 npi 0 conn 0000000000000000] [1 LP 000002357A3010F0 P2 PC 0000023596A65950 role 3 npi 1 conn 0000000000000000] [2 LP 00000235F69E40C0 P3 PC 000002355E938100 role 3 npi 2 conn 0000000000000000]  server connection 000002358B5A0000 children 0
+[00:59:53.161][t43114] players: world 000002356F3F1640 -> 00000235F68960A0 (game)
+[00:59:53.161][t43114] profiles: P2 applied (new PC (travel)): "Player 2" profile obj 0000023574949E00; FOV 100 (ConfigDefaultFOV -, camera set); invert look 0; look sens 1.00 (RightX -1.00 RightY -1.00); auto weapon switch 1
+[00:59:53.161][t43114] profiles: P3 applied (new PC (travel)): "Player 3" profile obj 000002355EC55800; FOV 100 (ConfigDefaultFOV -, camera set); invert look 0; look sens 1.00 (RightX -1.00 RightY -1.00); auto weapon switch 1
+[00:59:53.161][t43114] slot 0 (ControllerId 0): pawn 000002359D31E020 -> 0000000000000000 (PC=00000235F6D63990)
+[00:59:53.161][t43114] slot 1 (ControllerId 1): pawn 00000235F3A99070 -> 0000000000000000 (PC=0000023596A65950)
+[00:59:53.162][t43114] slot 2 (ControllerId 2): pawn 000002359D3A50B0 -> 0000000000000000 (PC=000002355E938100)
+[00:59:53.186][t43114] net: SendSplitJoin LP 000002357A3010F0 (ControllerId slot 2): server connection 000002358B5A0000 state 3; net id = P1's (casting-guide style)
+[00:59:53.186][t43114] net: SendSplitJoin LP 00000235F69E40C0 (ControllerId slot 3): server connection 000002358B5A0000 state 3; net id = P1's (casting-guide style)
+[00:59:53.211][t43115] net: mode 3 players [0 LP 000002357A7320E0 P1 PC 00000235E98E4D80 role 2 npi 0 conn 000002358B5A0000] [1 LP 000002357A3010F0 P2 PC 0000023596A65950 role 3 npi 1 conn 0000000000000000] [2 LP 00000235F69E40C0 P3 PC 000002355E938100 role 3 npi 2 conn 0000000000000000]  server connection 000002358B5A0000 children 0
+[00:59:53.536][t43116] SetPlayerName(PS=00000235EF254B60, "rebelancap")
+[00:59:53.805][t43116] net(server): PostLogin PC 00000235FD9DC040 "rebelancap" via local player P1
+[00:59:53.805][t43116] SetPlayerName(PS=00000235F7DAF560, "Player2") [local extra player]
+[00:59:53.807][t43116] SetPlayerName(PS=00000235F7DAF560): restored "Player 2"
+[00:59:53.809][t43116] net: StatsID not sent for P2 (guest of this PC)
+[00:59:53.809][t43116] net(server): PostLogin PC 000002356F908080 "Player 2" via local player P2
+[00:59:53.810][t43116] SetPlayerName(PS=00000235F7DA6B40, "Player3") [local extra player]
+[00:59:53.810][t43116] SetPlayerName(PS=00000235F7DA6B40): restored "Player 3"
+[00:59:53.811][t43116] net: StatsID not sent for P3 (guest of this PC)
+[00:59:53.811][t43116] net(server): PostLogin PC 00000235543FF340 "Player 3" via local player P3
+[00:59:54.006][t43117] World changed 00000235F68960A0 -> 0000023572536B40 (NumLocalPlayers=3)
+[00:59:54.006][t43117] travel: auto start re-armed (start=1); scripted commands held until the match is in progress
+[00:59:54.006][t43117] net: net mode 3 -> 0 (standalone)
+[00:59:54.006][t43117] players: world 00000235F68960A0 -> 0000023572536B40 (menu)
+[00:59:54.006][t43117] slot P2 freed (ControllerId 1): back at the main menu
+[00:59:54.006][t43117] slot P3 freed (ControllerId 2): back at the main menu
+[00:59:54.006][t43117] P2 adopted: ControllerId 1, LP 000002357A3010F0
+[00:59:54.006][t43117] P3 adopted: ControllerId 2, LP 00000235F69E40C0
+[00:59:54.030][t43117] profiles: P2 UUTProfileSettings: UT's own 0000023574949E00, P1's 000002355E92CF00 -> duplicate 00000235747CCF00 (ApplyAllSettings done); GetProfileSettings() = 00000235747CCF00
+[00:59:54.030][t43117] profiles: PlayerInput 000002356E96A180 right stick base: X ok sens 1.00, Y ok sens 1.00 invert 0
+[00:59:54.030][t43117] SetPlayerName(PS=00000235F7DAF560, "Player 2") [local extra player]
+[00:59:54.030][t43117] profiles: P2 applied (join): "Player 2" profile obj 00000235747CCF00; FOV 100 (ConfigDefaultFOV set, camera set); invert look 0; look sens 1.00 (RightX 1.00 RightY 1.00); auto weapon switch 1
+[00:59:54.032][t43117] controls: P2 applied (join): ApplyInputSettings(obj 00000235747CCF00, LP 000002357A3010F0) -> PC 000002356F908080 PlayerInput 000002356E96A180; UT's (kept) table; crouch hold (0 pad mapping(s) -> ToggleCrouch, 0 restored); GameActions: Jump=A Crouch=L3 SingleTapDodge=Down Slide=-- Fire=RT AltFire=LT NextWeapon=LB PrevWeapon=RB BestWeapon=-- ToggleWepaonWheel=Up ThrowWeapon=-- ActivateSpecial=-- ShowScores=Back ComsMenu=B RequestRally=Y DropCarriedObject=-- FeignDeath=-- Taunt1=Left Taunt2=Right GroupTaunt=Down
+[00:59:54.032][t43117] controls: P2 deadzone 0.25 on both sticks (PlayerInput 000002356E96A180; Gamepad_LeftX now 0.25)
+[00:59:54.033][t43117] profiles: P3 UUTProfileSettings: UT's own 000002355EC55800, P1's 000002355E92CF00 -> duplicate 0000023568942E00 (ApplyAllSettings done); GetProfileSettings() = 0000023568942E00
+[00:59:54.033][t43117] profiles: PlayerInput 000002356E966280 right stick base: X ok sens 1.00, Y ok sens 1.00 invert 0
+[00:59:54.033][t43117] SetPlayerName(PS=00000235F7DA6B40, "Player 3") [local extra player]
+[00:59:54.034][t43117] profiles: P3 applied (join): "Player 3" profile obj 0000023568942E00; FOV 100 (ConfigDefaultFOV set, camera set); invert look 0; look sens 1.00 (RightX 1.00 RightY 1.00); auto weapon switch 1
+[00:59:54.035][t43117] controls: P3 applied (join): ApplyInputSettings(obj 0000023568942E00, LP 00000235F69E40C0) -> PC 00000235543FF340 PlayerInput 000002356E966280; UT's (kept) table; crouch hold (0 pad mapping(s) -> ToggleCrouch, 0 restored); GameActions: Jump=A Crouch=L3 SingleTapDodge=Down Slide=-- Fire=RT AltFire=LT NextWeapon=LB PrevWeapon=RB BestWeapon=-- ToggleWepaonWheel=Up ThrowWeapon=-- ActivateSpecial=-- ShowScores=Back ComsMenu=B RequestRally=Y DropCarriedObject=-- FeignDeath=-- Taunt1=Left Taunt2=Right GroupTaunt=Down
+[00:59:54.035][t43117] controls: P3 deadzone 0.25 on both sticks (PlayerInput 000002356E966280; Gamepad_LeftX now 0.25)

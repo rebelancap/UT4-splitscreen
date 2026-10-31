@@ -2,7 +2,8 @@
 # server, ded (default): dedicated instance (-server, session 0): no local player and no HUD, map from the command line,
 #         TimeLimit=3 so the match ends and UT travels to the next map with the client connected.
 # server, listen: headless listen server (-nullrhi). NOTE runs 1-2: a -nullrhi UT match with a local HUD dies ~20 s in
-#         ("Assertion failed: RenderTarget", Canvas.cpp:260), so this mode only proves start-up/local add.
+#         ("Assertion failed: RenderTarget", Canvas.cpp:260: the Link/Shock weapon screen and minimap CanvasRenderTarget2D
+#         need an RHI), so the headless host joins as a spectator (?SpectatorOnly=1) and its HUD is hidden.
 # client = windowed (schtasks /it), -utsplit_p1=pad: pad 0 = P1, pads 1/2 = P2/P3 via synthetic utsplit.hold.
 import os, sys
 run = sys.argv[1] if len(sys.argv) > 1 else "run1"
@@ -37,9 +38,9 @@ if mode == "ded":
     srv = ("cd /d " + exe_dir + NL + "UE4-Win64-Shipping.exe UnrealTournament DM-Chill?Game=DM?BotFill=5?TimeLimit=3?ForceRespawn=1 "
            "-server -log -unattended -port=7779 -utsplit=1 -utsplit_logname=UTSplit-server.log" + NL)
 else:
-    srv = ("cd /d " + exe_dir + NL + base + "-nullrhi -unattended -port=7779 -utsplit=1 -utsplit_start=1 "
+    srv = ("cd /d " + exe_dir + NL + base + "-nullrhi -unattended -port=7779 -utsplit=1 -utsplit_join=0 -utsplit_start=1 "
            "-utsplit_logname=UTSplit-server.log "
-           '"-utsplit_map=DM-Chill?listen?Game=DM?BotFill=5?TimeLimit=0?ForceRespawn=1" '
+           '"-utsplit_map=DM-Chill?listen?SpectatorOnly=1?Game=DM?BotFill=4?TimeLimit=0?ForceRespawn=1?Mutator=WeaponArena?ArenaWeaponPath=/Game/RestrictedAssets/Weapons/RocketLauncher/BP_RocketLauncher.BP_RocketLauncher_C" '
            '"-utsplit_cmds=' + ",".join(S) + '" -utsplit_cmddelay=30 -utsplit_cmdgap=8' + NL)
 cli = ("cd /d " + exe_dir + NL + 'start "" ' + base + "-windowed -ResX=1280 -ResY=720 -utsplit=1 -utsplit_p1=pad -utsplit_start=1 "
        "-utsplit_logname=UTSplit-client.log "

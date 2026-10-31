@@ -101,6 +101,16 @@ FNameCtor_t         pFNameCtor;
 FindProp_t          pFindProp;
 PropOffset_t        pPropOffset;
 FMemFree_t          pFree;
+typedef void  (*BoolSet_t)(const void* Prop, void* Container, bool Value, int ArrayIndex);
+BoolSet_t           pBoolSet;
+StaticClassPkg_t    pClsHUD;
+bool  gNullRhi = false;        // -nullrhi: UT's scoreboard minimap render target asserts (Canvas.cpp:260); hide the HUD
+int   gOffMyHUD = -1;
+void* gPropShowHUD = nullptr;
+void* gHudHidden[8];
+typedef void* (*WorldGetAuthGM_t)(const void* World);
+WorldGetAuthGM_t    pGetAuthGM;
+void* gCapWorld = nullptr;     // listen: world whose GameSession->MaxPlayers was checked
 
 bool  gReady = false;          // exports for the net paths resolved and offsets cross-checked
 bool  gOffsetsOk = false;
@@ -178,6 +188,12 @@ bool CheckOffsets()
       StaticClassPkg_t C = M ? (StaticClassPkg_t)GetProcAddress(M, "?GetPrivateStaticClass@AController@@CAPEAVUClass@@PEB_W@Z") : nullptr;
       Ctrl = C ? C(L"/Script/Engine") : nullptr; }
     gOffCtrlPS = Reflect(Ctrl, L"PlayerState");
+    gOffMyHUD = Reflect(pClsPC ? pClsPC(L"/Script/Engine") : nullptr, L"MyHUD");
+    if (pClsHUD && pFNameCtor && pFindProp)
+    {
+        FNameBuf N = {}; pFNameCtor(&N, L"bShowHUD", 0); uint64_t V; memcpy(&V, &N, 8);
+        gPropShowHUD = V ? pFindProp(pClsHUD(L"/Script/Engine"), V) : nullptr;
+    }
     UTSplit_Log(L"net: APlayerState::PlayerName +0x%x, AController::PlayerState +0x%x (reflection)", gOffPSName, gOffCtrlPS);
     return Ok;
 }
@@ -393,6 +409,7 @@ void Net_Init(const wchar_t* CmdLine)
     if (P && !_wcsnicmp(P + 17, L"own", 3)) gSplitIdP1 = false;
     P = wcsstr(CmdLine, L"-utsplit_maxsplitjoins=");
     if (P) { int V = (int)wcstol(P + 23, nullptr, 10); if (V >= 1 && V <= 5) gMaxSplitJoins = V; }
+    gNullRhi = wcsstr(CmdLine, L"-nullrhi") != nullptr || wcsstr(CmdLine, L"-NULLRHI") != nullptr;
 
     const wchar_t* Core = L"UE4-Core-Win64-Shipping.dll";
     const wchar_t* CUO = L"UE4-CoreUObject-Win64-Shipping.dll";
@@ -421,6 +438,9 @@ void Net_Init(const wchar_t* CmdLine)
     Ok &= Res(pPropOffset, CUO, "?GetOffset_ForInternal@UProperty@@QEBAHXZ");
     Ok &= Res(pFNameCtor, Core, "??0FName@@QEAA@PEB_WW4EFindName@@@Z");
     Ok &= Res(pFree, Core, "?Free@FMemory@@SAXPEAX@Z");
+    Res(pBoolSet, CUO, "?SetPropertyValue_InContainer@UBoolProperty@@QEBAXPEAX_NH@Z");
+    Res(pClsHUD, Eng, "?GetPrivateStaticClass@AHUD@@CAPEAVUClass@@PEB_W@Z");
+    Res(pGetAuthGM, Eng, "?GetAuthGameMode@UWorld@@QEBAPEAVAGameModeBase@@XZ");
     Ok &= Res(pServerMutate, UT, "?ServerMutate@AUTPlayerController@@UEAAXAEBVFString@@@Z");
     Ok &= Res(pSuicideRpc, UT, "?ServerSuicide@AUTPlayerController@@IEAAXXZ");
     Ok &= Res(pSuicideImpl, UT, "?ServerSuicide_Implementation@AUTPlayerController@@UEAAXXZ");
@@ -495,6 +515,37 @@ void Net_Tick(void* GI, void* World)
         for (int s = 0; s <= UTS_MAX_SLOTS; ++s) { gNamedPC[s] = nullptr; gNamedAs[s][0] = 0; }
     }
     if (!gOffsetsOk) return;
+    // Listen host: UT's ?BotFill=N also sets GameSession->MaxPlayers = N (AUTGameMode::InitGame), and every split player
+    // is a login: a full server refuses the split-join and that drops the whole client. Keep at least UT's default 10.
+    if (gMode == UTS_NM_LISTEN && World != gCapWorld && pGetAuthGM)
+    {
+        void* GM = pGetAuthGM(World);
+        int OSess = GM ? Reflect(ClassOf(GM), L"GameSession") : -1;
+        void* Sess = OSess > 0 ? At<void*>(GM, OSess) : nullptr;
+        int OMax = Sess ? Reflect(ClassOf(Sess), L"MaxPlayers") : -1;
+        if (OMax > 0)
+        {
+            gCapWorld = World;
+            int Max = At<int>(Sess, OMax);
+            if (Max < 10) Put<int>(Sess, OMax, 10);
+            UTSplit_Log(L"net: listen host: GameSession->MaxPlayers %d%s", Max, Max < 10 ? L" -> 10 (room for split players)" : L"");
+        }
+    }
+    if (gNullRhi && gOffMyHUD > 0 && gPropShowHUD && pBoolSet)   // headless test instance: no HUD drawing at all
+    {
+        FArr* L = LocalPlayers();
+        for (int i = 0; L && i < L->Num; ++i)
+        {
+            void* PC = PCOf(L->Data[i]);
+            void* HUD = PC ? At<void*>(PC, gOffMyHUD) : nullptr;
+            bool Done = false;
+            for (void* H : gHudHidden) if (H == HUD) Done = true;
+            if (!HUD || Done) continue;
+            pBoolSet(gPropShowHUD, HUD, false, 0);
+            static int Next = 0; gHudHidden[Next++ % 8] = HUD;
+            UTSplit_Log(L"net: -nullrhi: HUD %p of PC %p hidden (UT's scoreboard minimap would assert without an RHI)", HUD, PC);
+        }
+    }
     if (gMode == UTS_NM_CLIENT)
     {
         void* SC = ServerConnOf(World);
