@@ -62,8 +62,10 @@ M3 integration (2026-10-31, Opus executor, on `main`): merged `m3-lan` into `mai
 0. **Austin: is a real or virtual gamepad active on this PC?** Both M3 executors saw pad 0 send stick motion and an A
    press during unattended runs (M3A run3 00:45, m3-lan run2 00:39). Tell us if a controller is connected / something
    (Steam Input, Parsec, Sunshine virtual pad) emulates one; it shows the join hint and can interfere with agent runs.
-1. **Austin, pad pass for 0.0.0.9 (about 50 min).** Connect 2-3 pads. Launch with your normal shortcut first (no
-   switches) and check the "plain launch" items; then `work\m2\integration\run1\run.cmd` with the
+1. **Austin, pad pass for 0.0.0.9 (about 50 min).** Connect 2-3 pads. Add `-playoffline` to your shortcut first
+   (2026-10-31: Epic's UT4 login backend is gone, the game shows "account expired / Renew"; `-playoffline` or the
+   login dialog's "Play Offline" button skips it). Launch with that shortcut (no other switches) and check the
+   "plain launch" items; then `work\m2\integration\run1\run.cmd` with the
    `-utsplit_cmds=...`, `-utsplit_cmddelay` and `-utsplit_cmdgap` args deleted for the pad-P1 items.
    - [ ] Plain launch (no switches): UT's menu and a match with keyboard + mouse feel exactly like before; no hint until
      you touch a pad; then "Player 2: hold A to join".
