@@ -1,0 +1,429 @@
+﻿Log file open, 10/31/26 00:27:00
+LogInit:Display: Running engine for game: UnrealTournament
+LogInit:Display: Project file not found: C:/Users/austi/Applications/PC/UnrealTournament4/UnrealTournament/UnrealTournament/UnrealTournament.uproject
+LogInit:Display: 	Attempting to find via project info helper.
+LogUProjectInfo: Found projects:
+LogPlatformFile: Not using cached read wrapper
+LogInit:Display: RandInit(2088665401) SRandInit(2088665401).
+LogTaskGraph: Started task graph with 4 named threads and 8 total threads with 1 sets of task threads.
+LogInit: Using libcurl 7.55.1-DEV
+LogInit:  - built for x86_64-pc-win32
+LogInit:  - supports SSL with OpenSSL/1.1.1
+LogInit:  - supports HTTP deflate (compression) using libz 1.2.8
+LogInit:  - other features:
+LogInit:      CURL_VERSION_SSL
+LogInit:      CURL_VERSION_LIBZ
+LogInit:      CURL_VERSION_IPV6
+LogInit:      CURL_VERSION_ASYNCHDNS
+LogInit:      CURL_VERSION_LARGEFILE
+LogInit:      CURL_VERSION_IDN
+LogInit:  CurlRequestOptions (configurable via config and command line):
+LogInit:  - bVerifyPeer = false  - Libcurl will NOT verify peer certificate
+LogInit:  - bUseHttpProxy = false  - Libcurl will NOT use HTTP proxy
+LogInit:  - bDontReuseConnections = false  - Libcurl will reuse connections
+LogInit:  - CertBundlePath = nullptr  - Libcurl will use whatever was configured at build time.
+LogOnlineGame:Display: MCP CONFIG: Selected Dev backend in Prod environment, based on passed override "UnrealTournamentDev"
+LogInit: Build: ++UT+Release-Next-CL-3525360
+LogInit: Engine Version: 4.15.0-3525360+++UT+Release-Next
+LogInit: Compatible Engine Version: 4.15.0-3525109+++UT+Release-Next
+LogInit: Net CL: 3525109
+LogInit: Compiled (64-bit): Nov  2 2021 12:11:24
+LogInit: Compiled with Visual C++: 19.00.24210.00
+LogInit: Build Configuration: Shipping
+LogInit: Branch Name: ++UT+Release-Next
+LogInit: Command line:  -epicapp=UnrealTournamentDev -epicenv=Prod -EpicPortal -log -nullrhi -unattended -port=7779 -utsplit=2 -utsplit_start=1 -utsplit_log=UTSplit-server.log -abslog=C:\Users\austi\Documents\UnrealTournament\Saved\Logs\UT-lanserver.log "-utsplit_map=DM-Chill?listen?Game=DM?BotFill=5?TimeLimit=0?ForceRespawn=1" "-utsplit_cmds=utsplit.net,utsplit.players,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.mo travel,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players" -utsplit_cmddelay=30 -utsplit_cmdgap=8 
+LogInit: Base directory: C:/Users/austi/Applications/PC/UnrealTournament4/UnrealTournament/Engine/Binaries/Win64/
+LogInit: Installed Engine Build: 1
+LogInit: Presizing for max 2097152 objects, including 0 objects not considered by GC, pre-allocating 0 bytes for permanent pool.
+LogInit: Object subsystem initialized
+[2026.10.31-06.27.00:688][  0]LogConsoleManager:Display: Setting the console variable 'r.PostProcessAAQuality' with 'SetByScalability' was ignored as it is lower priority than the previous 'SetBySystemSettingsIni'
+[2026.10.31-06.27.00:688][  0]LogInit: Selected Device Profile: [WindowsNoEditor]
+[2026.10.31-06.27.00:688][  0]LogInit: Applying CVar settings loaded from the selected device profile: [WindowsNoEditor]
+[2026.10.31-06.27.00:692][  0]LogConsoleManager:Display: Setting the console variable 'r.PostProcessAAQuality' with 'SetByScalability' was ignored as it is lower priority than the previous 'SetBySystemSettingsIni'
+[2026.10.31-06.27.00:692][  0]LogConsoleManager:Display: Setting the console variable 'unknown?' with 'SetByScalability' was ignored as it is lower priority than the previous 'SetBySystemSettingsIni'
+[2026.10.31-06.27.00:692][  0]LogInit: Computer: GAMING-RIG
+[2026.10.31-06.27.00:692][  0]LogInit: User: austi
+[2026.10.31-06.27.00:692][  0]LogInit: CPU Page size=4096, Cores=8
+[2026.10.31-06.27.00:692][  0]LogInit: High frequency timer resolution =10.000000 MHz
+[2026.10.31-06.27.00:692][  0]LogMemory: Memory total: Physical=61.4GB (62GB approx)
+[2026.10.31-06.27.00:692][  0]LogMemory: Platform Memory Stats for WindowsNoEditor
+[2026.10.31-06.27.00:692][  0]LogMemory: Process Physical Memory: 127.59 MB used, 127.59 MB peak
+[2026.10.31-06.27.00:692][  0]LogMemory: Process Virtual Memory: 140.61 MB used, 140.61 MB peak
+[2026.10.31-06.27.00:692][  0]LogMemory: Physical Memory: 29529.26 MB used,  33356.08 MB free, 62885.34 MB total
+[2026.10.31-06.27.00:692][  0]LogMemory: Virtual Memory: 4459.11 MB used,  33356.08 MB free, 134217728.00 MB total
+[2026.10.31-06.27.00:732][  0]LogTextLocalizationManager: No specific translations for ('en-US') exist, so ('en') translations will be used.
+[2026.10.31-06.27.00:751][  0]LogWindowsTextInputMethodSystem:Warning: Initialization failed while creating the TSF thread manager. Unspecified error (0x80004005)
+[2026.10.31-06.27.01:048][  0]LogAssetRegistry: FAssetRegistry took 0.0618 seconds to start up
+[2026.10.31-06.27.01:051][  0]LogPackageLocalizationCache: Processed 5 localized package path(s) for 2 prioritized culture(s) in 0.002132 seconds
+[2026.10.31-06.27.01:059][  0]LogInit: Selected Device Profile: [WindowsNoEditor]
+[2026.10.31-06.27.01:062][  0]LogBlueprintUserMessages:Warning: DEBUG: LocalNotification DefaultPlatformService NOT FOUND
+[2026.10.31-06.27.01:066][  0]LogNetVersion: GetLocalNetworkVersion: CL: 3525109, ProjectName: unrealtournament, ProjectVersion: , EngineNetworkVersion: 2, GameNetworkVersion: 0, NetworkChecksum: 2353595020
+[2026.10.31-06.27.01:190][  0]LogInit: WinSock: version 1.1 (2.2), MaxSocks=32767, MaxUdp=65467
+[2026.10.31-06.27.01:594][  0]LogSlate: Using Freetype 2.6.0
+[2026.10.31-06.27.01:595][  0]LogSlate: SlateFontCache - WITH_FREETYPE: 1, WITH_HARFBUZZ: 1
+[2026.10.31-06.27.02:580][  0]UT4UUHelper: Loaded
+[2026.10.31-06.27.02:987][  0]UT4UU: Loaded
+[2026.10.31-06.27.03:119][  0]UT4UU: Initialized exported symbols
+[2026.10.31-06.27.03:119][  0]UT4UU: Hook Startup/IndexExpansionContent @ 0x00007FFA3F7F5030 | Success (0)
+[2026.10.31-06.27.03:119][  0]UT4UU: Hook Startup/Logout @ 0x00007FFA3F828520 | Success (0)
+[2026.10.31-06.27.03:119][  0]UT4UU: Hook Startup/GameModePreLogin @ 0x00007FFA3F82D5F0 | Success (0)
+[2026.10.31-06.27.03:119][  0]UT4UU: Hook Startup/InitGame @ 0x00007FFA3F823F00 | Success (0)
+[2026.10.31-06.27.03:119][  0]UT4UU: Hook Download/DownloadRedirect @ 0x00007FFA3F870D80 | Success (0)
+[2026.10.31-06.27.03:119][  0]UT4UU: Hook Download/UpdateRedirects @ 0x00007FFA3F877960 | Success (0)
+[2026.10.31-06.27.03:119][  0]UT4UU: Hook Download/HideRedirectDownload @ 0x00007FFA3F9583B0 | Success (0)
+[2026.10.31-06.27.03:209][  0]UT4UUDownload: Successfully reloaded HTTP module to ensure fast downloading speeds
+[2026.10.31-06.27.03:209][  0]UT4UU: Hook LevelSystem/GetLevelForXP @ 0x00007FFA3F675BF0 | Success (0)
+[2026.10.31-06.27.03:209][  0]UT4UU: Hook LevelSystem/GetXPForLevel @ 0x00007FFA3F676950 | Success (0)
+[2026.10.31-06.27.03:209][  0]UT4UU: Hook ExtraGameBinds/GetDefaultGameActions @ 0x00007FFA3FA00FF0 | Success (0)
+[2026.10.31-06.27.03:210][  0]UT4UU: Hook ExtraGameBinds/SetupInputComponent @ 0x00007FFA3F9C7BB0 | Success (0)
+[2026.10.31-06.27.03:210][  0]UT4UU: Hook ExtraGameBinds/ApplyInputSettings @ 0x00007FFA3F9FD510 | Success (0)
+[2026.10.31-06.27.03:210][  0]UT4UU: Hook ExtraGameBinds/ValidateGameActions @ 0x00007FFA3FA09CE0 | Success (0)
+[2026.10.31-06.27.03:210][  0]UT4UU: Hook ExtraGameBinds/ExecuteCustomBind @ 0x00007FFA3F9CECF0 | Success (0)
+[2026.10.31-06.27.03:210][  0]UT4UU: Hook ExtraGameBinds/UpdateWeaponGroupKeys @ 0x00007FFA3F9CCAA0 | Success (0)
+[2026.10.31-06.27.03:210][  0]UT4UU: Hook Login/ShowAuth @ 0x00007FFA3F976A70 | Success (0)
+[2026.10.31-06.27.03:210][  0]UT4UU: Hook Login/CloseAuth @ 0x00007FFA3F93FE70 | Success (0)
+[2026.10.31-06.27.03:210][  0]UT4UU: Hook Login/AreMenusOpen @ 0x00007FFA3F93A720 | Success (0)
+[2026.10.31-06.27.03:211][  0]UT4UU: Hook Login/FinalizeLogin @ 0x00007FFA3F949620 | Success (0)
+[2026.10.31-06.27.03:211][  0]UT4UU: Hook LevelSystem/GetAvailableGameData @ 0x00007FFA3F85CEE0 | Success (0)
+[2026.10.31-06.27.03:211][  0]UT4UU: Hook Replays/GetReplayBrowser @ 0x00007FFA3F955D60 | Success (0)
+[2026.10.31-06.27.03:211][  0]UT4UU: Hook Replays/PlayReplay @ 0x00007FFA3F803A20 | Success (0)
+[2026.10.31-06.27.03:211][  0]UT4UU: Hook MenuEdit/ShowMenu @ 0x00007FFA3F979C30 | Success (0)
+[2026.10.31-06.27.03:211][  0]UT4UU: Hook BlueprintSupport/ExecuteConsoleCommand @ 0x00007FFA40ECB1C0 | Success (0)
+[2026.10.31-06.27.03:211][  0]UT4UU: Hook Friends/UpdatePresence @ 0x00007FFA3F97EBA0 | Success (0)
+[2026.10.31-06.27.03:211][  0]UT4UU: Hook Lobby/CheckInstanceHealth @ 0x00007FFA3F90D6C0 | Success (0)
+[2026.10.31-06.27.03:211][  0]UT4UU: Hook Lobby/AddDedicatedInstance @ 0x00007FFA3F90C400 | Success (0)
+[2026.10.31-06.27.03:211][  0]UT4UU: Hook Lobby/LaunchGameInstance @ 0x00007FFA3F912A50 | Success (0)
+[2026.10.31-06.27.03:211][  0]UT4UU: Hook Online/ApplyGameSettings @ 0x00007FFA3F992FF0 | Success (0)
+[2026.10.31-06.27.03:211][  0]UT4UU: Hook Online/ApplyGameSettingsRanked @ 0x00007FFA3F847440 | Success (0)
+[2026.10.31-06.27.03:211][  0]UT4UU:Warning: Hook Online/UpdateSessionGameState @ 0x0000000000000000 | No target
+[2026.10.31-06.27.03:211][  0]UT4UU: Hook Online/GetPlaylistURL @ 0x00007FFA3FB20880 | Success (0)
+[2026.10.31-06.27.03:211][  0]UT4UU: Hook Online/RegisterServerWithSession @ 0x00007FFA3F830100 | Success (0)
+[2026.10.31-06.27.03:211][  0]UT4UU: Hook GUI/HideEnemyPlayerName @ 0x00007FFA3FACC700 | Success (0)
+[2026.10.31-06.27.03:211][  0]UT4UU: Hook GUI/DrawUTHUD @ 0x00007FFA3F892890 | Success (0)
+[2026.10.31-06.27.03:211][  0]UT4UU: Hook GUI/BlitzDrawFlagBaseWorld @ 0x00007FFA3F8B9F40 | Success (0)
+[2026.10.31-06.27.03:211][  0]UT4UU: Hook GUI/BlitzDrawPlayerIcon @ 0x00007FFA3F7DBE30 | Success (0)
+[2026.10.31-06.27.03:211][  0]UT4UU: Hook Gameplay/BlitzRallyChargingEffect @ 0x00007FFA3FA409A0 | Success (0)
+[2026.10.31-06.27.03:211][  0]UT4UU: Hook Gameplay/ForceChracterModel @ 0x00007FFA3F724250 | Success (0)
+[2026.10.31-06.27.03:211][  0]UT4UU: Hook Gameplay/WeaponLocation @ 0x00007FFA3FACDD00 | Success (0)
+[2026.10.31-06.27.03:211][  0]UT4UU: Hook Audio/ClientSay @ 0x00007FFA3F9B7C70 | Success (0)
+[2026.10.31-06.27.03:211][  0]UT4UU: Hook Audio/DisableAnnouncements @ 0x00007FFA3F6A9480 | Success (0)
+[2026.10.31-06.27.03:212][  0]UT4UU: Hook Other/DeathMessageReceive @ 0x00007FFA3F7A6860 | Success (0)
+[2026.10.31-06.27.03:212][  0]UT4UU: Hook Other/GetMaxTickRate @ 0x00007FFA3F7F4670 | Success (0)
+[2026.10.31-06.27.03:212][  0]UT4UU: Hook Other/SetMouse @ 0x00007FFA8F09FA50 | Success (0)
+[2026.10.31-06.27.03:212][  0]UT4UU: Hook Other/ConsoleColor @ 0x00007FFA4139B350 | Success (0)
+[2026.10.31-06.27.05:796][  0]LogMonkeyPatch: Engine module found: ../../../Engine/Binaries/Win64/UE4-Engine-Win64-Shipping.dll
+[2026.10.31-06.27.05:856][  0]LogMonkeyPatch: Found UNavCollision::GetCookedData @ 40a0a1c0
+[2026.10.31-06.27.05:857][  0]LogMonkeyPatch: Monkey Patch complete.
+[2026.10.31-06.27.05:911][  0]LogUTSplit:Display: settings: ignored line "menu_size "1.00""
+[2026.10.31-06.27.05:911][  0]LogUTSplit:Display: settings: ignored line "aim_assist_allowed "on""
+[2026.10.31-06.27.05:911][  0]LogUTSplit:Display: settings: ignored line "splitscreen "enabled""
+[2026.10.31-06.27.05:911][  0]LogUTSplit:Display: settings: loaded C:\Users\austi\Documents\UnrealTournament\Saved\UTSplit\settings.txt
+[2026.10.31-06.27.05:911][  0]LogUTSplit:Display: ==== UTSplit 0.0.0.8-lan (build Oct 31 2026 00:21:59) loaded; Core=00007FFA9B5B0000 Engine=00007FFA408F0000 UT=00007FFA3F5C0000; utsplit=2 shot=0 delay=120 start=1 map="DM-Chill?listen?Game=DM?BotFill=5?TimeLimit=0?ForceRespawn=1" ====
+[2026.10.31-06.27.05:911][  0]LogUTSplit:Display: options: p1=kbm (padOffset=1) names=[Player 2|Player 3|Player 4] cmds=109 "utsplit.net,utsplit.players,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.net,utsplit.mo travel,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,utsplit.net,utsplit.players,ut
+[2026.10.31-06.27.05:913][  0]LogUTSplit:Display: players: join ON; button Gamepad_FaceButton_Bottom (A) hold 700 ms; leave Back+Start 2000 ms; max 4; hint mode 1; pads kbm offset (pad n -> ControllerId n+1)
+[2026.10.31-06.27.05:913][  0]LogUTSplit:Display: players: options now: join button A, hold 700 ms, hint mode 1, max 4 players, leave 2000 ms
+[2026.10.31-06.27.05:913][  0]LogUTSplit:Display: settings: live: two Top / bottom, three Wide view on bottom, join A 700 ms, hint 1, max 4, P1 next launch Keyboard + mouse
+[2026.10.31-06.27.05:913][  0]LogUTSplit:Display: profiles: store C:\Users\austi\Documents\UnrealTournament\Saved\UTSplit\profiles: 0 profile(s); guest defaults invert 0 fov 100 sens 1.00 autoswitch 1
+[2026.10.31-06.27.05:913][  0]LogUTSplit:Display: net: offset Role              0x118 (Ghidra)  reflection 0x118  ok
+[2026.10.31-06.27.05:913][  0]LogUTSplit:Display: net: offset Player            0x3f0 (Ghidra)  reflection 0x3f0  ok
+[2026.10.31-06.27.05:913][  0]LogUTSplit:Display: net: offset NetConnection     0x570 (Ghidra)  reflection 0x570  ok
+[2026.10.31-06.27.05:913][  0]LogUTSplit:Display: net: offset PlayerController  0x30 (Ghidra)  reflection 0x30  ok
+[2026.10.31-06.27.05:913][  0]LogUTSplit:Display: net: offset Children          0x48 (Ghidra)  reflection 0x48  ok
+[2026.10.31-06.27.05:913][  0]LogUTSplit:Display: net: offset Driver            0x58 (Ghidra)  reflection 0x58  ok
+[2026.10.31-06.27.05:913][  0]LogUTSplit:Display: net: offset OwningActor       0x90 (Ghidra)  reflection 0x90  ok
+[2026.10.31-06.27.05:913][  0]LogUTSplit:Display: net: offset Parent            0x336a8 (Ghidra)  reflection 0x336a8  ok
+[2026.10.31-06.27.05:913][  0]LogUTSplit:Display: net: offset ServerConnection  0x70 (Ghidra)  reflection 0x70  ok
+[2026.10.31-06.27.05:913][  0]LogUTSplit:Display: net: offset NetPlayerIndex    0x52c (Ghidra)  reflection 0x52c  ok
+[2026.10.31-06.27.05:913][  0]LogUTSplit:Display: net: APlayerState::PlayerName +0x390, AController::PlayerState +0x3a8 (reflection)
+[2026.10.31-06.27.05:913][  0]LogUTSplit:Display: net: ready; offsets ok; split-join net id P1's; max 5 split joins per connection
+[2026.10.31-06.27.05:914][  0]LogUTSplit:Display: profiles: prepare SaveProfileSettings=0 SaveLocalProfileSettings=0; UT apply ready (CurrentProfileSettings +0x5e0)
+[2026.10.31-06.27.05:914][  0]LogUTSplit:Display: input: 30 gamepad key names resolved (A = index 620); GetGameViewport 00007FFA40E331C0 GetMouseX 00007FFA41284090
+[2026.10.31-06.27.05:914][  0]LogUTSplit:Display: input: prepare InputKey=0 InputAxis=0
+[2026.10.31-06.27.05:914][  0]LogUTSplit:Display: overlay: prepare PostRender=0 AHUD::Canvas offset 0x3d0 font=00007FFA3F89AA40 switch=00007FFA68842F40 suicide=00007FFA68842EC0 menu=00007FFA3F96EDB0 -> ready
+[2026.10.31-06.27.05:914][  0]LogUTSplit:Display: players: overlay wired (slot by LP/ControllerId, leave -> RemoveLocalPlayer, hint in P1's view)
+[2026.10.31-06.27.05:914][  0]LogUTSplit:Display: matchopts: ready (7 modes, 0 saved sets, dir C:\Users\austi\Documents\UnrealTournament\Saved\UTSplit; now setters: time 00007FFA3F867760 goal 00007FFA3F8676B0 bots 00007FFA3F833CE0)
+[2026.10.31-06.27.05:914][  0]LogUTSplit:Display: overlay: page provider 100..119 registered
+[2026.10.31-06.27.05:914][  0]LogUTSplit:Display: settings: prepare UpdateActiveSplitscreenType=0 (ActiveSplitscreenType +0x78)
+[2026.10.31-06.27.05:914][  0]LogUTSplit:Display: net: vtable +0x268: UNetConnection 00007FFA40FC9520 (export 00007FFA40FC9520) match; UChildConnection 00007FFA40FC9270
+[2026.10.31-06.27.05:914][  0]LogUTSplit:Display: net: hooks prepared (0)
+[2026.10.31-06.27.05:914][  0]LogUTSplit:Display: overlay: page provider 120..120 registered
+[2026.10.31-06.27.05:914][  0]LogUTSplit:Display: settings: page registered
+[2026.10.31-06.27.05:914][  0]LogUTSplit:Display: overlay: page provider 130..133 registered
+[2026.10.31-06.27.05:914][  0]LogUTSplit:Display: controls: ready (pages registered)
+[2026.10.31-06.27.05:914][  0]LogUTSplit:Display: hooks: prepare Tick=0 Exec=0 GetNickname=0 ValidatePlayerName=0 SetPlayerName=0 install=0 (ok)
+[2026.10.31-06.27.05:914][  0]LogUTSplit:Display: hooks: input (InputKey/InputAxis) prepare=0, overlay (PostRender) prepare=0, profiles (save guards) prepare=0, layout prepare=0, net prepare=0
+[2026.10.31-06.27.05:914][  0]LogUTSplit:Display: pads(startup): GameMapsSettings CDO 000002AAC7CE99A0 bUseSplitscreen=1 bOffsetPlayerGamepadIds 0 -> 1  => P1 = keyboard/mouse, pad N -> player N+1 (ControllerId N+1)
+[2026.10.31-06.27.05:918][  0]LogUObjectArray: 40421 objects as part of root set at end of initial load.
+[2026.10.31-06.27.05:918][  0]LogUObjectAllocator: 8777920 out of 0 bytes used by permanent object pool.
+[2026.10.31-06.27.05:918][  0]LogUObjectArray: CloseDisregardForGC: 0/0 objects in disregard for GC pool
+[2026.10.31-06.27.06:882][  0]UT4UUCache: Loaded 123 entries
+[2026.10.31-06.27.06:882][  0]UT4UU: Temporarily suppressing LogNetVersion log messages
+[2026.10.31-06.27.06:882][  0]UT4UU: Processing custom content (HashingTime + MountTime + RegistryTime)
+[2026.10.31-06.27.06:885][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.2ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/AntiCheatV3-WindowsNoEditor_P.pak'
+[2026.10.31-06.27.06:887][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  2.2ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/AS-Ballistic-2021-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:889][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  1.4ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/AS-Desertstorm-2021-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:890][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  1.2ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/AS-Desolate-2021-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:893][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  2.2ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/AS-Fallencity-2021-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:896][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  1.9ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/AS-Frigate-2021-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:896][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/CAKE-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:896][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.4ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/CustomHUD-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:896][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.2ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Aerowalk_b1-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:898][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.9ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-AgentsOfOblivionFinal-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:899][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  1.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-AgonyRemastered-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:903][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  3.3ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Akar-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:904][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  1.5ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Albatross-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:905][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.4ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Andok_Scaled-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:905][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  1.0ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Archer-III-Launch-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:910][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  3.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Artemis-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:911][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  1.2ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-ASDF-IV-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:911][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.4ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-AXIOM-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:915][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  2.0ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Biohazard-v15-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:920][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  4.6ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Bishop-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:921][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.7ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Bowser-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:924][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  4.2ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Cheops-2025-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:926][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.9ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Cheops-IV-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:927][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.2ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Chiller-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:927][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.2ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Cipe-Elim-v03-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:927][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.4ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Deck-Elite-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:933][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  5.0ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-DeepBlueAstral_20241229-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:933][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-DeepInside-v14-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:935][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  1.5ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Deserted-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:935][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Devolve-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:936][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.3ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Diesel-v01-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:938][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  1.5ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Diesel-v11-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:939][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  1.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-dp4-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:939][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.4ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Elucidation-IV-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:941][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  1.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Entropic-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:941][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-EO-Portland-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:941][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.2ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-EraseV2_a07-2-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:945][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  3.9ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-EraseV2_b02-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:945][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-EraseV2_ELIM_VERSION-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:945][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.2ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Eternal-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:949][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  2.5ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-EternalTemple-Supv5b-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:950][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.5ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Faze-CE-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:952][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  1.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Grendel-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:953][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  2.2ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Haunted-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:955][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.5ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Honk-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:955][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.6ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Invictus-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:956][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  1.0ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Malevolence-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:961][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  4.8ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/dm-mall-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:962][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.4ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Mountain_Outpost-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:963][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.2ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Mythic-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:963][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.7ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-NetherVillage-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:965][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.4ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-NickMesh-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:965][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.3ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-NoName-Elite-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:966][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  1.2ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Pending-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:967][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.7ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-PhobosGhost_UT4_vI-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:968][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.8ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-PipeWorks-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:968][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.4ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Pressure-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:968][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.3ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Pure_vrc_3-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:970][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.2ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Q3DM17-UNG-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:971][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  1.2ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-QWERTY-V09-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:972][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  1.4ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Ra-v21-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:974][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  1.2ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Rankin-J-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:975][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Relic-v06-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:975][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.2ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Remedy-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:976][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.2ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Resident-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:979][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  3.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-RisingSun-v16-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:980][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.6ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-River-v05-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:980][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Rocketland-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:980][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.6ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Signify-UFC-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:981][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  1.2ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Structured-IV-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:983][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.4ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-TomBennett-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:984][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  1.7ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Turbine-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:985][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.3ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Under-Elite-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:986][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  1.7ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Unnamed-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:990][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  2.7ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Waisten-III-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:991][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.4ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Waterworks_05-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:995][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  4.5ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/DM-Yzen-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:996][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.8ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/Elimination_113-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:996][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.5ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/ElimZoHUD-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:996][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/Enforcement-WindowsNoEditor.pak'
+[2026.10.31-06.27.06:999][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  1.8ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/FR-Ashes01-WindowsNoEditor.pak'
+[2026.10.31-06.27.07:000][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.2ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/FR-Avast-WindowsNoEditor.pak'
+[2026.10.31-06.27.07:000][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/FR-Basilica-v2-WindowsNoEditor.pak'
+[2026.10.31-06.27.07:000][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.7ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/FR-Ceres-WindowsNoEditor.pak'
+[2026.10.31-06.27.07:001][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/FR-Cheops-WindowsNoEditor.pak'
+[2026.10.31-06.27.07:001][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.2ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/FR-Coastal-WindowsNoEditor.pak'
+[2026.10.31-06.27.07:001][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/FR-D-Day-v3-WindowsNoEditor.pak'
+[2026.10.31-06.27.07:003][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.4ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/FR-District-v5-WindowsNoEditor.pak'
+[2026.10.31-06.27.07:003][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/FR-FaceClassic-v04-WindowsNoEditor.pak'
+[2026.10.31-06.27.07:003][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.2ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/FR-Fallen-v13-WindowsNoEditor.pak'
+[2026.10.31-06.27.07:003][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/FR-Forever-Beta003-WindowsNoEditor.pak'
+[2026.10.31-06.27.07:004][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.8ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/FR-Grim-WindowsNoEditor.pak'
+[2026.10.31-06.27.07:004][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/FR-LavaGiant-v01-WindowsNoEditor.pak'
+[2026.10.31-06.27.07:005][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/FR-Megapheus-v01-WindowsNoEditor.pak'
+[2026.10.31-06.27.07:006][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  1.7ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/FR-MeltDown2025a-WindowsNoEditor.pak'
+[2026.10.31-06.27.07:007][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/FR-NecrisLohBetaoptimized-WindowsNoEditor.pak'
+[2026.10.31-06.27.07:008][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.2ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/FR-Nexus_WIP1-WindowsNoEditor.pak'
+[2026.10.31-06.27.07:008][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.5ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/FR-RicSim_Bathroom-v01-WindowsNoEditor.pak'
+[2026.10.31-06.27.07:009][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.4ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/FR-Villa-WindowsNoEditor.pak'
+[2026.10.31-06.27.07:009][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/Global_StatSQL-v2-WindowsNoEditor.pak'
+[2026.10.31-06.27.07:009][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/HiddenWeaponsUTPL-WindowsNoEditor.pak'
+[2026.10.31-06.27.07:009][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.2ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/hostcommands-WindowsNoEditor.pak'
+[2026.10.31-06.27.07:011][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  1.0ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/Mutator_ProMode-WindowsNoEditor.pak'
+[2026.10.31-06.27.07:011][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.0ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/Mutator_RemoveGrenadeLauncher-WindowsNoEditor.pak'
+[2026.10.31-06.27.07:012][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/Mutator_RemovePickups-WindowsNoEditor.pak'
+[2026.10.31-06.27.07:012][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.4ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/MutHitsounds-WindowsNoEditor.pak'
+[2026.10.31-06.27.07:012][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/MutKickVoting-WindowsNoEditor.pak'
+[2026.10.31-06.27.07:012][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/MutNoESP-WindowsNoEditor.pak'
+[2026.10.31-06.27.07:012][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.0ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/MutNSFF-WindowsNoEditor.pak'
+[2026.10.31-06.27.07:013][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.2ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/MutTeamSkins-WindowsNoEditor.pak'
+[2026.10.31-06.27.07:013][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/Mut_LogoSplash_V2-WindowsNoEditor.pak'
+[2026.10.31-06.27.07:014][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/NoAlias-WindowsNoEditor.pak'
+[2026.10.31-06.27.07:014][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/NoCampers-WindowsNoEditor.pak'
+[2026.10.31-06.27.07:014][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/NoWarmupHostKick-WindowsNoEditor.pak'
+[2026.10.31-06.27.07:014][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.4ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/ProCTF-WindowsNoEditor.pak'
+[2026.10.31-06.27.07:014][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/SetNetSpeed-WindowsNoEditor.pak'
+[2026.10.31-06.27.07:019][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  4.2ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/TiduHats01-WindowsNoEditor.pak'
+[2026.10.31-06.27.07:021][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  2.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/UNG-Elite-Master-WindowsNoEditor.pak'
+[2026.10.31-06.27.07:022][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.9ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/UNG-Elite-Weapons-MutatorB19-WindowsNoEditor.pak'
+[2026.10.31-06.27.07:022][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/UnMask-WindowsNoEditor.pak'
+[2026.10.31-06.27.07:024][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.6ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/UT-EntryRank-WindowsNoEditor.pak'
+[2026.10.31-06.27.07:027][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  3.2ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/UTPlus-WindowsNoEditor.pak'
+[2026.10.31-06.27.07:028][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  0.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/UTPlusMovement-WindowsNoEditor.pak'
+[2026.10.31-06.27.07:029][  0]UT4UU: Custom content loaded in 0.146879 seconds
+[2026.10.31-06.27.07:029][  0]UT4UUCache: Saved cache for 123 files
+[2026.10.31-06.27.07:170][  0]LogEngine: Initializing Engine...
+[2026.10.31-06.27.07:185][  0]LogConsoleManager:Display: Setting the console variable 'r.FullScreenMode' with 'SetByGameSetting' was ignored as it is lower priority than the previous 'SetBySystemSettingsIni'
+[2026.10.31-06.27.07:234][  0]LogInit: XAudio2 using 'P100 (NVIDIA High Definition Audio)' : 2 channels at 48 kHz using 16 bits per sample (channel mask 0x3)
+[2026.10.31-06.27.07:245][  0]LogInit: FAudioDevice initialized.
+[2026.10.31-06.27.07:246][  0]LogInit: Texture streaming: Disabled
+[2026.10.31-06.27.07:451][  0]LogConsoleManager:Display: Setting the console variable 'r.FullScreenMode' with 'SetByGameSetting' was ignored as it is lower priority than the previous 'SetBySystemSettingsIni'
+[2026.10.31-06.27.07:514][  0]LogPerfCounters: FPerfCounters JSON socket disabled.
+[2026.10.31-06.27.07:515][  0]LogEngine: GameWindow did not exist.  Was created
+[2026.10.31-06.27.07:559][  0]LogOnline:Warning: MCP: AutoLogin Failed. missing AUTH_LOGIN=<login id>.
+[2026.10.31-06.27.07:559][  0]LogBlueprintContext:Display: Creating blueprint contexts for Local Player ' UTLocalPlayer_0 ' of Game Instance ' UTGameInstance_0 '
+[2026.10.31-06.27.07:559][  0]LogUTSplit:Display: settings: UpdateActiveSplitscreenType: engine/UT chose 0 -> 0
+[2026.10.31-06.27.07:559][  0]LogInit:Display: Game Engine Initialized.
+[2026.10.31-06.27.07:559][  0]LogConsoleManager:Display: Setting the console variable 'r.FullScreenMode' with 'SetByGameSetting' was ignored as it is lower priority than the previous 'SetBySystemSettingsIni'
+[2026.10.31-06.27.07:559][  0]LogConsoleManager:Display: Setting the console variable 'r.PostProcessAAQuality' with 'SetByScalability' was ignored as it is lower priority than the previous 'SetBySystemSettingsIni'
+[2026.10.31-06.27.07:559][  0]LogConsoleManager:Display: Setting the console variable 'r.LightFunctionQuality' with 'SetByScalability' was ignored as it is lower priority than the previous 'SetBySystemSettingsIni'
+[2026.10.31-06.27.07:559][  0]LogConsoleManager:Display: Setting the console variable 'r.ShadowQuality' with 'SetByScalability' was ignored as it is lower priority than the previous 'SetBySystemSettingsIni'
+[2026.10.31-06.27.07:560][  0]LogConsoleManager:Display: Setting the console variable 'r.Shadow.MaxResolution' with 'SetByScalability' was ignored as it is lower priority than the previous 'SetBySystemSettingsIni'
+[2026.10.31-06.27.07:560][  0]LogConsoleManager:Display: Setting the console variable 'r.DistanceFieldShadowing' with 'SetByScalability' was ignored as it is lower priority than the previous 'SetBySystemSettingsIni'
+[2026.10.31-06.27.07:560][  0]LogConsoleManager:Display: Setting the console variable 'r.DistanceFieldAO' with 'SetByScalability' was ignored as it is lower priority than the previous 'SetBySystemSettingsIni'
+[2026.10.31-06.27.07:560][  0]LogConsoleManager:Display: Setting the console variable 'r.SimpleForwardShading' with 'SetByScalability' was ignored as it is lower priority than the previous 'SetBySystemSettingsIni'
+[2026.10.31-06.27.07:560][  0]LogConsoleManager:Display: Setting the console variable 'r.DepthOfFieldQuality' with 'SetByScalability' was ignored as it is lower priority than the previous 'SetBySystemSettingsIni'
+[2026.10.31-06.27.07:560][  0]LogConsoleManager:Display: Setting the console variable 'r.LensFlareQuality' with 'SetByScalability' was ignored as it is lower priority than the previous 'SetBySystemSettingsIni'
+[2026.10.31-06.27.07:560][  0]LogConsoleManager:Display: Setting the console variable 'r.SceneColorFringeQuality' with 'SetByScalability' was ignored as it is lower priority than the previous 'SetBySystemSettingsIni'
+[2026.10.31-06.27.07:560][  0]LogConsoleManager:Display: Setting the console variable 'r.BloomQuality' with 'SetByScalability' was ignored as it is lower priority than the previous 'SetBySystemSettingsIni'
+[2026.10.31-06.27.07:560][  0]LogConsoleManager:Display: Setting the console variable 'r.FastBlurThreshold' with 'SetByScalability' was ignored as it is lower priority than the previous 'SetBySystemSettingsIni'
+[2026.10.31-06.27.07:560][  0]LogConsoleManager:Display: Setting the console variable 'r.LightShaftQuality' with 'SetByScalability' was ignored as it is lower priority than the previous 'SetBySystemSettingsIni'
+[2026.10.31-06.27.07:560][  0]LogConsoleManager:Display: Setting the console variable 'r.Tonemapper.Quality' with 'SetByScalability' was ignored as it is lower priority than the previous 'SetBySystemSettingsIni'
+[2026.10.31-06.27.07:560][  0]LogConsoleManager:Display: Setting the console variable 'r.BloomDirt' with 'SetByScalability' was ignored as it is lower priority than the previous 'SetBySystemSettingsIni'
+[2026.10.31-06.27.07:560][  0]LogConsoleManager:Display: Setting the console variable 'r.RefractionQuality' with 'SetByScalability' was ignored as it is lower priority than the previous 'SetBySystemSettingsIni'
+[2026.10.31-06.27.07:560][  0]LogConsoleManager:Display: Setting the console variable 'r.TranslucencyVolumeBlur' with 'SetByScalability' was ignored as it is lower priority than the previous 'SetBySystemSettingsIni'
+[2026.10.31-06.27.07:560][  0]LogConsoleManager:Display: Setting the console variable 'r.MaterialQualityLevel' with 'SetByScalability' was ignored as it is lower priority than the previous 'SetBySystemSettingsIni'
+[2026.10.31-06.27.07:560][  0]LogConsoleManager:Display: Setting the console variable 'r.ReflectionEnvironment' with 'SetByScalability' was ignored as it is lower priority than the previous 'SetBySystemSettingsIni'
+[2026.10.31-06.27.07:560][  0]LogConsoleManager:Display: Setting the console variable 'foliage.MinimumScreenSize' with 'SetByScalability' was ignored as it is lower priority than the previous 'SetBySystemSettingsIni'
+[2026.10.31-06.27.07:562][  0]LogConsoleResponse:Display: 
+[2026.10.31-06.27.07:990][  0]LogInit:Display: Starting Game.
+[2026.10.31-06.27.07:993][  0]LogLoad: LoadMap: /Game/RestrictedAssets/Maps/UT-Entry?Character=/Game/EpicInternal/Teams/BlackLegion/NecrisFemale01.NecrisFemale01_C?Team=255?PartySize=1?PartyLeader=ea26b1face0825b30add16cbaa527c94?Name=Player?VersionCheck=1?Rank=1500
+[2026.10.31-06.27.08:062][  0]LogLoad: Game class is 'UTMenuGameMode'
+[2026.10.31-06.27.08:064][  0]LogUTSplit:Display: SetPlayerName(PS=000002AADBE175E0, "rebelancap")
+[2026.10.31-06.27.08:334][  0]LogUTSplit:Display: net(server): PostLogin PC 000002AAEE120DC0 "rebelancap" via player 000002AAEC78C040
+[2026.10.31-06.27.08:392][  0]LogLoad: Took 0.398223 seconds to LoadMap(/Game/RestrictedAssets/Maps/UT-Entry)
+[2026.10.31-06.27.08:392][  0]LogLoad: (Engine Initialization) Total time: 9.02 seconds
+[2026.10.31-06.27.08:392][  0]LogExternalProfiler: No external profilers were discovered.  External profiling features will not be available.
+[2026.10.31-06.27.08:403][  0]LogUTSplit:Display: World changed 0000000000000000 -> 000002AADB70AB00 (NumLocalPlayers=1)
+[2026.10.31-06.27.08:403][  0]LogUTSplit:Display: net: net mode -1 -> 0 (standalone)
+[2026.10.31-06.27.08:403][  0]LogUTSplit:Display: players: world 0000000000000000 -> 000002AADB70AB00 (menu)
+[2026.10.31-06.27.09:115][ 60]LogUTSplit:Display: menu world: exec "open DM-Chill?listen?Game=DM?BotFill=5?TimeLimit=0?ForceRespawn=1" -> 1
+[2026.10.31-06.27.09:124][ 61]LogLoad: LoadMap: /Game/RestrictedAssets/Maps/DM-Chill?Character=/Game/EpicInternal/Teams/BlackLegion/NecrisFemale01.NecrisFemale01_C?Team=255?PartySize=1?PartyLeader=ea26b1face0825b30add16cbaa527c94?Name=Player?VersionCheck=1?listen?Game=DM?BotFill=5?TimeLimit=0?ForceRespawn=1?Rank=0
+[2026.10.31-06.27.09:124][ 61]LogUTSplit:Display: net(server): Logout controller 000002AAEE120DC0 "rebelancap"
+[2026.10.31-06.27.09:965][ 61]LogLoad: Game class is 'UTDMGameMode'
+[2026.10.31-06.27.09:967][ 61]LogInit: WinSock: Socket queue 131072 / 131072
+[2026.10.31-06.27.09:969][ 61]LogInit: WinSock: I am Gaming-Rig (100.122.202.46:0)
+[2026.10.31-06.27.09:982][ 61]LogOnline:Warning: MCP: AutoLogin Failed. missing AUTH_LOGIN=<login id>.
+[2026.10.31-06.27.09:982][ 61]LogGameSession:Warning: Autologin attempt failed, unable to register server!
+[2026.10.31-06.27.09:985][ 61]UT4UULogin: Renewing token for ea26b1face0825b30add16cbaa527c94
+[2026.10.31-06.27.10:001][ 61]LogUTSplit:Display: SetPlayerName(PS=000002AAFAF24B60, "rebelancap")
+[2026.10.31-06.27.10:019][ 61]LogOnlineParty:Display: rebelancap joined with Party Leader ea26b1face0825b30add16cbaa527c94
+[2026.10.31-06.27.10:022][ 61]LogUObjectGlobals: BeginLoad(/Game/RestrictedAssets/Blueprints/RewardAnnouncerMale) is flushing async loading
+[2026.10.31-06.27.10:370][ 61]UT4UU: UpdatePresence 1 1 1 0
+[2026.10.31-06.27.10:371][ 61]LogUTSplit:Display: net(server): PostLogin PC 000002AA92F4E680 "rebelancap" via local player P1
+[2026.10.31-06.27.10:501][ 61]LogUTSplit:Display: SetPlayerName(PS=000002AA946AD580, "Judas")
+[2026.10.31-06.27.10:501][ 61]UT4UU: UpdatePresence 1 1 1 0
+[2026.10.31-06.27.10:501][ 61]LogUTSplit:Display: SetPlayerName(PS=000002AA966C0100, "Arachne")
+[2026.10.31-06.27.10:502][ 61]LogUObjectGlobals: BeginLoad(/Game/EpicInternal/Teams/BlackLegion/CosmeticItems/BL_Helmet/BP_NecrisHelm01) is flushing async loading
+[2026.10.31-06.27.10:503][ 61]UT4UU: UpdatePresence 1 1 1 0
+[2026.10.31-06.27.10:503][ 61]LogUTSplit:Display: SetPlayerName(PS=000002AA96C24B60, "Karag")
+[2026.10.31-06.27.10:503][ 61]UT4UU: UpdatePresence 1 1 1 0
+[2026.10.31-06.27.10:508][ 61]LogUTSplit:Display: SetPlayerName(PS=000002AA96CC75E0, "Kryss")
+[2026.10.31-06.27.10:508][ 61]UT4UU: UpdatePresence 1 1 1 0
+[2026.10.31-06.27.10:509][ 61]LogUObjectGlobals: BeginLoad(/Game/RestrictedAssets/UI/HUDWidgets/bpHW_WeaponBar) is flushing async loading
+[2026.10.31-06.27.10:516][ 61]LogLoad: Took 1.392213 seconds to LoadMap(/Game/RestrictedAssets/Maps/DM-Chill)
+[2026.10.31-06.27.10:524][ 61]LogUTSplit:Display: World changed 000002AADB70AB00 -> 000002AADFDAB5A0 (NumLocalPlayers=1)
+[2026.10.31-06.27.10:524][ 61]LogUTSplit:Display: net: net mode 0 -> 2 (LISTEN SERVER)
+[2026.10.31-06.27.10:525][ 61]LogUTSplit:Display: net: mode 2 players [0 LP 000002AAEC78C040 P1 PC 000002AA92F4E680 role 3 npi 0 conn 0000000000000000]  server connection 0000000000000000 children -1
+[2026.10.31-06.27.10:525][ 61]LogUTSplit:Display: players: world 000002AADB70AB00 -> 000002AADFDAB5A0 (game)
+[2026.10.31-06.27.10:525][ 61]LogUTSplit:Display: Match world ready (LP0=000002AAEC78C040 PC0=000002AA92F4E680 ControllerId=0 ProfileSettings=000002AAD442E080); adding 1 player(s) in 120 ticks
+[2026.10.31-06.27.10:527][ 62]UT4UULogin:Error: Weird response, probably error. Content: {"errorCode":"errors.com.epicgames.common.oauth.invalid_credentials","errorMessage":"Invalid credentials","messageVars":[],"numericErrorCode":0,"originatingService":"com.epicgames.account.public","intent":"prod","error_description":"Invalid credentials","error":"invalid_credentials"}
+[2026.10.31-06.27.11:695][181]LogUTSplit:Display: CreateLocalPlayer(ControllerId=1) on a LISTEN server: PC via SpawnPlayActor(?VersionCheck=1) ...
+[2026.10.31-06.27.11:698][181]LogOnline:Warning: MCP: AutoLogin Failed. missing AUTH_LOGIN=<login id>.
+[2026.10.31-06.27.11:698][181]LogBlueprintContext:Display: Creating blueprint contexts for Local Player ' UTLocalPlayer_1 ' of Game Instance ' UTGameInstance_0 '
+[2026.10.31-06.27.11:698][181]LogUTSplit:Display: settings: UpdateActiveSplitscreenType: engine/UT chose 1 -> 1
+[2026.10.31-06.27.11:698][181]LogUTSplit:Display: SetPlayerName(PS=000002AA97370BA0, "Player2") [local extra player]
+[2026.10.31-06.27.11:698][181]LogUTSplit:Display: SetPlayerName(PS=000002AA97370BA0): restored "Player 2"
+[2026.10.31-06.27.11:699][181]LogOnlineParty:Display: Player 2 joined with Party Leader 
+[2026.10.31-06.27.11:753][181]UT4UU: UpdatePresence 1 1 1 0
+[2026.10.31-06.27.11:753][181]UT4UU: UpdatePresence 1 1 1 0
+[2026.10.31-06.27.11:753][181]LogUTSplit:Display: net(server): PostLogin PC 000002AA94F02740 "Player 2" via player 000002AA972F10F0
+[2026.10.31-06.27.11:754][181]LogUTSplit:Display: net(server): Logout controller 000002AA941A09A0 "Judas"
+[2026.10.31-06.27.11:754][181]LogUTSplit:Display: net: listen server: SpawnPlayActor(LP 000002AA972F10F0, "?VersionCheck=1") -> 1 ""
+[2026.10.31-06.27.11:754][181]LogUTSplit:Display: CreateLocalPlayer(ControllerId=1) returned LP=000002AA972F10F0 PC=000002AA94F02740 OutError="" NumLocalPlayers=2
+[2026.10.31-06.27.11:754][181]LogUTSplit:Display: pads(add): GameMapsSettings CDO 000002AAC7CE99A0 bUseSplitscreen=1 bOffsetPlayerGamepadIds 1 -> 1  => P1 = keyboard/mouse, pad N -> player N+1 (ControllerId N+1)
+[2026.10.31-06.27.11:754][181]LogUTSplit:Display: match state: (none) -> WaitingToStart
+[2026.10.31-06.27.11:754][181]LogUTSplit:Display: world: PAUSED
+[2026.10.31-06.27.11:754][181]LogUTSplit:Display: autostart: HideMenu on ControllerId 0
+[2026.10.31-06.27.11:754][181]LogUTSplit:Display: autostart: HideMenu on ControllerId 1
+[2026.10.31-06.27.11:754][181]LogUTSplit:Display: slot 0: local player 0000000000000000 -> 000002AAEC78C040
+[2026.10.31-06.27.11:754][181]LogUTSplit:Display: slot 1: local player 0000000000000000 -> 000002AA972F10F0
+[2026.10.31-06.27.11:754][181]LogUTSplit:Display: heartbeat: paused=1 NumLocalPlayers=2 withPawn=0 match=waiting ids=[0 1 -1 -1] padOffset=1
+[2026.10.31-06.27.11:757][182]LogUTSplit:Display: net: mode 2 players [0 LP 000002AAEC78C040 P1 PC 000002AA92F4E680 role 3 npi 0 conn 0000000000000000] [1 LP 000002AA972F10F0 P0 PC 000002AA94F02740 role 3 npi 1 conn 0000000000000000]  server connection 0000000000000000 children -1
+[2026.10.31-06.27.11:757][182]LogUTSplit:Display: P2 adopted: ControllerId 1, LP 000002AA972F10F0
+[2026.10.31-06.27.11:757][182]LogUTSplit:Display: profiles: reflected offsets: UUTProfileSettings PlayerName 0x40 PlayerFOV 0x108 bAutoWeaponSwitch 000002AAD4F36C00; AUTPlayerController ConfigDefaultFOV 0x9a0; APlayerController PlayerCameraManager 0x420 PlayerInput 0x490 PlayerState 0x3a8; APlayerCameraManager DefaultFOV 0x3a0; UUTLocalPlayer CurrentProfileSettings 0x5e0 (REA said 0x5e0)
+[2026.10.31-06.27.11:758][182]LogUObjectGlobals:Warning: Failed to find object 'Class None.'
+[2026.10.31-06.27.11:759][182]LogUTSplit:Display: profiles: P2 UUTProfileSettings: UT's own 000002AAF7A5A880, P1's 000002AAD442E080 -> duplicate 000002AAFAA49A80 (ApplyAllSettings done); GetProfileSettings() = 000002AAFAA49A80
+[2026.10.31-06.27.11:759][182]LogUTSplit:Display: profiles: PlayerInput 000002AA82111BA0 right stick base: X ok sens 1.00, Y ok sens 1.00 invert 0
+[2026.10.31-06.27.11:760][182]LogUTSplit:Display: SetPlayerName(PS=000002AA97370BA0, "Player 2") [local extra player]
+[2026.10.31-06.27.11:760][182]LogUTSplit:Display: profiles: P2 applied (join): "Player 2" profile obj 000002AAFAA49A80; FOV 100 (ConfigDefaultFOV set, camera set); invert look 0; look sens 1.00 (RightX 1.00 RightY 1.00); auto weapon switch 1
+[2026.10.31-06.27.11:760][182]LogUTSplit:Display: controls: layout: UUTProfileSettings GameActions +0x2b0; FKeyConfigurationInfo GameActionTag +0x0 GamepadKey +0x58 stride 0xb8; FInputActionKeyMapping ActionName +0x0 Key +0x8 stride 0x28; UPlayerInput ActionMappings +0x140 (Ghidra) -> ok
+[2026.10.31-06.27.11:760][182]LogUTSplit:Display: controls: UT default pad layout (50 GameActions): Jump=A Crouch=L3 SingleTapDodge=Down Slide=-- Fire=RT AltFire=LT NextWeapon=LB PrevWeapon=RB BestWeapon=-- ToggleWepaonWheel=Up ThrowWeapon=-- ActivateSpecial=-- ShowScores=Back ComsMenu=B RequestRally=Y DropCarriedObject=-- FeignDeath=-- Taunt1=Left Taunt2=Right GroupTaunt=Down
+[2026.10.31-06.27.11:760][182]LogUTSplit:Display: controls: P2 applied (join): ApplyInputSettings(obj 000002AAFAA49A80, LP 000002AA972F10F0) -> PC 000002AA94F02740 PlayerInput 000002AA82111BA0; UT's (kept) table; crouch hold (0 pad mapping(s) -> ToggleCrouch, 0 restored); GameActions: Jump=A Crouch=L3 SingleTapDodge=Down Slide=-- Fire=RT AltFire=LT NextWeapon=LB PrevWeapon=RB BestWeapon=-- ToggleWepaonWheel=Up ThrowWeapon=-- ActivateSpecial=-- ShowScores=Back ComsMenu=B RequestRally=Y DropCarriedObject=-- FeignDeath=-- Taunt1=Left Taunt2=Right GroupTaunt=Down
+[2026.10.31-06.27.11:761][182]LogUTSplit:Display: controls: P2 deadzone 0.25 on both sticks (PlayerInput 000002AA82111BA0; Gamepad_LeftX now 0.25)
+[2026.10.31-06.27.11:761][182]LogUTSplit:Display: profiles: P2 has a non-null profile object, so the unchecked GetProfileSettings()-> callers (SUTPlayerInfoDialog.cpp:958, UTLocalPlayer.cpp:5857 chat, :7240 tutorial) are safe for it
+[2026.10.31-06.27.11:761][182]LogUTSplit:Display: world: running
+[2026.10.31-06.27.11:793][183]LogUTSplit:Display: net: mode 2 players [0 LP 000002AAEC78C040 P1 PC 000002AA92F4E680 role 3 npi 0 conn 0000000000000000] [1 LP 000002AA972F10F0 P2 PC 000002AA94F02740 role 3 npi 1 conn 0000000000000000]  server connection 0000000000000000 children -1
+[2026.10.31-06.27.12:517][252]LogUTSplit:Display: players: match up (join allowed)
+[2026.10.31-06.27.12:517][252]LogUTSplit:Display: travel: P2 kept its local player (ControllerId 1)
+[2026.10.31-06.27.14:767][522]LogUTSplit:Display: slot 0: autostart: ServerToggleWarmup (ready up)
+[2026.10.31-06.27.14:769][522]LogUTSplit:Display: slot 1: autostart: ServerToggleWarmup (ready up)
+[2026.10.31-06.27.14:779][523]LogUTSplit:Display: slot 0 (ControllerId 0): pawn 0000000000000000 -> 000002AA972FB050 (PC=000002AA92F4E680)
+[2026.10.31-06.27.14:779][523]LogUTSplit:Display: slot 1 (ControllerId 1): pawn 0000000000000000 -> 000002AA962620E0 (PC=000002AA94F02740)
+[2026.10.31-06.27.21:751][360]LogUTSplit:Display: heartbeat: paused=0 NumLocalPlayers=2 withPawn=2 match=waiting ids=[0 1 -1 -1] padOffset=1
+[2026.10.31-06.27.29:911][337]LogWindows: Windows GetLastError: The operation completed successfully. (0)
+[2026.10.31-06.27.30:249][337]LogWindows:Error: === Critical error: ===
+[2026.10.31-06.27.30:249][337]LogWindows:Error: 
+[2026.10.31-06.27.30:249][337]LogWindows:Error: Assertion failed: RenderTarget [File:D:\UT2014\Engine\Source\Runtime\Engine\Private\UserInterface\Canvas.cpp] [Line: 260] 
+[2026.10.31-06.27.30:249][337]LogWindows:Error: 
+[2026.10.31-06.27.30:249][337]LogWindows:Error: 
+[2026.10.31-06.27.30:249][337]LogWindows:Error: 
+[2026.10.31-06.27.30:249][337]LogWindows:Error: Unhandled Exception: EXCEPTION_ACCESS_VIOLATION reading address 0x00000068
+[2026.10.31-06.27.30:249][337]LogWindows:Error: 
+[2026.10.31-06.27.30:249][337]LogWindows:Error: UE4-Engine-Win64-Shipping.dll!0x0000000040BBFC5F
+[2026.10.31-06.27.30:249][337]LogWindows:Error: UE4-Engine-Win64-Shipping.dll!0x0000000040BCBC82
+[2026.10.31-06.27.30:249][337]LogWindows:Error: UE4-Core-Win64-Shipping.dll!0x000000009B60B08E
+[2026.10.31-06.27.30:249][337]LogWindows:Error: UE4-Core-Win64-Shipping.dll!0x000000009B60B30F
+[2026.10.31-06.27.30:249][337]LogWindows:Error: UE4-RenderCore-Win64-Shipping.dll!0x00000000264442A6
+[2026.10.31-06.27.30:249][337]LogWindows:Error: UE4-RenderCore-Win64-Shipping.dll!0x0000000026445103
+[2026.10.31-06.27.30:249][337]LogWindows:Error: UE4-Core-Win64-Shipping.dll!0x000000009B78CB1E
+[2026.10.31-06.27.30:249][337]LogWindows:Error: UE4-Core-Win64-Shipping.dll!0x000000009B788219
+[2026.10.31-06.27.30:249][337]LogWindows:Error: KERNEL32.DLL!0x000000005C9EDDA7
+[2026.10.31-06.27.30:249][337]LogWindows:Error: ntdll.dll!0x000000005D3DEE4C
+[2026.10.31-06.27.30:249][337]LogWindows:Error: ntdll.dll!0x000000005D3DEE4C
+[2026.10.31-06.27.30:249][337]LogWindows:Error: 
+[2026.10.31-06.27.30:263][337]LogExit: Executing StaticShutdownAfterError
+[2026.10.31-06.27.30:269][337]LogWindows: FPlatformMisc::RequestExit(1)
+[2026.10.31-06.27.30:269][337]Log file closed, 10/31/26 00:27:30

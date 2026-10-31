@@ -31,12 +31,12 @@ for c in S + C: assert ',' not in c and len(c) < 160
 assert len(C) <= 192 and len(S) <= 192
 out = os.path.join(os.path.dirname(os.path.abspath(__file__)), run)
 os.makedirs(out, exist_ok=True)
-srv = ("cd /d " + exe_dir + "\r\n" + base + "-nullrhi -unattended -port=7779 -utsplit=2 -utsplit_start=1 "
-       "-utsplit_log=UTSplit-server.log -abslog=" + logs + "\\UT-lanserver.log "
+srv = ("cd /d " + exe_dir + "\r\n" + base + "-nullrhi -unattended -port=7779 -utsplit=1 -utsplit_start=1 "
+       "-utsplit_logname=UTSplit-server.log "
        '"-utsplit_map=DM-Chill?listen?Game=DM?BotFill=5?TimeLimit=0?ForceRespawn=1" '
        '"-utsplit_cmds=' + ",".join(S) + '" -utsplit_cmddelay=30 -utsplit_cmdgap=8\r\n')
 cli = ("cd /d " + exe_dir + "\r\n" + 'start "" ' + base + "-windowed -ResX=1280 -ResY=720 -utsplit=1 -utsplit_p1=pad -utsplit_start=1 "
-       "-utsplit_log=UTSplit-client.log -abslog=" + logs + "\\UT-lanclient.log "
+       "-utsplit_logname=UTSplit-client.log "
        '"-utsplit_map=' + host + ':7779" '
        '"-utsplit_cmds=' + ",".join(C) + '" -utsplit_cmddelay=25 -utsplit_cmdgap=5\r\n')
 open(os.path.join(out, "server.cmd"), "w", newline="").write(srv)

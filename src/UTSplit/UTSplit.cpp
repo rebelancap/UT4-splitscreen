@@ -214,12 +214,12 @@ static void Log(const wchar_t* Fmt, ...)
 
 static void OpenOwnLog()
 {
-    // M3: -utsplit_log=<file name> (two instances on one box, e.g. a LAN test: each needs its own log)
+    // M3: -utsplit_logname=<file name> (not -utsplit_log=: the engine would read its LOG= too) (two instances on one box, e.g. a LAN test: each needs its own log)
     wchar_t Name[64] = L"UTSplit.log";
-    if (const wchar_t* P = wcsstr(GetCommandLineW(), L"-utsplit_log="))
+    if (const wchar_t* P = wcsstr(GetCommandLineW(), L"-utsplit_logname="))
     {
         size_t n = 0;
-        for (P += 13; *P && *P != L' ' && *P != L'"' && n + 1 < _countof(Name); ++P)
+        for (P += 17; *P && *P != L' ' && *P != L'"' && n + 1 < _countof(Name); ++P)
             if (iswalnum(*P) || *P == L'-' || *P == L'_' || *P == L'.') Name[n++] = *P;
         if (n) Name[n] = 0;
     }
