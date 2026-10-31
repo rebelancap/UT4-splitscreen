@@ -97,7 +97,10 @@ struct SplitState { SplitPlayer P[5]; SplitSettings Host; MatchOptions Srv; }
 | `AHUD::Canvas`, `AHUD::PlayerOwner` | UNVERIFIED | Ghidra: `AHUD::PostRender` / `DrawText` use them |
 | `UUTLocalPlayer::CurrentProfileSettings` | UNVERIFIED (REA said +0x5e0) | `?__PPO__CurrentProfileSettings@UUTLocalPlayer@@SAIXZ` is exported and returns the property offset — call it at startup instead of hard-coding |
 | `UUTLocalPlayer::PlayerNickname`, `bPlayingOffline`, `LoginPhase` | via `__PPO__` exports if present, else Ghidra | needed for naming/offline |
-| `APlayerController::PlayerInput` | UNVERIFIED | only for M3 axis properties |
+| `APlayerController::PlayerInput` | reflection (0x490) | M1 T4 (FindPropertyByName) |
+| `AUTHUD::bShowComsMenu / bShowWeaponWheel / bShowDropMenu` (bools, not UPROPERTY) | +0x9c1 / +0x9c2 / +0x9c3 | M3: Ghidra `ToggleComsMenu` @0x1802ddf70, `ToggleWeaponWheel` @0x1802de3c0 (drop = next bool in UTHUD.h); `work/rea-m3-aim.md` |
+| `AUTPlayerState::Team` / `AUTTeamInfo::TeamIndex` (u8) | +0x440 / +0x390 | M1 (Ghidra `ServerSwitchTeam_Implementation`); M3 reads them from any PlayerState (targets) |
+| M3 reflected (logged at startup): APlayerController InputYawScale/InputPitchScale/MyHUD/PlayerCameraManager, AController ControlRotation/PlayerState, APlayerCameraManager DefaultFOV, AGameStateBase PlayerArray, AActor Owner | 0x584 / 0x588 / 0x418 / 0x420, 0x3b8 / 0x3a8, 0x3a0, 0x3a0, 0x98 | FindPropertyByName at runtime (not hard-coded) |
 
 Rule: prefer an exported getter; where only a field exists, prefer the
 `__PPO__<Field>` export (UT builds export these for reflected properties);
@@ -107,6 +110,14 @@ Ghidra last.
 ## 2. Join and leave flow (reference §1)
 
 ### 2.1 Controller identity
+- **On by default (M3, 0.0.0.8):** an installed plugin behaves as `-utsplit=1` (join by hold A, menus, aim feel) with no
+  switch. `-utsplit=0` turns it off for one run; the Splitscreen settings row "Splitscreen: Disabled (next launch)"
+  (`splitscreen "disabled"` in settings.txt) turns it off for every launch, and then only `-utsplit=N` turns it back on
+  (the page is unreachable while it is off). Off = the hooks pass everything through (as before M3 without switches).
+  With nothing pressed on a pad, a plain launch is vanilla: keyboard/mouse events are never ours (counted and logged as
+  pass-through), there is no hint and nothing is swallowed. Once a pad is used during a match in keyboard+mouse mode,
+  the hint appears and that unowned pad is swallowed (it would otherwise drive P1 with one local player) — a solo
+  player who wants to play with a pad sets "Player 1 uses: Gamepad".
 - UE4's XInput device gives ControllerId 0..3 = XInput slot; no GUID, no
   device path. Pad identity = slot. "Replugged pad returns to its player"
   holds as long as Windows keeps the slot (it usually does); duplicate
@@ -382,7 +393,13 @@ duplicate of P1's profile, i.e. unchanged. There is no crouch-toggle setting in
 UT; `ToggleCrouch` is bound by the PC but used by no GameAction, so Crouch:
 Toggle renames that PlayerInput's pad "Crouch" mappings to "ToggleCrouch".
 Per-player inner deadzone = `FInputAxisProperties.DeadZone` on the 4 stick axes
-(axial, rescaled); UE 4.15 has **no outer deadzone** — row dropped.
+(axial, rescaled); UE 4.15 has **no outer deadzone** — row dropped. **M3:** the right stick no longer goes through
+UPlayerInput for pads (§9 as built), so the inner deadzone is radial there and the outer deadzone row is back (right
+stick only); the left stick keeps UE's axial deadzone. New profiles start at 0.15 (saved 0.25 values stay). The M3
+Controls page order is reference §3.2: Look speed horizontal / vertical, Invert, Aim curve, Custom exponent (greyed
+unless Custom), Turn boost, Turn boost ramp, Zoom sensitivity, Aim smoothing, Aim assist, Inner / Outer deadzone,
+Crouch, Field of view, Auto weapon switch, Button bindings >, Reset. The Profile page's "Look sensitivity" multiplier
+became "Look speed horizontal / vertical" (same fields as Controls).
 `UPlayerInput::ActionMappings` is not a UPROPERTY: +0x140 from the shipped
 `ForceRebuildingKeyMaps` @0x180a9f6a0. P1's Controls stay UT's own (Esc menu).
 
@@ -457,13 +474,14 @@ Austin's install lists 129 maps (stock + community), so the list page shows at m
 |---|---|---|---|
 | Two players | Top / bottom, Side by side | Top / bottom | §8 |
 | Three players | Wide view on top / on bottom | bottom (engine FavorTop = 2 up, 1 wide below) | §8 |
-| Menu size | 0.50x..1.50x | 1.00x | ours |
+| Menu size | 0.50x, 0.75x, 1.00x, 1.25x, 1.50x | 1.00x | ours (M3: scales every overlay page, notes and the hint; it is the overlay's layout unit) |
 | Join button | A, B, X, Y, LB, RB, Back, Start | A | ours |
 | Join by | Press, Hold 0.3/0.5/0.7/1/1.5 s | Hold 0.7 s | ours |
 | Join hint | Off, When a pad is used, 10 s at start | When a pad is used | ours |
 | Max players | 2..4 | 4 | ours |
 | Player 1 uses | Keyboard + mouse, Gamepad | Keyboard + mouse | `bOffsetPlayerGamepadIds` (applies at next launch unless the CDO byte is patched live — S2 decides) |
-| Allow aim assist (local games) | Off/On | On | ours (M3) |
+| Allow aim assist (local games) | Off/On | On | ours (M3; `-utsplit_aimassist=0` forces Off for a run) |
+| Splitscreen | Enabled / Disabled (next launch) | Enabled | ours (M3, §2.1) |
 | Guest defaults > | controls/buttons template | | ours |
 | Player 1 profile > | | | ours |
 
@@ -538,12 +556,43 @@ the right stick while it is open only if we pass through when the wheel is
 up (UNVERIFIED how to detect; M3 detail).
 
 Aim assist (M3, local matches only, default Off): targets = alive
-non-teammate `AUTCharacter`s visible from the player's camera (line trace
-through the world — `UWorld::LineTraceSingleByChannel` exported?
-UNVERIFIED; else screen-space test via `UCanvas::Project` / `APlayerController::
-ProjectWorldLocationToScreen`), slowdown bubble and rotational follow with
-the reference's numbers, applied after the curve inside the same hook;
-gated on `UWorld::GetNetMode()==NM_Standalone` and the host switch.
+non-teammate `AUTCharacter`s visible from the player's camera, slowdown bubble and rotational follow with the
+reference's numbers, applied after the curve inside the same model; gated on net mode and the host switch.
+
+**As built (M3 part A, 0.0.0.8, `src/UTSplit/aim.cpp`; evidence `work/m3/aim/`):**
+- Still UNVERIFIED with a real pad: that the engine hands the viewport raw (pre-deadzone) XInput values (the agent
+  runs inject synthetic values into the same state; Austin's pad pass checks the feel).
+- **Per-frame, not per-event:** XInput/Slate deliver an axis event only when the value changes, so a held stick sends
+  nothing. The InputAxis hook therefore only routes: for Gamepad_RightX/Y of a pad player it keeps the raw value
+  (`FPadState::Axis`) and hands the engine **a centred value** (not `return true`), so UPlayerInput's stored right-stick
+  value is always 0 and UT's TurnAtRate never turns the pad player, even after a swallow/pass switch. Every frame the
+  viewport `Tick` hook runs the model per player and calls `AddYawInput(deg / InputYawScale)` /
+  `AddPitchInput(deg / InputPitchScale)` with deg = rate x the Tick's DeltaSeconds (real frame time; equal to
+  `UWorld::GetDeltaSeconds` at 100 % game speed, logged). RotationInput is applied at the PC's next PlayerTick
+  (one frame later), so look speed is exact (applied 101.25 deg / control rotation +100.41 in a 1 s test; the last
+  frame is still pending when the test reads it).
+- Model: radial inner deadzone with rescale and outer deadzone (`deadzone`, `deadzone_outer`); curve on the magnitude
+  (linear m, standard m^2, dynamic smoothstep m^2(3-2m), custom m^e); turn boost on yaw, `1 + (boost-1) x ramp` while
+  m > 0.9, ramp over `turn_boost_ms`, reset below; zoom factor `z^zoom_sens`, z = tan(GetFOVAngle/2) /
+  tan(camera DefaultFOV/2) clamped 0.02..1; optional smoothing (50 ms time constant); yaw/pitch speeds; invert.
+- Who: slots 2..4 always; P1 only with "Player 1 uses: Gamepad" (pad 0), whose settings live in `profiles\_p1.txt`
+  and whose Controls row opens the aim rows only (crouch/FOV/buttons stay UT's own). Off in the menu world, while
+  the world is paused, while that player's overlay menu is open, and while UT's radial menu is open
+  (`AUTHUD` bShowComsMenu/bShowWeaponWheel/bShowDropMenu, §1.5): then the raw stick goes to UT (the wheel works) and
+  we do not turn.
+- Aim assist: targets from `AGameStateBase::PlayerArray` -> `PlayerState.Owner` (controller) -> `GetPawn`, must be an
+  alive (`AUTCharacter::IsDead`) non-teammate (team via PlayerState+0x440/+0x390; FFA = everyone) within 1500 UU of the
+  camera (`GetPlayerViewPoint`), off-axis angle inside the bubble atan(72/dist) capped at 12 deg; line of sight with
+  the exported `AUTPlayerController::LineOfSightTo` (a real trace, body then head; cached 100 ms per target).
+  Weight 1 inside 40 % of the bubble, linear to 0 at its edge, faded at 1/0.1 s. Slowdown x0.64 / x0.45 on the
+  player's own look rate; follow = 0.375 / 0.6 x the target's angular velocity seen from the camera (only with
+  stick input), capped 120 deg/s. A look rate > 300 deg/s (note: full stick at the default 320 deg/s yaw counts) turns
+  both off for 150 ms. Gate: `UWorld::GetNetMode` 0/2 (standalone/listen) and the host switch; otherwise the Controls
+  row reads "Aim assist - local games only" / "Aim assist - host: not allowed" (never greyed on Guest defaults).
+  Marker: green (Standard) / yellow (Low) "+" in the player's cell, top right, and " +" after the shown name
+  (GetNickname / SetPlayerName path, slots 2..4); the profile name is never changed. P1 (pad) gets the glyph only.
+- UT's own right-stick rows (sensitivity, invert in UT's menu) no longer affect pad players; the old `look_sens` profile
+  key is read once and migrated to yaw = 320 x look_sens, pitch = 200 x look_sens (then dropped on save).
 
 ---------------------------------------------------------------------------
 ## 10. Milestones
@@ -599,6 +648,6 @@ Verification per task: build, install, windowed run via schtasks with
 4. **Drop the reference rows with no UT lever** (god mode, infinite ammo,
    gravity, power-ups off, HUD shape, fill/grid)? *Default: dropped, listed
    in §6.3/§7.*
-5. **Aim feel replaces UT's gamepad sensitivity for pads** (UT's own rows
+5. **Aim feel replaces UT's gamepad sensitivity for pads** (answered by M3: yes, built in 0.0.0.8) (UT's own rows
    then do nothing for the right stick)? *Default: yes, in M3; M1/M2 keep
    UT's stock 45 °/s path with a sensitivity multiplier row.*

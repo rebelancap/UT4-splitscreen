@@ -182,13 +182,14 @@ const float kAssistFollow[3] = { 0.f, 0.375f, 0.6f };
 
 // Best target for this player's view: alive non-teammate AUTCharacter within 1500 UU inside its bubble, line of sight.
 void* FindTarget(int Slot, void* PC, const FVec& Cam, const FRot& View, float* OutOff, float* OutBubble, float* OutDist,
-                 float* OutYaw, float* OutPitch, bool NeedLos, bool AnyAngle)
+                 float* OutYaw, float* OutPitch, bool NeedLos, bool AnyAngle, bool Dbg = false)
 {
     FAimSlot& S = gS[Slot];
     void* GS = (gWorld && pGetGS) ? pGetGS(gWorld) : nullptr;
     if (!GS || oPlayerArray < 0) return nullptr;
     FArray* PA = (FArray*)((uint8_t*)GS + oPlayerArray);
-    if (!PA->Data || PA->Num <= 0 || PA->Num > 128) return nullptr;
+    if (!PA->Data || PA->Num <= 0 || PA->Num > 128) { if (Dbg) UTSplit_Log(L"aim: target scan: PlayerArray %d entries", PA->Num); return nullptr; }
+    if (Dbg) UTSplit_Log(L"aim: target scan: %d player states, camera %.0f %.0f %.0f", PA->Num, Cam.X, Cam.Y, Cam.Z);
     void* Own = pGetPawn(PC);
     int MyTeam = oCtlPS > 0 ? TeamOfPS(Fld<void*>(PC, oCtlPS)) : 255;
     float CP = cosf(Rad(View.Pitch)), SP = sinf(Rad(View.Pitch)), CY = cosf(Rad(View.Yaw)), SY = sinf(Rad(View.Yaw));
@@ -199,14 +200,17 @@ void* FindTarget(int Slot, void* PC, const FVec& Cam, const FRot& View, float* O
         void* PS = PA->Data[i];
         if (!PS || oOwner < 0) continue;
         void* Ctl = Fld<void*>(PS, oOwner);
-        if (!Ctl || !IsA(Ctl, pClsCtl)) continue;
-        void* Pawn = pGetPawn(Ctl);
-        if (!Pawn || Pawn == Own || !IsA(Pawn, pClsUTChar) || pIsDead(Pawn)) continue;
+        void* Pawn = (Ctl && IsA(Ctl, pClsCtl)) ? pGetPawn(Ctl) : nullptr;
+        bool Char = Pawn && IsA(Pawn, pClsUTChar);
+        bool Dead = Char && pIsDead(Pawn);
         int T = TeamOfPS(PS);
-        if (MyTeam != 255 && T == MyTeam) continue;
-        FVec L; pActorLoc(Pawn, &L);
+        FVec L = {}; if (Char) pActorLoc(Pawn, &L);
         FVec D = { L.X - Cam.X, L.Y - Cam.Y, L.Z - Cam.Z };
         float Dist = sqrtf(D.X * D.X + D.Y * D.Y + D.Z * D.Z);
+        if (Dbg) UTSplit_Log(L"aim:   PS %p owner %p pawn %p%s%s%s team %d (mine %d) dist %.0f", PS, Ctl, Pawn, Char ? L"" : L" (not a UTCharacter)",
+                             Dead ? L" dead" : L"", Pawn == Own ? L" (own)" : L"", T, MyTeam, Dist);
+        if (!Char || Dead || Pawn == Own) continue;
+        if (MyTeam != 255 && T == MyTeam) continue;
         if (Dist < 1.f || Dist > 1500.f) continue;
         float Dot = (D.X * F.X + D.Y * F.Y + D.Z * F.Z) / Dist;
         float OffDeg = Deg(acosf(Clamp(Dot, -1.f, 1.f)));
@@ -225,6 +229,7 @@ void* FindTarget(int Slot, void* PC, const FVec& Cam, const FRot& View, float* O
                 Los = pLOS(PC, Pawn, &VP, true);
                 S.LosActor = Pawn; S.LosMs = Now; S.LosOk = Los;
             }
+            if (Dbg) UTSplit_Log(L"aim:   -> line of sight %d", Los ? 1 : 0);
             if (!Los) continue;
         }
         Best = Pawn; BestScore = Score;
@@ -345,7 +350,7 @@ void TickSlot(int Slot, float Dt)
         S.Test.SumYaw += DYaw; S.Test.SumPitch += DPitch; ++S.Test.Frames;
         if (Boost > S.Test.MaxBoost) S.Test.MaxBoost = Boost;
     }
-    if (gLogMode && (Active || Factor < 1.f || FYaw != 0.f) && Now - S.LogMs >= 250)
+    if (gLogMode && (Active || Factor < 1.f || FYaw != 0.f) && (Now - S.LogMs >= 250 || (S.Test.Active && S.Target)))   // every frame while an assisted test has a target
     {
         S.LogMs = Now;
         FRot R = CtlRot(PC);
@@ -475,12 +480,30 @@ void Aim_Tick(void* GI, void* World, float Dt)
     }
 }
 
+namespace
+{
+void StartTest(int Slot, float RX, float RY, int Ms)
+{
+    FAimSlot& S = gS[Slot];
+    if (S.Test.Active) EndTest(Slot);
+    S.Test = FTest{};
+    S.Test.Active = true; S.Test.Pad = Players_SlotPad(Slot); S.Test.EndMs = GetTickCount64() + (ULONGLONG)(Ms > 0 ? Ms : 0);
+    S.Test.Before = CtlRot(PCOf(Slot));
+    const FUTSProfile* D = Profiles_SlotData(Slot);
+    UTSplit_Log(L"aimtest: P%d (pad %d) right stick %.2f,%.2f for %d ms; yaw %.0f pitch %.0f curve %d boost %.1fx/%.0f ms assist %d; control rotation yaw %.2f pitch %.2f",
+                Slot, S.Test.Pad, RX, RY, Ms, D->YawSpeed, D->PitchSpeed, D->AimCurve, D->TurnBoost, D->TurnBoostMs, D->AimAssist, S.Test.Before.Yaw,
+                S.Test.Before.Pitch);
+    Input_SyntheticAxis(S.Test.Pad, PK_RightX, RX);
+    Input_SyntheticAxis(S.Test.Pad, PK_RightY, RY);
+}
+} // namespace
+
 // Console (after "utsplit."):
 //   aim                                  status per player
-//   aimlog <0|1>                         per-frame model log every 250 ms while a stick is active / assist acts
+//   aimlog <0|1>                         model log every 250 ms (100 ms during an assisted test) while a stick is active / assist acts
 //   aimset <slot> <keyword> <value>      set a profile field as in the profile file (yaw_speed, aim_curve, aim_assist, ...)
 //   aimtest <slot> <rx> <ry> <ms>        hold the right stick (synthetic) and log control rotation before/after
-//   aimface <slot>                       turn that player to the nearest visible enemy within 1500 (test helper)
+//   aimface <slot> [<rx> <ms>]           turn that player to the nearest visible enemy within 1500, then optionally hold the stick (test)
 //   aimfov <slot> <deg|0>                lock that player's camera FOV (0 = unlock): zoom factor test
 bool Aim_Exec(const wchar_t* Rest)
 {
@@ -508,31 +531,23 @@ bool Aim_Exec(const wchar_t* Rest)
         int Slot = 0, Ms = 0; float RX = 0, RY = 0;
         if (swscanf_s(A + 5, L"%d %f %f %d", &Slot, &RX, &RY, &Ms) != 4 || !SlotHandled(Slot) || !PCOf(Slot))
         { UTSplit_Log(L"usage: utsplit.aimtest <slot> <rx> <ry> <ms> (a joined pad player)"); return true; }
-        FAimSlot& S = gS[Slot];
-        if (S.Test.Active) EndTest(Slot);
-        S.Test = FTest{};
-        S.Test.Active = true; S.Test.Pad = Players_SlotPad(Slot); S.Test.EndMs = GetTickCount64() + (ULONGLONG)(Ms > 0 ? Ms : 0);
-        S.Test.Before = CtlRot(PCOf(Slot));
-        const FUTSProfile* D = Profiles_SlotData(Slot);
-        UTSplit_Log(L"aimtest: P%d (pad %d) right stick %.2f,%.2f for %d ms; yaw %.0f pitch %.0f curve %d boost %.1fx/%.0f ms; control rotation yaw %.2f pitch %.2f",
-                    Slot, S.Test.Pad, RX, RY, Ms, D->YawSpeed, D->PitchSpeed, D->AimCurve, D->TurnBoost, D->TurnBoostMs, S.Test.Before.Yaw,
-                    S.Test.Before.Pitch);
-        Input_SyntheticAxis(S.Test.Pad, PK_RightX, RX);
-        Input_SyntheticAxis(S.Test.Pad, PK_RightY, RY);
+        StartTest(Slot, RX, RY, Ms);
         return true;
     }
     if (!_wcsnicmp(A, L"face ", 5))
     {
-        int Slot = _wtoi(A + 5);
+        int Slot = 0, Ms = 0; float RX = 0;
+        int N = swscanf_s(A + 5, L"%d %f %d", &Slot, &RX, &Ms);
         void* PC = (Slot >= 1 && Slot <= 4) ? PCOf(Slot) : nullptr;
         if (!PC || !gAssistReady || !pSetCtlRot) { UTSplit_Log(L"aimface: no player %d / assist not ready", Slot); return true; }
         FVec CL; FRot CR; pViewPoint(PC, &CL, &CR);
         float OffD, Bub, Dist, TY, TP;
-        void* T = FindTarget(Slot, PC, CL, CR, &OffD, &Bub, &Dist, &TY, &TP, true, true);
+        void* T = FindTarget(Slot, PC, CL, CR, &OffD, &Bub, &Dist, &TY, &TP, true, true, true);
         if (!T) { UTSplit_Log(L"aimface: P%d no visible enemy within 1500", Slot); return true; }
         FRot R = CtlRot(PC); R.Yaw = TY; R.Pitch = TP;
         pSetCtlRot(PC, &R);
         UTSplit_Log(L"aimface: P%d faces %p at %.0f UU (yaw %.1f pitch %.1f; was %.1f off-axis)", Slot, T, Dist, TY, TP, OffD);
+        if (N == 3 && SlotHandled(Slot)) StartTest(Slot, RX, 0.f, Ms);   // then hold the stick at once
         return true;
     }
     if (!_wcsnicmp(A, L"fov ", 4))
