@@ -98,6 +98,11 @@ struct SplitState { SplitPlayer P[5]; SplitSettings Host; MatchOptions Srv; }
 | `UUTLocalPlayer::CurrentProfileSettings` | UNVERIFIED (REA said +0x5e0) | `?__PPO__CurrentProfileSettings@UUTLocalPlayer@@SAIXZ` is exported and returns the property offset — call it at startup instead of hard-coding |
 | `UUTLocalPlayer::PlayerNickname`, `bPlayingOffline`, `LoginPhase` | via `__PPO__` exports if present, else Ghidra | needed for naming/offline |
 | `APlayerController::PlayerInput` | UNVERIFIED | only for M3 axis properties |
+| `AActor::Role` (uint8) | +0x118 | M3 LAN: Ghidra `UNetConnection::HandleClientPlayer` 0x1806d9520 + reflection at startup |
+| `APlayerController::Player` / `NetPlayerIndex` (uint8) / `NetConnection` | +0x3f0 / +0x52c / +0x570 | M3 LAN: Ghidra `OnNetCleanup` 0x1808311b0, `OnActorChannelOpen` 0x180830f30 + reflection |
+| `UNetConnection::PlayerController` / `Children` / `Driver` / `OwningActor` / `State` | +0x30 / +0x48 / +0x58 / +0x90 / +0x124 | M3 LAN: Ghidra `HandleClientPlayer`, `IsSplitscreenPlayer` 0x18082ce10 + reflection (State: Ghidra only) |
+| `UChildConnection::Parent`, `UNetDriver::ServerConnection`, `UWorld::NetDriver` | +0x336a8, +0x70, +0x38 | M3 LAN: Ghidra `IsSplitscreenPlayer`, `OnActorChannelOpen`, `UWorld::GetNetMode` 0x1800a9c20 + reflection |
+| vtable slot `HandleClientPlayer` | +0x268 | M3 LAN: `OnActorChannelOpen`; checked at startup against the exported `UNetConnection::HandleClientPlayer` |
 
 Rule: prefer an exported getter; where only a field exists, prefer the
 `__PPO__<Field>` export (UT builds export these for reflected properties);
@@ -166,6 +171,32 @@ Ghidra last.
   design: a slot with no input for 30 s and a pad with input on a free
   ControllerId: offer "press any button" to re-map by calling
   `UEngine::SwapControllerId(LP, Old, New)` (exported).
+
+### 2.4 LAN / net modes (M3.3, branch m3-lan, verified 2026-10-31; details `work/rea-m3-lan.md`)
+- Net mode = `UWorld::GetNetMode` (export) `& 0xFF`: 0 standalone, 1 dedicated, 2 listen server, 3 client. `net.cpp`
+  keeps it per tick (`Net_Mode()`); aim assist and anything "host only" read the same value.
+- **Listen host**: `CreateLocalPlayer(id, err, false)` + `ULocalPlayer::SpawnPlayActor("?VersionCheck=1")` (UT's
+  `AUTGameSession::ApproveLogin` refuses a non-standalone login without VersionCheck; the engine path passes ""). Verified
+  run1 (PC + pawn). Match options stay enabled; the apply travel is `UWorld::ServerTravel(url?listen, absolute)` so clients
+  follow (verified run3/run4). UT's `?BotFill=N` sets `GameSession->MaxPlayers = N`: UTSplit keeps it >= 10 on a listen
+  host (a full host refuses split-joins and that drops the whole client; seen run3).
+- **Client**: `CreateLocalPlayer(.., true)` -> `SendSplitJoin` (URL `[DefaultPlayer]` VersionCheck=1 + `?Name=`). The LP
+  has no PC until the server's child PC replicates. UTSplit sends P1's net id for split-joins (UT's casting guide does
+  the same; `AUTGameMode::PreLogin` then takes the "already in game" path, which also avoids "NOTLOGGEDIN" on hosts
+  without `-Lan`), pushes the profile name with `ServerChangeName` once the PC exists, does not send a StatsID for
+  P2..P4, and uses the server RPC thunks for Suicide / Switch team / ready / restart. Verified run3/run4: P2 and P3 join
+  over the LAN address, own views and pawns, suicide RPC, names, survive the host's travel (engine re-sends split-joins).
+- **Client leave**: the engine never tells the server (4.15 has no split-leave). UTSplit sends `ServerMutate("utsplit.leave")`
+  on the child PC, drops the client's child connection, then `RemoveLocalPlayer`. A UTSplit host does the engine's child
+  teardown (`OnNetCleanup` + remove from `Parent->Children`); a stock host keeps an idle player until the next map, and
+  the client allows at most 5 split joins per connection (the 6-per-connection cap would kick P1). Rejoin binds the new
+  PC to the player without a PC (`UChildConnection::HandleClientPlayer` hook rewrites NetPlayerIndex when it does not
+  fit). Verified run4: P2 leaves (server "removed ... children now 1", P3 kept), P2 rejoins (NetPlayerIndex 2), 5 min stable.
+- Not verified: a host without UTSplit (PC B stock), a real second PC, a logged-in P1, a windowed listen host with
+  remote clients (the headless test instance cannot be a UT match host with HUD/weapon screens: `-nullrhi` asserts in
+  `Canvas.cpp:260` from `UCanvasRenderTarget2D` (scoreboard minimap, Link/Shock weapon screens); `-server` is not
+  supported by the shipping exe). Test topology used: headless `-nullrhi` listen host with P1 as spectator, HUD hidden,
+  rocket arena; windowed client.
 
 ---------------------------------------------------------------------------
 ## 3. Profiles

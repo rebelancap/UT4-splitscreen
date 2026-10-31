@@ -1,0 +1,19 @@
+M3 LAN run4 (2026-10-31 01:08-01:25), 0.0.0.8-lan (commit 4703186 code + MaxPlayers floor). Same topology as run3:
+headless -nullrhi listen host on port 7779 (P1 spectator, HUD hidden, rocket arena, -utsplit_join=0) + windowed client
+(schtasks /it) connecting to the LAN address 10.0.1.174:7779. All steps ran; no crash; both processes killed by the agent.
+- 01:08:53 host: "listen host: GameSession->MaxPlayers 4 -> 10".
+- 01:12:14 P2 split-join: client "SendSplitJoin ... net id = P1's", "child PC ... bound by NetPlayerIndex 1";
+  host "PostLogin ... "Player 2" via split CHILD connection ... (children 1, NetPlayerIndex 1)". shot01-two-views.png
+- shot02-p1-menu-hostonly.png: P1's page on the client, Match options greyed "host only".
+- 01:13:09 P3 joins (children 2, NetPlayerIndex 2). shot03-three-views.png
+- 01:15:55 host restarts the match (utsplit.mo travel -> UWorld::ServerTravel absolute ?listen): client reconnects, the
+  engine re-sends both split-joins, host PostLogin Player 2 / Player 3 as split children again, client binds NPI 1/2.
+  shot04-after-travel.png (three views on the new match).
+- 01:19:42 P2 Leave game (menu): client "utsplit.leave sent on PC ...; child ... dropped (children now 1)", RemoveLocalPlayer;
+  host "utsplit.leave from PC ... "Player 2"", "Logout ... Player 2", "split player "Player 2" removed: PC destroyed,
+  child removed from parent (children now 1)". P3 and P1 untouched. shot05-p2-left.png (2 views; scoreboard without Player 2).
+- 01:20:07 P2 rejoins by hold A: host "PostLogin ... "Player 2" via split CHILD connection (children 2, NetPlayerIndex 2)",
+  client "child PC bound by NetPlayerIndex 2" (= index of the new LP in [P1, P3, P2]). shot06-p2-back.png
+- 01:20 -> 01:25: 5 min with three local players, heartbeats "NumLocalPlayers=3 withPawn=3 match=InProgress", no
+  render-thread timeout, no errors.
+Cleanup: Saved\UTSplit\matchopts.txt written by the host's utsplit.mo travel was copied here and deleted; no profiles created.

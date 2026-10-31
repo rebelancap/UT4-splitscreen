@@ -95,3 +95,24 @@ after checking that the same slot of the UNetConnection CDO equals the exported 
   `NetPlayerIndex` to the first local player without a replicated PC when the server's index does not fit.
 - Join budget on a client: at most 5 split joins per server connection (reset on reconnect/travel, where the engine
   re-sends one per extra LP: `UNetConnection::HandleClientPlayer` loop, `UEngine::LoadMap` clears `bSentSplitJoin`).
+
+## Found in the runs (work/m3/lan/run1..run4)
+
+- `?BotFill=N` (and `?Bots=N`) set `GameSession->MaxPlayers` in `AUTGameMode::InitGame` (UTGameMode.cpp:317-340),
+  after any `?MaxPlayers=`. Humans over the cap get "Login failed: Server full." (`AGameSession::ApproveLogin` ->
+  `AtCapacity`); for a split-join that means NMT_Failure and the whole client drops (run3). UTSplit raises
+  `GameSession->MaxPlayers` (reflection: `AGameModeBase::GameSession`, `AGameSession::MaxPlayers`) to 10 on a listen host.
+- UT4UU hooks `AUTGameMode::PreLogin`: its log "Rejecting Preloging for a client with invalid UniqueId." appears for
+  every invalid-id login and the login still succeeds (same early return as UT's "already in game" path).
+- `AUTBaseGameMode::ChangeName` strips spaces (invalid name characters): `ServerChangeName("Player 2")` ends as
+  "Player2" on the host; a UTSplit host's `SetPlayerName` hook restores the space for names it knows. On a stock host
+  extra players show as "Player2"/"Ann" etc.
+- Headless (`-nullrhi`) UT match hosts die ~3-20 s after load: "Assertion failed: RenderTarget [Canvas.cpp:260]", stack
+  through `UCanvasRenderTarget2D::RepaintCanvas` (engine 0x1802f0540, via `FastUpdateResource` 0x1802dc420; render command
+  0x1802cfc40 reads a null FRenderTarget). Users: the scoreboard minimap (`AUTHUD::DrawMinimap` -> `CreateMinimapTexture`)
+  and the Link/Shock weapon screens (`AUTWeap_*::Tick` -> `ScreenTexture->FastUpdateResource()`). Workaround used for the
+  test host: P1 `?SpectatorOnly=1`, HUD hidden (`AHUD::bShowHUD`), `?Mutator=WeaponArena` with the rocket launcher.
+- `UE4-Win64-Shipping.exe ... -server` does not run a dedicated server (it creates a D3D11 device and fails in session 0).
+- `-utsplit_log=` matched the engine's own `LOG=` switch (FParse substring match): renamed `-utsplit_logname=`.
+- Client-side, a child PC's `NetConnection` is the PARENT (server) connection (`UChildConnection::HandleClientPlayer` is
+  called with it); the child is found in `ServerConnection->Children` by `PlayerController`. Server-side it is the child.

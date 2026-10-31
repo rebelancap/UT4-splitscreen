@@ -1,3 +1,9 @@
+## 0.0.0.8-lan (branch m3-lan)
+- LAN (M3.3): as a LAN **client** (you joined someone's listen server), hold A on a free pad still joins with the same picker/profiles/menus; the player joins the server as its own player (engine split-join on your connection) with its profile name. Leave game / Back+Start removes only that player; hold A rejoins. Suicide / Switch team from the pause page work over the network. Match options are greyed "host only" on a client.
+- As a LAN **host** (listen server), extra local players now get past UT's login check (they were refused without `?VersionCheck=1`); Match options stay usable for the host and a restart moves the connected clients with it (server travel) instead of dropping them; the host keeps at least 10 player slots so split players fit (UT's BotFill also capped logins).
+- Host with UTSplit: a client's leaving split player is removed from the server at once; on a host without UTSplit it stays as an idle player until the next map (engine limitation) and a client can make at most 5 split joins per map.
+- Test switches: `-utsplit_logname=<file>` (own log name per instance), `-utsplit_splitid=own`, `utsplit.net`, `utsplit.mo travel`; a `-nullrhi` instance hides its HUD.
+
 ## 0.0.0.7
 - M2 integration: match options, Splitscreen settings and Controls/Button bindings in one build; one overlay page API (settings page id 120, controls 130..133); one scripted-command limit (192).
 - Match options (M2 T1): P1's pause page -> "Match options" (P2..P4: greyed "host only"; local games only). Map (list of the game type's maps, "(now)"/"(next)"), Game type (DM, TDM, CTF, Duel, Duel Showdown, Showdown, Blitz), Time limit, Goal score, Bots, Bot skill, Force respawn, Respawn wait, Start with armor, Balance teams / Team damage (team games), Instagib, Weapon arena, Game speed, Big head, Reset to defaults, Select / Save / Delete match settings (`Saved\UTSplit\matchsets\`).
