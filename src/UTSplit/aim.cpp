@@ -474,7 +474,12 @@ void Aim_Tick(void* GI, void* World, float Dt)
     if (Players_InMenuWorld() || pIsPaused(World) || Dt <= 0.f || Dt > 0.25f) return;
     for (int s = 1; s <= UTS_MAX_SLOTS; ++s)
     {
-        if (!SlotHandled(s) || !Players_SlotLP(s)) { gS[s].Mark = 0; continue; }
+        if (!SlotHandled(s) || !Players_SlotLP(s))
+        {
+            gS[s].Mark = 0;
+            if (gS[s].NameMark == 1) { UTSplit_SetSlotMark(s, false, nullptr); gS[s].NameMark = 0; }   // left: no " +" for the next joiner
+            continue;
+        }
         TickSlot(s, Dt);
         if (gS[s].Test.Active && GetTickCount64() >= gS[s].Test.EndMs) EndTest(s);
     }

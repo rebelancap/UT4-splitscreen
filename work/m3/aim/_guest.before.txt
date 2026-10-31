@@ -1,0 +1,5 @@
+// UTSplit guest defaults (every new Guest and new profile starts from these) (UT4 splitscreen). One `keyword "value"` per line; unknown lines are ignored.
+invert_look "0"
+fov "100"
+look_sens "1.00"
+auto_weapon_switch "1"

@@ -1,0 +1,59 @@
+M3 part A (0.0.0.8, main), 2026-10-31. Windowed 1280x720, launched by one-shot schtasks /it (task utsplit-m3aim,
+deleted after each run). Generator: mkrun.py (engine InputKey path for pad taps; utsplit.aim* test commands drive the
+right stick through the same per-pad state the InputAxis hook fills). PNGs/logs stay local (gitignored).
+Test commands: utsplit.aimlog/aimset/aimtest/aimface/aimfov/aim, utsplit.kinject/minject (aim.cpp, UTSplit.cpp).
+
+run1 (00:14:12 - 00:22:10, 8 min, DM-Chill 2 bots, -utsplit=1 -utsplit_p1=pad; all 143 commands ran; no fatal)
+  (a) curve sweep, P2 right stick 0.60 for 1 s, yaw 320 deg/s, inner/outer deadzone 0.15/0.95 -> m 0.56:
+        linear   0.563 -> 180.0 deg/s; applied 178.6 deg, control rotation yaw +177.1
+        standard 0.316 -> 101.3 deg/s; applied 101.3, rotation +100.4
+        dynamic  0.593 -> 189.8 deg/s; applied 189.9, rotation +188.3 (-171.7 wrapped)
+        custom e=2 0.316 -> 101.3 deg/s (same as standard, as expected); aim_exponent 9 REJECTED (out of range)
+      pitch: stick up 0.6 -> 63.3 deg/s up (pitch 0 -> +15.3 after 250 ms); down mirrors it.
+      The rotation the engine shows trails what we applied by one frame (RotationInput is consumed at the PC's next tick).
+  (b) full stick: boost 1.13 / 1.25 / 1.38 at 250 / 500 / 750 ms with turn_boost_ms 1000 (log lines "boost 1.13 (250 ms)"),
+      full 1.5x after 250 ms with the default ramp; reset on release (BoostT 0). yaw 320 x 1.5 = 480 deg/s.
+  shot01 green "+" in P2's cell (top right) with aim assist Standard; HUD player list "Player 2 +"
+  shot02 same 6 s later (the Back hold did not open the full scoreboard in this synthetic run)
+  shot03 P2 Controls page, top rows (Look speed horizontal 320, vertical 200, Invert, Aim curve Standard, Custom curve
+         exponent greyed "2.0 (Custom only)", Turn boost 1.5x, ramp 250 ms, Zoom 100 %, Aim smoothing Off, Aim assist Standard)
+  shot04 lower rows (Inner deadzone 15 %, Outer 95 %, Crouch, FOV, Auto weapon switch); P2 was dead: UT's scoreboard
+         behind it shows "Player 2 +"
+  shot05 P1 Splitscreen settings with Menu size 1.25x applied (bigger page)
+  shot06 Allow aim assist (local games) -> Off: log "aim: P2 aim assist OFF (host switch off)", name back to "Player 2",
+         "+" gone; aimtest with assist level 2 then logs "assist lvl 0 ... factor 1.00 follow 0.0,0.0" (exactly off)
+  shot07 after closing the menu, no "+" in P2's cell
+  shot08 P2 Controls with the switch off: "Aim assist - host: not allowed" greyed (menu at 1.25x)
+  Then the switch back On (marker back), Menu size back to 1.00x, aim assist Off, idle ~75 s.
+  (g) 8 minutes up, no fatal / no render-thread timeout in UnrealTournament.log; killed by the agent.
+
+run2a (00:23:19, aborted after the zoom part; DM-Chill 8 players)
+  (c) utsplit.aimfov 2 40 -> GetFOVAngle 40 (DefaultFOV 100): z = tan20/tan50 = 0.305, zf 0.305, 0.6 stick standard ->
+      30.9 deg/s; applied 30.92 deg, control rotation +30.67 in 1 s. After UnlockFOV: 101.25 applied, +100.41 seen.
+      (run1's zoom test hit while P2 was dead: the death camera does not take control-rotation input.)
+run2b (00:29:20, DM-Chill, aborted): target scan diagnostics; DM-Chill is too big for the 1500 UU range (2 of 50 faces).
+run2 (00:40:49 - 00:44:35, DM-ASDF, 7 bots; 13 aimface hits)
+  (d) Standard, bot at ~1230 UU inside the bubble (3.3 deg), stick 0.25: w ramps 0.17 -> 0.75 over ~70 ms, factor 0.91 ->
+      0.59 (min 0.50 seen), follow 1.2..8.4 deg/s yaw and 2.0..8.4 pitch (93 frames with factor < 1 or follow != 0);
+      Low: min factor 0.68 (floor 0.64), follow non-zero in 62 frames. Then aim_assist off -> marker off, name restored.
+run3 (00:45:07 - ~00:46:20, plain launch: no -utsplit / -utsplit_p1 switch; only the test drivers -utsplit_map,
+      -utsplit_start, -utsplit_cmds)
+  (f) log "splitscreen ON (join by the join button on a free pad): default (installed = on)", p1=kbm; match in progress;
+      P1 keyboard W and MouseX injected through the engine's hooked InputKey/InputAxis as ControllerId 0: "input:
+      pass-through (not a pad key we track)" for each; MouseX 20 turned P1 (control rotation yaw -40.0 -> -30.8).
+      shot01: P1's normal single view, no hint, no overlay.
+      Note: a REAL pad 0 on this PC reported stick movement and an A press at 00:45:12-16 (someone/something used a
+      controller during loading): in kbm mode that unowned pad was swallowed and "Player 2: hold A to join" showed for
+      ~10 s, as designed for "a pad is used".
+
+Not covered by agent runs: real pads (raw XInput values through the viewport, feel of the curves/boost/assist), the
+weapon-wheel pass-through (needs UT's wheel open on a pad player), -utsplit_aimassist=0 (the host switch Off path is
+the same gate and was tested), "Splitscreen: Disabled" persisting to the next launch, P1-on-pad aim rows page.
+Test files removed from Documents afterwards (settings.txt copy: settings.final.txt; _guest.txt unchanged vs
+_guest.before.txt).
+
+Coordination incident: at 00:28 one launch of this round (run2 attempt) started while the m3-lan agent's game
+(PID 58888) was running, because the install step failed and the launch was chained after it. The second instance
+(PID 56364, which loaded the LAN build 0.0.0.8-lan installed at that moment) was killed after ~10 s; 58888 had exited
+by then. That launch rotated UnrealTournament.log (backup UnrealTournament-backup-2026.10.31-00.28.01.log kept) and
+re-created Saved\Logs\UTSplit.log. Both agents install into the same Plugins\UTSplit folder.
