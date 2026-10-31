@@ -1155,6 +1155,14 @@ bool MatchOpts_Exec(const wchar_t* Rest)
     while (*A == L' ') ++A;
     if (!gReady) { UTSplit_Log(L"matchopts: off"); return true; }
     if (!_wcsnicmp(A, L"maps", 4)) { gScanned = false; gNumMaps = 0; Scan(); return true; }
+    if (!_wcsnicmp(A, L"travel", 6))   // M3 test hook: restart the live match through the apply path (open / listen ServerTravel)
+    {
+        FOpts Live;
+        if (gEditing || !ReadLive(Live)) { UTSplit_Log(L"matchopts: travel: %s", gEditing ? L"page open" : L"no game mode"); return true; }
+        gPend = Live;
+        QueueTravel(L"console utsplit.mo travel");
+        return true;
+    }
     FOpts L; bool Ok = ReadLive(L);
     wchar_t U[640];
     if (Ok) { BuildUrl(L, NumLocalPlayers(), U, _countof(U)); UTSplit_Log(L"matchopts: live: %s", U); }

@@ -560,11 +560,15 @@ bool Net_ClientLeave(void* GI, void* LP)
         wchar_t Cmd[] = L"utsplit.leave";
         FString S = { Cmd, (int32_t)_countof(Cmd), (int32_t)_countof(Cmd) };
         pServerMutate(PC, &S);   // reliable RPC on the child's PC: queued now, before anything is torn down
-        void* Conn = At<void*>(PC, OFF_PC_NetConnection);
-        if (IsChild(Conn))
+        // On a client the child PC's NetConnection is the PARENT (UChildConnection::HandleClientPlayer is called with
+        // the server connection); its child is the entry of ServerConnection->Children whose PlayerController is PC.
+        void* SC = ServerConnOf(gWorld);
+        FArr* Kids = SC ? (FArr*)((uint8_t*)SC + OFF_Conn_Children) : nullptr;
+        void* Conn = nullptr;
+        for (int i = 0; Kids && i < Kids->Num; ++i)
+            if (Kids->Data[i] && At<void*>(Kids->Data[i], OFF_Conn_PlayerController) == PC) { Conn = Kids->Data[i]; break; }
+        if (Conn)
         {
-            void* Parent = At<void*>(Conn, OFF_Child_Parent);
-            FArr* Kids = Parent ? (FArr*)((uint8_t*)Parent + OFF_Conn_Children) : nullptr;
             bool Rem = ArrRemove(Kids, Conn);
             Put<void*>(Conn, OFF_Conn_PlayerController, nullptr);   // its cleanup must never touch the PC again
             Put<void*>(Conn, OFF_Conn_OwningActor, nullptr);
