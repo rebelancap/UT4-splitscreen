@@ -44,7 +44,49 @@ Controls/Buttons) into `main` (T1 match options) as 0.0.0.7, merge commit fbc9c0
   (`install.ps1 -Uninstall`) stayed up 7.5 min (weak control: no match). Conclusion: the machine/GPU state since
   ~23:35, not the M2 code; 0.0.0.7 reinstalled afterwards. Logs in `work/m2/integration/control/`.
 
+## Last round (m3-lan)
+
+M3.3 LAN (2026-10-31, Opus executor, branch `m3-lan`, worktree `build/wt-lan`, build `0.0.0.8-lan`). New module
+`src/UTSplit/net.cpp/.h`; small hooks in UTSplit.cpp (add/remove/ready/name paths), players.cpp (join budget check),
+matchopts.cpp (listen gate + ServerTravel, `utsplit.mo travel`), overlay.cpp (Suicide/Switch team via net.cpp).
+- **Works (verified, `work/m3/lan/run4/NOTES.txt` + shots; run3 for the first half):** this box as a LAN **client**: hold A
+  joins P2/P3 on the remote listen server as separate players (engine split-join, P1's net id, name pushed, no StatsID),
+  own views and pawns, Suicide over the network, Match options greyed "host only"; the host's match restart moves the
+  client and both split players come back; P2 "Leave game" removes only P2 on the host (a UTSplit host drops the child
+  connection), P2 rejoins and binds correctly; 5 min stable with 3 local players. Connected via the LAN address
+  10.0.1.174, not 127.0.0.1.
+- **Host side:** listen-server local players needed `?VersionCheck=1` (UT refuses the login otherwise): fixed and verified
+  (run1, PC + pawn). Host match options use `ServerTravel` (clients follow, verified). Found: UT's `?BotFill=N` caps
+  logins at N, which refused the split players after the travel and dropped the whole client (run3); a listen host now
+  keeps >= 10 slots (verified run4).
+- **Test limits:** two instances on one box = headless `-nullrhi` listen host + windowed client. A `-nullrhi` UT match
+  host crashes (`Assertion failed: RenderTarget`, Canvas.cpp:260: scoreboard minimap / Link+Shock weapon screens), so the
+  test host ran with P1 as spectator, HUD hidden and rocket arena; `-server` does not work in the shipping exe. Not
+  verified: a windowed listen host with remote clients, a host without UTSplit, a logged-in P1, a second PC.
+- Shared install: the aim-feel agent installs `main`'s build before each of its runs; this branch installed
+  `0.0.0.8-lan` right before each LAN run. At 00:39 someone used a real pad on the run2 client and quit it.
+
 ## Next steps
+
+0. **Austin, LAN check with a second PC (m3-lan build, ~30 min).** Both PCs need UT4 with UTSplit `0.0.0.8-lan` (or later)
+   in `Plugins\UTSplit` for the full test; then repeat the join/leave items with PC B on stock UT (no UTSplit) to see the
+   stock-host behaviour. Allow UT4 through Windows Firewall (UDP 7777) on PC B.
+   - [ ] PC B: start UT (`UE4-Win64-Shipping.exe UnrealTournament -epicapp=UnrealTournamentDev -epicenv=Prod -EpicPortal`),
+     host a listen game (UT's Create game, or console `open DM-Chill?listen?Game=DM`). Note PC B's LAN IP.
+   - [ ] This PC: launch with `-utsplit=1` (pads connected), console `open <PC B IP>` (or UT's LAN server list).
+     Expect: you are in PC B's match.
+   - [ ] Hold A on a second pad -> picker -> Guest or a profile -> your view splits; PC B's scoreboard shows the new player
+     with its name (on a stock PC B a space is dropped: "Player2"). Third pad: three views.
+   - [ ] Each extra player moves, shoots, dies and respawns; Start opens its own menu; Suicide works; Match options on
+     this PC are greyed "host only"; Splitscreen settings still work.
+   - [ ] P2 Leave game (or Back+Start 2 s): only P2's view closes, P1/P3 stay connected. With UTSplit on PC B, P2 also
+     leaves PC B's scoreboard at once; with stock UT on PC B it stays there idle until the next map (expected).
+   - [ ] Hold A again: P2 rejoins in its own view. On a stock PC B, more than 5 joins per map shows "Server limit: no
+     more joins until the next map" (by design: one more could drop everyone on this PC).
+   - [ ] PC B changes map / restarts: this PC follows and the extra players come back by themselves.
+   - [ ] Swap roles: this PC hosts (`-utsplit=1`, console `open DM-Chill?listen?Game=DM`), join P2 locally, PC B joins
+     from its menu; play 5 min; this PC's Match options change map -> both PCs travel, nobody is dropped.
+   - [ ] If anything drops the connection, keep both PCs' `Saved\Logs\UnrealTournament.log` and `UTSplit.log`.
 
 1. **Austin, pad pass for 0.0.0.7 (about 40 min).** Connect 2-3 pads. Launch `work\m2\integration\run1\run.cmd`
    with the `-utsplit_cmds=...`, `-utsplit_cmddelay` and `-utsplit_cmdgap` args deleted (keep `-utsplit=1
@@ -114,6 +156,14 @@ Controls/Buttons) into `main` (T1 match options) as 0.0.0.7, merge commit fbc9c0
 - **Map list size:** your install has 129 maps; the list page shows up to 63 per game type (<> cycles all).
   *Default: leave it; add paging if you want.*
 - **Menu size / Allow aim assist rows** (DESIGN §7) are not built. Needed? *Default: no until M3.*
+
+- **LAN split-join net id** (m3-lan): extra players on a LAN client log in with P1's net id (like UT's casting guide),
+  so a host without `-Lan` cannot refuse them as "NOTLOGGEDIN" (which would drop P1 too). Side effect on the host: they
+  share P1's id (stats / inactive-player bookkeeping). *Default: keep P1's id; `-utsplit_splitid=own` restores the stock id.*
+- **LAN host player cap** (m3-lan): a listen host with UTSplit raises UT's BotFill-based player cap to at least 10.
+  *Default: keep (otherwise split players can be refused and the whole client dropped).*
+- **Online servers** (m3-lan): nothing was changed for Epic/online/hub play; split-join to an internet server is
+  untested and not intended. *Default: LAN/listen only; Austin decides before any online use.*
 
 ## Live claims
 
