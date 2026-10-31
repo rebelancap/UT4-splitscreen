@@ -167,4 +167,6 @@ matchopts.cpp (listen gate + ServerTravel, `utsplit.mo travel`), overlay.cpp (Su
 
 ## Live claims
 
-- `Plugins\UTSplit` = 0.0.0.7 (commit fbc9c0b) installed; inert without `-utsplit*` switches.
+- `Plugins\UTSplit` = main's 0.0.0.8 (commit 7dc6792, built 00:48:57) reinstalled by the m3-lan agent at the end of its
+  round; `0.0.0.8-lan` is NOT installed. No game processes or servers left running by m3-lan.
+- Worktree `build/wt-lan` on branch `m3-lan`, committed and clean, waiting for the lead's merge (do not delete it first).
