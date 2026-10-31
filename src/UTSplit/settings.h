@@ -15,7 +15,11 @@ struct funchook;
 void* UTSplit_ViewportClient();               // bridge (UTSplit.cpp): the UUTGameViewportClient from the Tick hook
 
 void Settings_Init(const wchar_t* CmdLine);   // load settings.txt (only with -utsplit)
-bool Settings_P1UsesPad();                     // the saved "Player 1 uses" (read at launch when -utsplit_p1 is absent)
+bool Settings_P1UsesPad();
+bool  Settings_Enabled();                      // M3: "Splitscreen: Enabled / Disabled (next launch)" from settings.txt (default on)
+void  Settings_Disable();                      // M3: this run is off (settings.txt said disabled)
+float Settings_MenuSize();                     // M3: overlay scale 0.5..1.5 ("Menu size")
+bool  Settings_AimAssistAllowed();             // M3: host switch "Allow aim assist (local games)" (-utsplit_aimassist=0 forces off)                     // the saved "Player 1 uses" (read at launch when -utsplit_p1 is absent)
 void Settings_ApplyToPlayers();                // push the join options into players.cpp (after Players_Init)
 int  Settings_PrepareHooks(funchook* Hooks);   // UpdateActiveSplitscreenType hook (0 = ok)
 void Settings_InitPages();                     // register the page (after Overlay_Prepare)

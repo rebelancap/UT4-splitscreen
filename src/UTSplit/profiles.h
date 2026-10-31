@@ -25,12 +25,26 @@ struct FUTSProfile
     int       CrouchToggle;             // 0 hold, 1 toggle (the pad's crouch button maps to UT's ToggleCrouch action)
     int       HasBinds;                 // 0 = keep the layout UT gave this player; 1 = Bind[] is the whole pad table
     int8_t    Bind[UTS_BIND_ACTIONS];   // per Controls action (controls.cpp table): EPadKey, -1 = unbound
+    // M3 aim feel (aim.cpp, reference §2.2/§6); applied to the right stick of a pad player in the InputAxis/Tick hooks
+    float     YawSpeed;                 // 10..1000 deg/s at full stick (320)
+    float     PitchSpeed;               // 10..1000 deg/s (200)
+    int       AimCurve;                 // 0 linear, 1 standard (power 2), 2 dynamic (S-curve), 3 custom (AimExponent)
+    float     AimExponent;              // 0.5..4 (2)
+    float     TurnBoost;                // 1..3 (1.5), yaw only, while deflection > 0.9
+    float     TurnBoostMs;              // 0..2000 ms ramp (250)
+    float     ZoomSens;                 // 0.25..2 (1 = proportional to the magnification)
+    int       AimSmooth;                // 0/1 (0)
+    float     DeadZoneOuter;            // 0.1..1 (0.95), right stick (radial)
+    int       AimAssist;                // 0 off, 1 low, 2 standard (0)
+    int       ParseSeen;                // parse-time only: bit 0 = yaw_speed/pitch_speed seen, bit 1 = old look_sens seen
 };
 
 // ---- Bridge: implemented in UTSplit.cpp ----
 // Name path: GetNickname (login URL) + the AUTPlayerState::SetPlayerName hook. PlayerState may be null (before the
 // player exists: only the name for its login is set).
 void UTSplit_SetSlotName(int Slot, const wchar_t* Name, void* PlayerState);
+// M3: aim assist marker on the scoreboard name (" +" appended to the shown name only; the profile name never has it).
+void UTSplit_SetSlotMark(int Slot, bool On, void* PlayerState);
 
 // ---- Store ----
 void               Profiles_Init();

@@ -166,6 +166,17 @@ void Players_Init(const wchar_t* CmdLine, int WantPlayers, int PadOffset)
 }
 
 bool Players_Enabled() { return gEnabled; }
+void* Players_SlotLP(int Slot)
+{
+    if (Slot < 1 || Slot > UTS_MAX_SLOTS || !gSlot[Slot].Used || gSlot[Slot].Missing) return nullptr;
+    return gSlot[Slot].LP;
+}
+int Players_SlotPad(int Slot)
+{
+    if (Slot < 1 || Slot > UTS_MAX_SLOTS || !gSlot[Slot].Used) return -1;
+    int Pad = gPadOffset ? gSlot[Slot].ControllerId - 1 : gSlot[Slot].ControllerId;
+    return (Pad >= 0 && Pad < UTS_MAX_PADS) ? Pad : -1;
+}
 bool Players_InMenuWorld() { return gMenuWorld; }
 
 void Players_GetOptions(FUTSJoinOptions* Out)

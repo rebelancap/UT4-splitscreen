@@ -8,6 +8,7 @@
 #include <string.h>
 #include <wchar.h>
 #include <share.h>
+#include <math.h>
 
 #include "funchook.h"
 #include "settings.h"
@@ -23,9 +24,9 @@ VCVoid_t pOrigUpdateType;   // UUTGameViewportClient::UpdateActiveSplitscreenTyp
 VCVoid_t pLayoutPlayers;    // UGameViewportClient::LayoutPlayers (UT does not override it)
 const size_t OFF_UGVC_ActiveSplitscreenType = 0x78;   // shipped Engine 0x1805673a0 and UT 0x1802b7910 both write [this+0x78]
 
-struct FVals { int TwoSide; int WideBottom; int JoinKey; int HoldMs; int Hint; int Max; int P1Pad; };
-FVals gFile, gLive;
-struct FOver { bool TwoSide, WideBottom, JoinKey, HoldMs, Hint, Max, P1Pad; } gOver;
+struct FVals { int TwoSide; int WideBottom; int JoinKey; int HoldMs; int Hint; int Max; int P1Pad; int MenuSize; int AimAllow; int Enabled; };
+FVals gFile, gLive;   // MenuSize = index into kMenuSizes; Enabled = "Splitscreen" (next launch, file only)
+struct FOver { bool TwoSide, WideBottom, JoinKey, HoldMs, Hint, Max, P1Pad, AimAllow; } gOver;
 bool gEnabled = false, gHookOk = false;
 wchar_t gPath[MAX_PATH * 2];
 int gLastBefore = -1, gLastAfter = -1;
@@ -39,11 +40,25 @@ const wchar_t* const kThree[] = { L"Wide view on top", L"Wide view on bottom" };
 const wchar_t* const kHint[] = { L"Off", L"When a pad is used", L"10 s at start" };
 const wchar_t* const kMax[] = { L"2", L"3", L"4" };
 const wchar_t* const kP1[] = { L"Keyboard + mouse", L"Gamepad" };
+const float kMenuSizes[] = { 0.5f, 0.75f, 1.f, 1.25f, 1.5f };
+const wchar_t* const kMenuSizeNames[] = { L"0.50x", L"0.75x", L"1.00x", L"1.25x", L"1.50x" };
+const wchar_t* const kOffOnS[] = { L"Off", L"On" };
+const wchar_t* const kEnabled[] = { L"Disabled (next launch)", L"Enabled" };
 
 // Choice indices shown on the page (rebuilt from gLive each frame)
-int cTwo, cThree, cKey, cHold, cHint, cMax, cP1;
+int cTwo, cThree, cKey, cHold, cHint, cMax, cP1, cSize, cAim, cEnabled;
 
-void Defaults(FVals& V) { V.TwoSide = 0; V.WideBottom = 1; V.JoinKey = PK_A; V.HoldMs = 700; V.Hint = 1; V.Max = 4; V.P1Pad = 0; }
+void Defaults(FVals& V)
+{
+    V.TwoSide = 0; V.WideBottom = 1; V.JoinKey = PK_A; V.HoldMs = 700; V.Hint = 1; V.Max = 4; V.P1Pad = 0;
+    V.MenuSize = 2; V.AimAllow = 1; V.Enabled = 1;
+}
+int SizeIndex(const wchar_t* Val)
+{
+    wchar_t* E = nullptr; double D = wcstod(Val, &E);
+    for (int i = 0; i < 5; ++i) if (E != Val && fabs(D - kMenuSizes[i]) < 0.01) return i;
+    return -1;
+}
 
 bool HasSwitch(const wchar_t* CmdLine, const wchar_t* Key)
 {
@@ -97,6 +112,9 @@ void Load()
         else if (!_wcsicmp(Kw, L"join_hint")) { if (!_wcsicmp(Val, L"off")) gFile.Hint = 0; else if (!_wcsicmp(Val, L"pad")) gFile.Hint = 1; else if (!_wcsicmp(Val, L"start")) gFile.Hint = 2; else Ok = false; }
         else if (!_wcsicmp(Kw, L"max_players")) { int V = _wtoi(Val); if (V >= 2 && V <= 4) gFile.Max = V; else Ok = false; }
         else if (!_wcsicmp(Kw, L"p1_uses")) { if (!_wcsicmp(Val, L"pad")) gFile.P1Pad = 1; else if (!_wcsicmp(Val, L"kbm")) gFile.P1Pad = 0; else Ok = false; }
+        else if (!_wcsicmp(Kw, L"menu_size")) { int I = SizeIndex(Val); if (I >= 0) gFile.MenuSize = I; else Ok = false; }
+        else if (!_wcsicmp(Kw, L"aim_assist_allowed")) { if (!_wcsicmp(Val, L"on")) gFile.AimAllow = 1; else if (!_wcsicmp(Val, L"off")) gFile.AimAllow = 0; else Ok = false; }
+        else if (!_wcsicmp(Kw, L"splitscreen")) { if (!_wcsicmp(Val, L"enabled")) gFile.Enabled = 1; else if (!_wcsicmp(Val, L"disabled")) gFile.Enabled = 0; else Ok = false; }
         else Ok = false;
         if (!Ok) UTSplit_Log(L"settings: ignored line \"%s\"", Line);
     }
@@ -111,10 +129,11 @@ void Save()
     _snwprintf_s(T, _countof(T), _TRUNCATE,
                  L"// UTSplit splitscreen settings (host). One `keyword \"value\"` per line; command-line switches override them.\r\n"
                  L"two_players \"%s\"\r\nthree_players \"%s\"\r\njoin_button \"%s\"\r\njoin_hold_ms \"%d\"\r\njoin_hint \"%s\"\r\n"
-                 L"max_players \"%d\"\r\np1_uses \"%s\"\r\n",
+                 L"max_players \"%d\"\r\np1_uses \"%s\"\r\nmenu_size \"%.2f\"\r\naim_assist_allowed \"%s\"\r\nsplitscreen \"%s\"\r\n",
                  gFile.TwoSide ? L"side_by_side" : L"top_bottom", gFile.WideBottom ? L"wide_bottom" : L"wide_top",
                  Input_KeyLabel(gFile.JoinKey), gFile.HoldMs, HintW[gFile.Hint < 0 || gFile.Hint > 2 ? 1 : gFile.Hint], gFile.Max,
-                 gFile.P1Pad ? L"pad" : L"kbm");
+                 gFile.P1Pad ? L"pad" : L"kbm", kMenuSizes[gFile.MenuSize], gFile.AimAllow ? L"on" : L"off",
+                 gFile.Enabled ? L"enabled" : L"disabled");
     char Raw[4096];
     int N = WideCharToMultiByte(CP_UTF8, 0, T, (int)wcslen(T), Raw, sizeof(Raw), nullptr, nullptr);
     wchar_t Tmp[MAX_PATH * 2 + 8];
@@ -170,11 +189,13 @@ void Build(int Slot, int Page, FUTSExtPage& O)
     wcscpy_s(O.Title, L"Splitscreen settings");
     if (Slot != 1) { UTSplit_ExtAdd(O, UTS_EXT_TEXT, 0, L"Only player 1 can change these."); return; }
     cTwo = gLive.TwoSide; cThree = gLive.WideBottom; cKey = KeyIndex(gLive.JoinKey); cHold = HoldIndex(gLive.HoldMs);
-    cHint = gLive.Hint; cMax = gLive.Max - 2; cP1 = gFile.P1Pad;
+    cHint = gLive.Hint; cMax = gLive.Max - 2; cP1 = gFile.P1Pad; cSize = gLive.MenuSize; cAim = gLive.AimAllow; cEnabled = gFile.Enabled;
     FUTSExtRow* R = &UTSplit_ExtAdd(O, UTS_EXT_CHOICE, SA_Field, L"Two players", L"How two views share the screen.");
     R->Choices = kTwo; R->NumChoices = 2; R->ChoiceVal = &cTwo;
     R = &UTSplit_ExtAdd(O, UTS_EXT_CHOICE, SA_Field, L"Three players", L"Which row holds the full-width view (top: player 1).");
     R->Choices = kThree; R->NumChoices = 2; R->ChoiceVal = &cThree;
+    R = &UTSplit_ExtAdd(O, UTS_EXT_CHOICE, SA_Field, L"Menu size", L"Size of these menus, notes and the join hint.");
+    R->Choices = kMenuSizeNames; R->NumChoices = 5; R->ChoiceVal = &cSize;
     R = &UTSplit_ExtAdd(O, UTS_EXT_CHOICE, SA_Field, L"Join button", L"The pad button a new player uses to join.");
     R->Choices = kJoinKeyNames; R->NumChoices = 6; R->ChoiceVal = &cKey;
     R = &UTSplit_ExtAdd(O, UTS_EXT_CHOICE, SA_Field, L"Join by", L"Press joins at once; hold avoids joining by accident.");
@@ -186,11 +207,16 @@ void Build(int Slot, int Page, FUTSExtPage& O)
     R = &UTSplit_ExtAdd(O, UTS_EXT_CHOICE, SA_Field, L"Player 1 uses", gOver.P1Pad ? L"Takes effect at the next launch (this run: command line)."
                                                                         : L"Takes effect at the next launch.");
     R->Choices = kP1; R->NumChoices = 2; R->ChoiceVal = &cP1;
+    R = &UTSplit_ExtAdd(O, UTS_EXT_CHOICE, SA_Field, L"Allow aim assist (local games)", gOver.AimAllow ? L"Off for this run (command line)."
+                                                                          : L"Players can turn on their own aim assist (pads, local matches).");
+    R->Choices = kOffOnS; R->NumChoices = 2; R->ChoiceVal = &cAim;
     if (UTSplit_PageRegistered(UTS_PAGE_CONTROLS_GUEST))
         UTSplit_ExtAdd(O, UTS_EXT_SUBMENU, SA_Guest, L"Guest defaults (controls, buttons)", L"What every new Guest and new profile starts with.");
     // Player 1 profile: P1 never plays with one of our profiles in this build (UT's own settings, Esc menu). Hidden for a
     // keyboard+mouse P1 (reference §5); greyed for a pad P1.
     if (!Players_EffectiveControllerId(0)) UTSplit_ExtAdd(O, UTS_EXT_DISABLED, 0, L"Player 1 profile", nullptr, L"UT's own (Esc menu)");
+    R = &UTSplit_ExtAdd(O, UTS_EXT_CHOICE, SA_Field, L"Splitscreen", L"Disabled: next launch UT runs as if UTSplit were not installed (-utsplit=1 turns it back on).");
+    R->Choices = kEnabled; R->NumChoices = 2; R->ChoiceVal = &cEnabled;
     wchar_t T[64];
     if (gLive.HoldMs) _snwprintf_s(T, _countof(T), _TRUNCATE, L"Join: hold %s (%g s)", Input_KeyLabel(gLive.JoinKey), gLive.HoldMs / 1000.0);
     else _snwprintf_s(T, _countof(T), _TRUNCATE, L"Join: press %s", Input_KeyLabel(gLive.JoinKey));
@@ -213,7 +239,7 @@ void Change(int Slot, int Page, int RowId, int Dir)
     if (Slot != 1) return;
     FVals Old = gLive;
     gLive.TwoSide = cTwo; gLive.WideBottom = cThree; gLive.JoinKey = kJoinKeys[cKey]; gLive.HoldMs = kHolds[cHold];
-    gLive.Hint = cHint; gLive.Max = cMax + 2;
+    gLive.Hint = cHint; gLive.Max = cMax + 2; gLive.MenuSize = cSize; gLive.AimAllow = cAim;
     // an edited value is saved and no longer overridden by the command line
     if (Old.TwoSide != gLive.TwoSide) { gFile.TwoSide = gLive.TwoSide; gOver.TwoSide = false; }
     if (Old.WideBottom != gLive.WideBottom) { gFile.WideBottom = gLive.WideBottom; gOver.WideBottom = false; }
@@ -221,9 +247,17 @@ void Change(int Slot, int Page, int RowId, int Dir)
     if (Old.HoldMs != gLive.HoldMs) { gFile.HoldMs = gLive.HoldMs; gOver.HoldMs = false; }
     if (Old.Hint != gLive.Hint) { gFile.Hint = gLive.Hint; gOver.Hint = false; }
     if (Old.Max != gLive.Max) { gFile.Max = gLive.Max; gOver.Max = false; }
+    if (Old.MenuSize != gLive.MenuSize) gFile.MenuSize = gLive.MenuSize;
+    if (Old.AimAllow != gLive.AimAllow) { gFile.AimAllow = gLive.AimAllow; gOver.AimAllow = false; }
+    if (gFile.Enabled != cEnabled)
+    {
+        gFile.Enabled = cEnabled;
+        UTSplit_Note(1, cEnabled ? L"Splitscreen stays on" : L"Splitscreen is off from the next launch", 3.f);
+    }
     if (gFile.P1Pad != cP1) { gFile.P1Pad = cP1; gOver.P1Pad = false; UTSplit_Note(1, L"Player 1 input changes at the next launch", 3.f); }
-    UTSplit_Log(L"settings: changed: two %s, three %s, join %s %d ms, hint %d, max %d, P1 next launch %s", kTwo[gLive.TwoSide],
-                kThree[gLive.WideBottom], Input_KeyLabel(gLive.JoinKey), gLive.HoldMs, gLive.Hint, gLive.Max, kP1[gFile.P1Pad]);
+    UTSplit_Log(L"settings: changed: two %s, three %s, join %s %d ms, hint %d, max %d, P1 next launch %s, menu size %s, aim assist allowed %s, "
+                L"splitscreen next launch %s", kTwo[gLive.TwoSide], kThree[gLive.WideBottom], Input_KeyLabel(gLive.JoinKey), gLive.HoldMs,
+                gLive.Hint, gLive.Max, kP1[gFile.P1Pad], kMenuSizeNames[gLive.MenuSize], kOffOnS[gLive.AimAllow], kEnabled[gFile.Enabled]);
     if (Old.JoinKey != gLive.JoinKey || Old.HoldMs != gLive.HoldMs || Old.Hint != gLive.Hint || Old.Max != gLive.Max) PushJoin();
     if (Old.TwoSide != gLive.TwoSide || Old.WideBottom != gLive.WideBottom) Relayout(L"settings page");
     Save();
@@ -257,10 +291,16 @@ void Settings_Init(const wchar_t* CmdLine)
     if (gOver.TwoSide) { SwitchStr(CmdLine, L"-utsplit_layout2", V, _countof(V)); gLive.TwoSide = !_wcsicmp(V, L"side") ? 1 : 0; }
     gOver.WideBottom = HasSwitch(CmdLine, L"-utsplit_layout3");
     if (gOver.WideBottom) { SwitchStr(CmdLine, L"-utsplit_layout3", V, _countof(V)); gLive.WideBottom = !_wcsicmp(V, L"top") ? 0 : 1; }
+    gOver.AimAllow = HasSwitch(CmdLine, L"-utsplit_aimassist");   // M3: -utsplit_aimassist=0 forces the host switch off for this run
+    if (gOver.AimAllow) { SwitchStr(CmdLine, L"-utsplit_aimassist", V, _countof(V)); gLive.AimAllow = _wtoi(V) != 0 ? 1 : 0; }
     if (gPath[0] && GetFileAttributesW(gPath) == INVALID_FILE_ATTRIBUTES) Save();   // first run: write the defaults
 }
 
 bool Settings_P1UsesPad() { return gFile.P1Pad != 0; }
+bool Settings_Enabled() { return gFile.Enabled != 0; }
+void Settings_Disable() { gEnabled = false; }
+float Settings_MenuSize() { return gEnabled ? kMenuSizes[(gLive.MenuSize >= 0 && gLive.MenuSize < 5) ? gLive.MenuSize : 2] : 1.f; }
+bool Settings_AimAssistAllowed() { return gEnabled && gLive.AimAllow != 0; }
 
 void Settings_ApplyToPlayers()
 {
@@ -272,6 +312,8 @@ void Settings_ApplyToPlayers()
     if (gOver.Hint) gLive.Hint = O.HintMode; else O.HintMode = gLive.Hint;
     if (gOver.Max) gLive.Max = O.MaxPlayers < 2 ? 2 : O.MaxPlayers; else O.MaxPlayers = gLive.Max;
     Players_SetOptions(O);
+    UTSplit_Log(L"settings: live: menu size %s, aim assist allowed %s%s, splitscreen %s", kMenuSizeNames[gLive.MenuSize],
+                kOffOnS[gLive.AimAllow], gOver.AimAllow ? L" (cmdline)" : L"", kEnabled[gFile.Enabled]);
     UTSplit_Log(L"settings: live: two %s%s, three %s%s, join %s%s %d ms%s, hint %d%s, max %d%s, P1 next launch %s%s",
                 kTwo[gLive.TwoSide], gOver.TwoSide ? L" (cmdline)" : L"", kThree[gLive.WideBottom], gOver.WideBottom ? L" (cmdline)" : L"",
                 Input_KeyLabel(gLive.JoinKey), gOver.JoinKey ? L" (cmdline)" : L"", gLive.HoldMs, gOver.HoldMs ? L" (cmdline)" : L"",

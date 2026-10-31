@@ -24,6 +24,7 @@
 #include "matchopts.h"
 #include "settings.h"
 #include "controls.h"
+#include "aim.h"
 
 // ---------------------------------------------------------------------------
 // Minimal UE4 ABI pieces
@@ -153,7 +154,10 @@ static bool gMapOpened = false;
 static int64_t gWorldTick = 0;   // tick at which the current world appeared
 static int gPadOffset = 1;       // -utsplit_p1=kbm (default, 1: P1 = keyboard/mouse, pad N -> player N+1) | pad (0: pad 0 = P1)
 static int gAutoStart = 0;       // -utsplit_start=1: close the pre-match menu (it pauses standalone), ready every local player, spawn late joiners
-static wchar_t gNames[4][64];    // [1..3] names for ControllerId 1..3 (-utsplit_names=a,b,c)
+static wchar_t gNames[4][64];    // [1..3] names for ControllerId 1..3 (-utsplit_names=a,b,c): shown name = base + marker
+static wchar_t gBaseNames[4][64];// M3: the name without the aim-assist marker
+static bool    gNameMark[4];     // M3: " +" while that player's aim assist is on
+static const wchar_t* gEnableSource = L"default (installed = on)";
 enum { UTS_MAX_CMDS = 192, UTS_CMDLIST_CHARS = 16384 };   // M2: scripted-run limits (one place)
 static wchar_t gCmdList[UTS_CMDLIST_CHARS];  // -utsplit_cmds=cmd1,cmd2,...  (run after the match is in progress; held during travel)
 static int gCmdDelayS = 20;      // -utsplit_cmddelay=<s> after match in progress
@@ -593,6 +597,7 @@ static void HookTick(void* This, float DeltaTime)
         }
     }
     Players_Tick(This, GI, World);   // M1: join/leave/hint state machine
+    Aim_Tick(GI, World, DeltaTime);  // M3: right-stick aim + aim assist for pad players (DeltaTime = this frame's engine delta)
     MatchOpts_Tick(GI, World);       // M2: deferred match-options apply (one travel)
     if (gWantPlayers < 1) return;
 
@@ -667,7 +672,15 @@ static bool HookExec(void* This, void* World, const wchar_t* Cmd, void* Ar)
             {
                 if (gViewportClient) TakeShot(gViewportClient, L"");
             }
-            else if (Players_Exec(Rest) || Overlay_Exec(Rest) || MatchOpts_Exec(Rest) || Settings_Exec(Rest) || Controls_Exec(Rest))
+            else if (StartsWithI(Rest, L"kinject ") || StartsWithI(Rest, L"minject "))
+            {
+                // M3: utsplit.kinject <Key> <0|1> | utsplit.minject <Axis> <value> = keyboard/mouse event as ControllerId 0 through
+                // the engine's (hooked) InputKey/InputAxis, to show that P1's keyboard/mouse path is untouched
+                wchar_t K[64] = L""; float V = 0.f;
+                if (swscanf_s(Rest + 8, L"%63s %f", K, (unsigned)_countof(K), &V) == 2) Input_InjectKbm(K, V, StartsWithI(Rest, L"minject"));
+                else Log(L"usage: utsplit.kinject <Key> <0|1> | utsplit.minject <MouseX|MouseY> <value>");
+            }
+            else if (Players_Exec(Rest) || Overlay_Exec(Rest) || MatchOpts_Exec(Rest) || Settings_Exec(Rest) || Controls_Exec(Rest) || Aim_Exec(Rest))
             {
             }
             else
@@ -707,12 +720,26 @@ bool  UTSplit_RemovePlayer(void* GI, int ControllerId) { return RemovePlayer(GI,
 
 // Profiles (M1 T4): the slot's name feeds GetNickname (login URL); with a PlayerState the name is set now through the
 // SetPlayerName hook, which also remembers the state so ValidatePlayerName cannot replace it.
+static void ComposeName(int i)
+{
+    _snwprintf_s(gNames[i], _countof(gNames[i]), _TRUNCATE, L"%.20s%s", gBaseNames[i], gNameMark[i] ? L" +" : L"");
+}
+
+void UTSplit_SetSlotMark(int Slot, bool On, void* PlayerState)
+{
+    if (Slot < 2 || Slot > 4 || gNameMark[Slot - 1] == On) return;
+    gNameMark[Slot - 1] = On;
+    Log(L"name: P%d aim assist marker %s", Slot, On ? L"on (\" +\")" : L"off");
+    UTSplit_SetSlotName(Slot, gBaseNames[Slot - 1], PlayerState);
+}
+
 void UTSplit_SetSlotName(int Slot, const wchar_t* Name, void* PlayerState)
 {
     if (Slot < 2 || Slot > 4 || !Name || !Name[0]) return;
     wchar_t Old[64];
     wcscpy_s(Old, gNames[Slot - 1]);
-    _snwprintf_s(gNames[Slot - 1], _countof(gNames[Slot - 1]), _TRUNCATE, L"%.20s", Name);
+    if (Name != gBaseNames[Slot - 1]) _snwprintf_s(gBaseNames[Slot - 1], _countof(gBaseNames[Slot - 1]), _TRUNCATE, L"%.20s", Name);
+    ComposeName(Slot - 1);
     if (wcscmp(Old, gNames[Slot - 1]) != 0) Log(L"name: P%d \"%s\" -> \"%s\"", Slot, Old, gNames[Slot - 1]);
     if (PlayerState)
     {
@@ -779,8 +806,12 @@ public:
         }
 
         const wchar_t* CmdLine = GetCommandLineW();
-        gWantPlayers = ParseIntParam(CmdLine, L"-utsplit", 0);
+        // M3: enabled by default (installed = join by hold A, as -utsplit=1). -utsplit=0 turns it off for a run, "Splitscreen:
+        // Disabled" in settings.txt off for every launch (-utsplit=N still turns it on).
+        const bool Explicit = ParseIntParam(CmdLine, L"-utsplit", -1) != -1 || ParseIntParam(CmdLine, L"-utsplit", -2) != -2;
+        gWantPlayers = Explicit ? ParseIntParam(CmdLine, L"-utsplit", 0) : 1;
         if (gWantPlayers != 0 && (gWantPlayers < 1 || gWantPlayers > 4)) gWantPlayers = gWantPlayers < 1 ? 0 : 4;   // 1 = join only
+        if (Explicit) gEnableSource = gWantPlayers >= 1 ? L"-utsplit switch" : L"off by -utsplit=0";
         gShot = ParseIntParam(CmdLine, L"-utsplit_shot", 0);
         gDelayTicks = ParseIntParam(CmdLine, L"-utsplit_delay", 120);
         ParseStrParam(CmdLine, L"-utsplit_map", gMapUrl, _countof(gMapUrl));
@@ -790,6 +821,12 @@ public:
         wchar_t P1[16];
         ParseStrParam(CmdLine, L"-utsplit_p1", P1, _countof(P1));
         if (gWantPlayers >= 1) Settings_Init(CmdLine);   // M2: Saved\UTSplit\settings.txt (switches override it)
+        if (gWantPlayers >= 1 && !Explicit && !Settings_Enabled())
+        {
+            gWantPlayers = 0;   // M3: "Splitscreen: Disabled" (settings.txt); inert like an uninstalled plugin
+            Settings_Disable();
+            gEnableSource = L"off by settings.txt (splitscreen \"disabled\"; -utsplit=1 turns it on)";
+        }
         if (P1[0]) gPadOffset = (_wcsicmp(P1, L"pad") == 0) ? 0 : 1;
         else gPadOffset = (gWantPlayers >= 1 && Settings_P1UsesPad()) ? 0 : 1;   // M2: "Player 1 uses" (next launch)
         for (int i = 1; i <= 3; ++i) _snwprintf_s(gNames[i], _countof(gNames[i]), _TRUNCATE, L"Player %d", i + 1);
@@ -802,6 +839,7 @@ public:
             for (wchar_t* T = wcstok_s(Names, L",", &Ctx); T && i <= 3; T = wcstok_s(nullptr, L",", &Ctx), ++i)
                 _snwprintf_s(gNames[i], _countof(gNames[i]), _TRUNCATE, L"%.20s", T);   // UT clamps names at 20
         }
+        for (int i = 1; i <= 3; ++i) wcscpy_s(gBaseNames[i], gNames[i]);
         ParseStrParam(CmdLine, L"-utsplit_cmds", gCmdList, _countof(gCmdList));
         gCmdDelayS = ParseIntParam(CmdLine, L"-utsplit_cmddelay", 20);
         gCmdGapS = ParseIntParam(CmdLine, L"-utsplit_cmdgap", 8);
@@ -816,6 +854,7 @@ public:
 
         Log(L"==== UTSplit %s (build %S %S) loaded; Core=%p Engine=%p UT=%p; utsplit=%d shot=%d delay=%d start=%d map=\"%s\" ====",
             UTSPLIT_VERSION_W, __DATE__, __TIME__, gCore, gEngine, gUT, gWantPlayers, gShot, gDelayTicks, gAutoStart, gMapUrl);
+        Log(L"splitscreen %s: %s", gWantPlayers >= 1 ? L"ON (join by the join button on a free pad)" : L"OFF (hooks pass through)", gEnableSource);
         Log(L"options: p1=%s (padOffset=%d) names=[%s|%s|%s] cmds=%d \"%s\" (delay %d s, gap %d s)",
             gPadOffset ? L"kbm" : L"pad", gPadOffset, gNames[1], gNames[2], gNames[3], gNumCmds, gCmdList, gCmdDelayS, gCmdGapS);
 
@@ -877,6 +916,7 @@ public:
         if (gWantPlayers >= 1) MatchOpts_Init();  // M2 match options page (registers its overlay pages)
         int R12 = gWantPlayers >= 1 ? Settings_PrepareHooks(gHooks) : -1;   // M2: layout hook (UpdateActiveSplitscreenType)
         if (gWantPlayers >= 1) { Settings_InitPages(); Controls_Init(); }    // M2: Splitscreen settings, Controls, Buttons pages
+        if (gWantPlayers >= 1) Aim_Init();                                    // M3: right-stick aim feel + aim assist
         int R3 = (R1 == 0 && R2 == 0 && R4 == 0 && R5 == 0 && R6 == 0) ? funchook_install(gHooks, 0) : -100;
         Log(L"hooks: prepare Tick=%d Exec=%d GetNickname=%d ValidatePlayerName=%d SetPlayerName=%d install=%d (%S)",
             R1, R2, R4, R5, R6, R3, R3 == 0 ? "ok" : funchook_error_message(gHooks));

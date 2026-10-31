@@ -176,7 +176,7 @@ static void ProfileKV(const wchar_t* Kw, const wchar_t* Val, const wchar_t* Rest
     if (!_wcsicmp(Kw, L"name")) wcsncpy_s(P.Name, Val, _TRUNCATE);
     else if (!_wcsicmp(Kw, L"invert_look")) { if (ParseNum(Val, 0, 1, &D)) P.InvertLook = D >= 0.5 ? 1 : 0; else *Bad = true; }
     else if (!_wcsicmp(Kw, L"fov")) { if (ParseNum(Val, 80, 120, &D)) P.Fov = (float)D; else *Bad = true; }
-    else if (!_wcsicmp(Kw, L"look_sens")) { if (ParseNum(Val, 0.25, 3.0, &D)) P.LookSens = (float)D; else *Bad = true; }
+    else if (!_wcsicmp(Kw, L"look_sens")) { if (ParseNum(Val, 0.25, 3.0, &D)) { P.LookSens = (float)D; P.ParseSeen |= 2; } else *Bad = true; }   // M3: migrated in Controls_ParseDone
     else if (!_wcsicmp(Kw, L"auto_weapon_switch")) { if (ParseNum(Val, 0, 1, &D)) P.AutoSwitch = D >= 0.5 ? 1 : 0; else *Bad = true; }
     else if (Controls_ParseKV(P, Kw, Val, Rest, Bad)) {}   // M2: deadzone, crouch, bind lines
     else *Bad = true;
@@ -188,10 +188,10 @@ static bool SaveFile(const wchar_t* Path, const FUTSProfile& P, bool IsGuest)
     _snwprintf_s(T, _countof(T), _TRUNCATE,
                  L"// UTSplit %s (UT4 splitscreen). One `keyword \"value\"` per line; unknown lines are ignored.\r\n"
                  L"%s%s%s"
-                 L"invert_look \"%d\"\r\nfov \"%.0f\"\r\nlook_sens \"%.2f\"\r\nauto_weapon_switch \"%d\"\r\n",
+                 L"invert_look \"%d\"\r\nfov \"%.0f\"\r\nauto_weapon_switch \"%d\"\r\n",
                  IsGuest ? L"guest defaults (every new Guest and new profile starts from these)" : L"profile",
                  IsGuest ? L"" : L"name \"", IsGuest ? L"" : P.Name, IsGuest ? L"" : L"\"\r\n",
-                 P.InvertLook, P.Fov, P.LookSens, P.AutoSwitch);
+                 P.InvertLook, P.Fov, P.AutoSwitch);
     size_t L = wcslen(T);
     Controls_SaveText(P, T + L, _countof(T) - L);   // M2
     return WriteText(Path, T);
@@ -204,8 +204,9 @@ static void SaveProfile(int i)
     PathFor(gProf[i].Key, Path, _countof(Path));
     bool Ok = SaveFile(Path, gProf[i], false);
     gProf[i].DirtyMs = 0;
-    UTSplit_Log(L"profiles: saved \"%s\" -> %s (invert %d fov %.0f sens %.2f autoswitch %d)%s", gProf[i].Name, Path,
-                gProf[i].InvertLook, gProf[i].Fov, gProf[i].LookSens, gProf[i].AutoSwitch, Ok ? L"" : L" FAILED");
+    UTSplit_Log(L"profiles: saved \"%s\" -> %s (invert %d fov %.0f yaw %.0f pitch %.0f curve %d assist %d autoswitch %d)%s", gProf[i].Name, Path,
+                gProf[i].InvertLook, gProf[i].Fov, gProf[i].YawSpeed, gProf[i].PitchSpeed, gProf[i].AimCurve, gProf[i].AimAssist,
+                gProf[i].AutoSwitch, Ok ? L"" : L" FAILED");
 }
 
 static void LoadPadLast()
@@ -289,6 +290,15 @@ void Profiles_Init()
         return _wcsicmp(((const FUTSProfile*)A)->Name, ((const FUTSProfile*)B)->Name);
     });
     LoadPadLast();
+    // M3: a pad P1 has no profile of ours; its aim settings live in _p1.txt (starts from the guest defaults)
+    {
+        FSlotProf& S1 = gSlotP[1];
+        S1.Assigned = true; S1.Index = -1; S1.Guest = gGuest;
+        _snwprintf_s(Path, _countof(Path), _TRUNCATE, L"%s\\_p1.txt", gDir);
+        if (ParseFile(Path, &ProfileKV, &S1.Guest)) UTSplit_Log(L"profiles: player 1 pad settings from %s", Path);
+        Controls_ParseDone(S1.Guest);
+        S1.Guest.Name[0] = 0; S1.Guest.Key[0] = 0; S1.Guest.DirtyMs = 0;
+    }
     UTSplit_Log(L"profiles: store %s: %d profile(s); guest defaults invert %d fov %.0f sens %.2f autoswitch %d", gDir, gNumProf,
                 gGuest.InvertLook, gGuest.Fov, gGuest.LookSens, gGuest.AutoSwitch);
     for (int i = 0; i < gNumProf; ++i) UTSplit_Log(L"profiles:   [%d] \"%s\" (%s.txt)", i, gProf[i].Name, gProf[i].Key);
@@ -761,6 +771,14 @@ void* Profiles_SlotLP(int Slot) { return LPForSlot(Slot); }
 void Profiles_Edited(int Slot)
 {
     FSlotProf& S = SP(Slot);
+    if (Slot == 1 && S.Index < 0 && gStoreOk)   // M3: player 1's pad settings (_p1.txt)
+    {
+        wchar_t Path[MAX_PATH * 2];
+        _snwprintf_s(Path, _countof(Path), _TRUNCATE, L"%s\\_p1.txt", gDir);
+        bool Ok = SaveFile(Path, S.Guest, true);
+        UTSplit_Log(L"profiles: saved player 1 pad settings -> %s%s", Path, Ok ? L"" : L" FAILED");
+        return;
+    }
     if (S.Index >= 0 && S.Index < gNumProf && !gProf[S.Index].DirtyMs) gProf[S.Index].DirtyMs = GetTickCount64();
     void* LP = LPForSlot(Slot);
     if (LP) ApplyFields(Slot, LP, false, L"edit");

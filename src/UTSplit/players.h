@@ -35,6 +35,8 @@ struct FUTSJoinOptions { int JoinKey; int JoinHoldMs; int HintMode; int MaxPlaye
 void Players_GetOptions(FUTSJoinOptions* Out);
 void Players_SetOptions(const FUTSJoinOptions& In);
 bool Players_InMenuWorld();                              // UT-Entry (main menu) world
+void* Players_SlotLP(int Slot);                          // M3: that slot's ULocalPlayer (P1 = first player), null = none
+int   Players_SlotPad(int Slot);                         // M3: raw pad id of that slot (-1 = none, e.g. P1 on keyboard/mouse)
 
 // ---- Overlay API (drawing is overlay.cpp's job) ----
 void           UTSplit_Note(int Slot, const wchar_t* Text, float Seconds);  // a short note in that player's view

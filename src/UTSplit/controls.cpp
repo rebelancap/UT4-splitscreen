@@ -23,6 +23,7 @@
 #include "overlay.h"
 #include "input.h"
 #include "settings.h"
+#include "aim.h"
 
 namespace
 {
@@ -91,6 +92,10 @@ bool gCaptureGuest[UTS_MAX_SLOTS + 1];
 
 const wchar_t* const kOffOn[] = { L"Off", L"On" };
 const wchar_t* const kCrouch[] = { L"Hold", L"Toggle" };
+const wchar_t* const kCurve[] = { L"Linear", L"Standard", L"Dynamic", L"Custom" };
+const wchar_t* const kAssist[] = { L"Off", L"Low", L"Standard" };
+// percent views of 0..1 fields (rebuilt from the profile every frame, written back in Change)
+float gUiZoom[UTS_MAX_SLOTS + 1], gUiDzIn[UTS_MAX_SLOTS + 1], gUiDzOut[UTS_MAX_SLOTS + 1];
 
 template <typename T>
 bool Res(T& Out, const wchar_t* Mod, const char* Name)
@@ -315,12 +320,52 @@ void BuildControls(int Slot, bool Guest, FUTSExtPage& O)
     if (Guest) _snwprintf_s(O.Title, _countof(O.Title), _TRUNCATE, L"Guest defaults - Controls");
     else _snwprintf_s(O.Title, _countof(O.Title), _TRUNCATE, L"Player %d - Controls", Slot);
     if (Guest) UTSplit_ExtAdd(O, UTS_EXT_TEXT, 0, L"New Guests and new profiles start from these.");
-    FUTSExtRow* R = &UTSplit_ExtAdd(O, UTS_EXT_SLIDER, CA_Field, L"Look sensitivity", L"Right-stick look speed, times UT's own setting.");
-    R->SliderVal = &D->LookSens; R->Min = 0.25f; R->Max = 3.f; R->Step = 0.05f; R->Fmt = L"%.2fx";
+    const bool P1 = !Guest && Slot == 1;   // player 1 on a pad: aim rows only (the rest is UT's own, Esc menu)
+    gUiZoom[Slot] = D->ZoomSens * 100.f; gUiDzIn[Slot] = D->DeadZone * 100.f; gUiDzOut[Slot] = D->DeadZoneOuter * 100.f;
+    FUTSExtRow* R = &UTSplit_ExtAdd(O, UTS_EXT_SLIDER, CA_Field, L"Look speed horizontal", L"Turn speed at full right stick, degrees per second.");
+    R->SliderVal = &D->YawSpeed; R->Min = 60.f; R->Max = 900.f; R->Step = 20.f; R->Fmt = L"%.0f";
+    R = &UTSplit_ExtAdd(O, UTS_EXT_SLIDER, CA_Field, L"Look speed vertical", L"Up/down speed at full right stick, degrees per second.");
+    R->SliderVal = &D->PitchSpeed; R->Min = 40.f; R->Max = 600.f; R->Step = 20.f; R->Fmt = L"%.0f";
     R = &UTSplit_ExtAdd(O, UTS_EXT_CHOICE, CA_Field, L"Invert look up/down", L"Right stick up looks down.");
     R->Choices = kOffOn; R->NumChoices = 2; R->ChoiceVal = &D->InvertLook;
-    R = &UTSplit_ExtAdd(O, UTS_EXT_SLIDER, CA_Field, L"Inner deadzone", L"Stick tilt ignored at the centre, both sticks (UT: 0.25).");
-    R->SliderVal = &D->DeadZone; R->Min = 0.f; R->Max = 0.5f; R->Step = 0.05f; R->Fmt = L"%.2f";
+    R = &UTSplit_ExtAdd(O, UTS_EXT_CHOICE, CA_Field, L"Aim curve", L"Standard: fine aim near the centre. Dynamic: S-curve.");
+    R->Choices = kCurve; R->NumChoices = 4; R->ChoiceVal = &D->AimCurve;
+    if (D->AimCurve == 3)
+    {
+        R = &UTSplit_ExtAdd(O, UTS_EXT_SLIDER, CA_Field, L"Custom curve exponent", L"1 = linear; higher = finer near the centre.");
+        R->SliderVal = &D->AimExponent; R->Min = 0.5f; R->Max = 4.f; R->Step = 0.1f; R->Fmt = L"%.1f";
+    }
+    else
+    {
+        wchar_t V[24]; _snwprintf_s(V, _countof(V), _TRUNCATE, L"%.1f (Custom only)", D->AimExponent);
+        UTSplit_ExtAdd(O, UTS_EXT_DISABLED, 0, L"Custom curve exponent", nullptr, V);
+    }
+    R = &UTSplit_ExtAdd(O, UTS_EXT_SLIDER, CA_Field, L"Turn boost (full stick)", L"Extra turn speed while the stick is held at the edge.");
+    R->SliderVal = &D->TurnBoost; R->Min = 1.f; R->Max = 3.f; R->Step = 0.1f; R->Fmt = L"%.1fx";
+    R = &UTSplit_ExtAdd(O, UTS_EXT_SLIDER, CA_Field, L"Turn boost ramp", L"Time to reach the full boost, milliseconds.");
+    R->SliderVal = &D->TurnBoostMs; R->Min = 0.f; R->Max = 1000.f; R->Step = 50.f; R->Fmt = L"%.0f ms";
+    R = &UTSplit_ExtAdd(O, UTS_EXT_SLIDER, CA_Field, L"Zoom sensitivity", L"How much the look speed drops when zoomed. 100% = proportional to the zoom.");
+    R->SliderVal = &gUiZoom[Slot]; R->Min = 25.f; R->Max = 200.f; R->Step = 5.f; R->Fmt = L"%.0f%%";
+    R = &UTSplit_ExtAdd(O, UTS_EXT_CHOICE, CA_Field, L"Aim smoothing", L"Light smoothing of the right stick.");
+    R->Choices = kOffOn; R->NumChoices = 2; R->ChoiceVal = &D->AimSmooth;
+    int Gate = Guest ? 0 : Aim_AssistGate();
+    if (Gate == 1) UTSplit_ExtAdd(O, UTS_EXT_DISABLED, 0, L"Aim assist - local games only", nullptr, L"off");
+    else if (Gate == 2) UTSplit_ExtAdd(O, UTS_EXT_DISABLED, 0, L"Aim assist - host: not allowed", nullptr, L"off");
+    else
+    {
+        R = &UTSplit_ExtAdd(O, UTS_EXT_CHOICE, CA_Field, L"Aim assist", L"Slows and follows near a visible enemy. A + shows on your name.");
+        R->Choices = kAssist; R->NumChoices = 3; R->ChoiceVal = &D->AimAssist;
+    }
+    R = &UTSplit_ExtAdd(O, UTS_EXT_SLIDER, CA_Field, L"Inner deadzone", P1 ? L"Right-stick tilt ignored at the centre." : L"Stick tilt ignored at the centre (both sticks).");
+    R->SliderVal = &gUiDzIn[Slot]; R->Min = 0.f; R->Max = 50.f; R->Step = 5.f; R->Fmt = L"%.0f%%";
+    R = &UTSplit_ExtAdd(O, UTS_EXT_SLIDER, CA_Field, L"Outer deadzone", L"Full speed at this stick tilt; lower = sooner.");
+    R->SliderVal = &gUiDzOut[Slot]; R->Min = 50.f; R->Max = 100.f; R->Step = 5.f; R->Fmt = L"%.0f%%";
+    if (P1)
+    {
+        UTSplit_ExtAdd(O, UTS_EXT_DISABLED, 0, L"Crouch, field of view, buttons", nullptr, L"UT's own (Esc menu)");
+        UTSplit_ExtAdd(O, UTS_EXT_ACTION, CA_ResetCtl, L"Reset controls to defaults", L"Look speeds, curve, boost, zoom, deadzones, aim assist.");
+        return;
+    }
     R = &UTSplit_ExtAdd(O, UTS_EXT_CHOICE, CA_Field, L"Crouch", L"Toggle: press to crouch, press again to stand.");
     R->Choices = kCrouch; R->NumChoices = 2; R->ChoiceVal = &D->CrouchToggle;
     R = &UTSplit_ExtAdd(O, UTS_EXT_SLIDER, CA_Field, L"Field of view", L"Degrees (UT allows 80 to 120).");
@@ -328,7 +373,7 @@ void BuildControls(int Slot, bool Guest, FUTSExtPage& O)
     R = &UTSplit_ExtAdd(O, UTS_EXT_CHOICE, CA_Field, L"Auto weapon switch", L"Switch to a better weapon when you pick it up.");
     R->Choices = kOffOn; R->NumChoices = 2; R->ChoiceVal = &D->AutoSwitch;
     UTSplit_ExtAdd(O, UTS_EXT_SUBMENU, CA_Buttons, L"Button bindings", L"Which pad button does what.");
-    UTSplit_ExtAdd(O, UTS_EXT_ACTION, CA_ResetCtl, L"Reset controls to defaults", L"Look, deadzone, crouch, field of view, auto switch.");
+    UTSplit_ExtAdd(O, UTS_EXT_ACTION, CA_ResetCtl, L"Reset controls to defaults", L"Look, aim, deadzones, crouch, field of view, auto switch.");
 }
 
 void BuildButtons(int Slot, bool Guest, FUTSExtPage& O)
@@ -370,7 +415,8 @@ void PageAction(int Slot, int Page, int RowId)
     {
     case CA_Buttons: UTSplit_OverlayPush(Slot, Guest ? UTS_PAGE_BUTTONS_GUEST : UTS_PAGE_BUTTONS, 1); break;
     case CA_ResetCtl:
-        D->LookSens = 1.f; D->InvertLook = 0; D->DeadZone = 0.25f; D->CrouchToggle = 0; D->Fov = 100.f; D->AutoSwitch = 1;
+        if (Guest || Slot != 1) { D->CrouchToggle = 0; D->Fov = 100.f; D->AutoSwitch = 1; }
+        D->LookSens = 1.f; D->InvertLook = 0; D->DeadZone = 0.15f; Controls_AimDefaults(*D);
         UTSplit_Log(L"controls: %s%d controls reset to defaults", Guest ? L"guest defaults (by P" : L"P", Slot);
         Commit(Slot, Guest);
         UTSplit_Note(Slot, L"Controls reset to defaults", 3.f);
@@ -396,9 +442,13 @@ void PageChanged(int Slot, int Page, int RowId, int Dir)
     (void)Dir;
     if ((RowId & 0xff) != CA_Field) return;
     bool Guest = IsGuestPage(Page);
-    const FUTSProfile* D = EditData(Slot, Guest);
-    UTSplit_Log(L"controls: %s%d -> invert %d sens %.2f deadzone %.2f crouch %s fov %.0f autoswitch %d", Guest ? L"guest defaults (by P" : L"P",
-                Slot, D->InvertLook, D->LookSens, D->DeadZone, D->CrouchToggle ? L"toggle" : L"hold", D->Fov, D->AutoSwitch);
+    FUTSProfile* D = EditData(Slot, Guest);
+    D->ZoomSens = gUiZoom[Slot] / 100.f; D->DeadZone = gUiDzIn[Slot] / 100.f; D->DeadZoneOuter = gUiDzOut[Slot] / 100.f;
+    if (D->DeadZoneOuter < D->DeadZone + 0.1f) D->DeadZoneOuter = fminf(1.f, D->DeadZone + 0.1f);
+    UTSplit_Log(L"controls: %s%d -> invert %d deadzone %.2f/%.2f crouch %s fov %.0f autoswitch %d; aim yaw %.0f pitch %.0f curve %d exp %.1f "
+                L"boost %.1fx %.0f ms zoom %.2f smooth %d assist %d", Guest ? L"guest defaults (by P" : L"P",
+                Slot, D->InvertLook, D->DeadZone, D->DeadZoneOuter, D->CrouchToggle ? L"toggle" : L"hold", D->Fov, D->AutoSwitch,
+                D->YawSpeed, D->PitchSpeed, D->AimCurve, D->AimExponent, D->TurnBoost, D->TurnBoostMs, D->ZoomSens, D->AimSmooth, D->AimAssist);
     Commit(Slot, Guest);
 }
 
@@ -476,14 +526,53 @@ void SetDeadZone(void* PI, float Dz)
 } // namespace
 
 // ---------------------------------------------------------------------------
+void Controls_AimDefaults(FUTSProfile& P)
+{
+    P.YawSpeed = 320.f; P.PitchSpeed = 200.f; P.AimCurve = 1; P.AimExponent = 2.f; P.TurnBoost = 1.5f; P.TurnBoostMs = 250.f;
+    P.ZoomSens = 1.f; P.AimSmooth = 0; P.DeadZoneOuter = 0.95f; P.AimAssist = 0;
+}
+
 void Controls_Defaults(FUTSProfile& P)
 {
-    P.DeadZone = 0.25f; P.CrouchToggle = 0; P.HasBinds = 0;
+    P.DeadZone = 0.15f; P.CrouchToggle = 0; P.HasBinds = 0;   // M3: 0.15 (reference) for new profiles; saved 0.25 values stay valid
     for (int a = 0; a < UTS_BIND_ACTIONS; ++a) P.Bind[a] = -1;
+    Controls_AimDefaults(P);
+    P.ParseSeen = 0;
 }
+
+namespace
+{
+const wchar_t* const kCurveKw[] = { L"linear", L"standard", L"dynamic", L"custom" };
+const wchar_t* const kAssistKw[] = { L"off", L"low", L"standard" };
+const wchar_t* const kOffOnKw[] = { L"off", L"on" };
+bool Num(const wchar_t* Val, double Lo, double Hi, float* Out)
+{
+    wchar_t* E = nullptr; double D = wcstod(Val, &E);
+    if (E == Val || D < Lo || D > Hi) return false;
+    *Out = (float)D; return true;
+}
+int Pick(const wchar_t* Val, const wchar_t* const* Kw, int N)
+{
+    for (int i = 0; i < N; ++i) if (!_wcsicmp(Val, Kw[i])) return i;
+    wchar_t* E = nullptr; long V = wcstol(Val, &E, 10);
+    return (E != Val && !*E && V >= 0 && V < N) ? (int)V : -1;
+}
+} // namespace
 
 bool Controls_ParseKV(FUTSProfile& P, const wchar_t* Kw, const wchar_t* Val, const wchar_t* Rest, bool* Bad)
 {
+    // M3 aim feel (out-of-range values are rejected: the current value stays)
+    float F; int I;
+    if (!_wcsicmp(Kw, L"yaw_speed")) { if (Num(Val, 10, 1000, &F)) { P.YawSpeed = F; P.ParseSeen |= 1; } else *Bad = true; return true; }
+    if (!_wcsicmp(Kw, L"pitch_speed")) { if (Num(Val, 10, 1000, &F)) { P.PitchSpeed = F; P.ParseSeen |= 1; } else *Bad = true; return true; }
+    if (!_wcsicmp(Kw, L"aim_curve")) { if ((I = Pick(Val, kCurveKw, 4)) >= 0) P.AimCurve = I; else *Bad = true; return true; }
+    if (!_wcsicmp(Kw, L"aim_exponent")) { if (Num(Val, 0.5, 4, &F)) P.AimExponent = F; else *Bad = true; return true; }
+    if (!_wcsicmp(Kw, L"turn_boost")) { if (Num(Val, 1, 3, &F)) P.TurnBoost = F; else *Bad = true; return true; }
+    if (!_wcsicmp(Kw, L"turn_boost_ms")) { if (Num(Val, 0, 2000, &F)) P.TurnBoostMs = F; else *Bad = true; return true; }
+    if (!_wcsicmp(Kw, L"zoom_sens")) { if (Num(Val, 0.25, 2, &F)) P.ZoomSens = F; else *Bad = true; return true; }
+    if (!_wcsicmp(Kw, L"aim_smooth")) { if ((I = Pick(Val, kOffOnKw, 2)) >= 0) P.AimSmooth = I; else *Bad = true; return true; }
+    if (!_wcsicmp(Kw, L"deadzone_outer")) { if (Num(Val, 0.1, 1, &F)) P.DeadZoneOuter = F; else *Bad = true; return true; }
+    if (!_wcsicmp(Kw, L"aim_assist")) { if ((I = Pick(Val, kAssistKw, 3)) >= 0) P.AimAssist = I; else *Bad = true; return true; }
     if (!_wcsicmp(Kw, L"deadzone"))
     {
         wchar_t* E = nullptr; double D = wcstod(Val, &E);
@@ -521,7 +610,21 @@ bool Controls_ParseKV(FUTSProfile& P, const wchar_t* Kw, const wchar_t* Val, con
     return false;
 }
 
-void Controls_ParseDone(FUTSProfile& P) { if (P.HasBinds == 2) P.HasBinds = 1; }
+void Controls_ParseDone(FUTSProfile& P)
+{
+    if (P.HasBinds == 2) P.HasBinds = 1;
+    // M3 migration: an old file has look_sens (a multiplier on UT's stock stick speed) and no yaw/pitch speeds.
+    if ((P.ParseSeen & 2) && !(P.ParseSeen & 1))
+    {
+        float L = P.LookSens;
+        P.YawSpeed = fminf(1000.f, fmaxf(10.f, 320.f * L));
+        P.PitchSpeed = fminf(1000.f, fmaxf(10.f, 200.f * L));
+        UTSplit_Log(L"controls: migrated look_sens %.2f -> yaw %.0f / pitch %.0f deg/s", L, P.YawSpeed, P.PitchSpeed);
+    }
+    if (P.DeadZoneOuter < P.DeadZone + 0.1f) P.DeadZoneOuter = fminf(1.f, P.DeadZone + 0.1f);
+    P.LookSens = 1.f;   // UT's own right-stick sensitivity is no longer used for pads (the aim code owns the stick)
+    P.ParseSeen = 0;
+}
 
 void Controls_SaveText(const FUTSProfile& P, wchar_t* Out, size_t Count)
 {
@@ -535,6 +638,10 @@ void Controls_SaveText(const FUTSProfile& P, wchar_t* Out, size_t Count)
     };
     Out[0] = 0;
     Put(L"deadzone \"%.2f\"\r\ncrouch \"%s\"\r\n", P.DeadZone, P.CrouchToggle ? L"toggle" : L"hold");
+    Put(L"yaw_speed \"%.0f\"\r\npitch_speed \"%.0f\"\r\naim_curve \"%s\"\r\naim_exponent \"%.1f\"\r\nturn_boost \"%.1f\"\r\n"
+        L"turn_boost_ms \"%.0f\"\r\nzoom_sens \"%.2f\"\r\naim_smooth \"%s\"\r\ndeadzone_outer \"%.2f\"\r\naim_assist \"%s\"\r\n",
+        P.YawSpeed, P.PitchSpeed, kCurveKw[(P.AimCurve >= 0 && P.AimCurve < 4) ? P.AimCurve : 1], P.AimExponent, P.TurnBoost,
+        P.TurnBoostMs, P.ZoomSens, kOffOnKw[P.AimSmooth ? 1 : 0], P.DeadZoneOuter, kAssistKw[(P.AimAssist >= 0 && P.AimAssist < 3) ? P.AimAssist : 0]);
     if (P.HasBinds)
     {
         Put(L"// pad buttons: bind <Gamepad_Key> \"<UT action>\" (the whole table; unlisted actions are unbound)\r\n");

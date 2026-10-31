@@ -257,8 +257,11 @@ void BuildPage(int Slot, int PageId, FPage& P)
         Add(MakeRow(RK_Action, L"Resume", A_Resume, L"Back to the game."));
         if (Slot == 1)
             Add(MakeRow(RK_Disabled, L"Game menu", A_None, L"UT's own menu.", L"Player 1 uses Esc"));
-        if (Slot == 1)
+        if (Slot == 1 && (Players_EffectiveControllerId(0) != 0 || !FindProv(UTS_PAGE_CONTROLS)))
             Add(MakeRow(RK_Disabled, L"Controls", A_None, nullptr, L"UT's own (Esc menu)"));
+        else if (Slot == 1)   // M3: a pad P1 gets the right-stick aim rows (the rest stays UT's own)
+            Add(MakeRow(RK_Submenu, L"Controls", A_ExtOpen, L"Right-stick aim: look speeds, curve, boost, zoom, aim assist.", nullptr,
+                        UTS_PAGE_CONTROLS));
         else if (FindProv(UTS_PAGE_CONTROLS))
             Add(MakeRow(RK_Submenu, L"Controls", A_ExtOpen, L"Look, deadzone, crouch, field of view and button bindings.", nullptr,
                         UTS_PAGE_CONTROLS));
@@ -361,8 +364,11 @@ void BuildPage(int Slot, int PageId, FPage& P)
         R = MakeRow(RK_Slider, L"Field of view", A_ProfField, L"Degrees (UT allows 80 to 120).");
         R.SliderVal = &D->Fov; R.Min = 80.f; R.Max = 120.f; R.Step = 5.f; R.Fmt = L"%.0f";
         Add(R);
-        R = MakeRow(RK_Slider, L"Look sensitivity", A_ProfField, L"Right-stick look speed, times UT's own setting.");
-        R.SliderVal = &D->LookSens; R.Min = 0.25f; R.Max = 3.f; R.Step = 0.05f; R.Fmt = L"%.2fx";
+        R = MakeRow(RK_Slider, L"Look speed horizontal", A_ProfField, L"Degrees per second at full right stick (more in Controls).");
+        R.SliderVal = &D->YawSpeed; R.Min = 60.f; R.Max = 900.f; R.Step = 20.f; R.Fmt = L"%.0f";
+        Add(R);
+        R = MakeRow(RK_Slider, L"Look speed vertical", A_ProfField, L"Degrees per second at full right stick.");
+        R.SliderVal = &D->PitchSpeed; R.Min = 40.f; R.Max = 600.f; R.Step = 20.f; R.Fmt = L"%.0f";
         Add(R);
         R = MakeRow(RK_Choice, L"Auto weapon switch", A_ProfField, L"Switch to a better weapon when you pick it up.");
         R.Choices = kOffOn; R.NumChoices = 2; R.ChoiceVal = &D->AutoSwitch;
@@ -1024,7 +1030,7 @@ void DrawPlateText(const FDraw& D, const wchar_t* T, float CW, float Y, float U,
 
 bool MakeDraw(void* HUD, float CH, FDraw& D, float& U)
 {
-    U = CH / 450.f;   // layout unit: 1 at a 450 px tall cell (two players stacked at 900p)
+    U = CH / 450.f * Settings_MenuSize();   // layout unit: 1 at a 450 px tall cell (two players stacked at 900p) x "Menu size" (M3)
     D.HUD = HUD;
     D.Font = pGetFont ? pGetFont(HUD, 1) : nullptr;   // UT SmallFont
     D.Scale = 1.f;
@@ -1057,11 +1063,23 @@ void DrawSlot(void* HUD, int Slot)
     const wchar_t* Hint = HintText(Slot);
     const wchar_t* Note = NoteNow(Slot);
     bool NoteOn = Note != nullptr;
-    if (!UI.Open && !NoteOn && !(Hint && Hint[0])) return;
+    int Mark = gUTSplitAssistMark ? gUTSplitAssistMark(Slot) : 0;   // M3: aim assist on (1 low, 2 standard)
+    if (!UI.Open && !NoteOn && !(Hint && Hint[0]) && !Mark) return;
     float CW, CH;
     if (!CanvasSize(HUD, Slot, CW, CH)) return;
     FDraw D; float U;
     MakeDraw(HUD, fminf(CH, CW * 0.75f), D, U);   // M2: narrow (side-by-side) cells scale by width
+    if (Mark)
+    {
+        // small "+" in the top-right corner of this player's own cell: yellow = Low, green = Standard
+        FLinearColor C = Mark == 1 ? FLinearColor{ 1.f, 0.9f, 0.1f, 0.95f } : FLinearColor{ 0.2f, 1.f, 0.3f, 0.95f };
+        float Sz = fmaxf(8.f, 10.f * CH / 450.f), T = fmaxf(2.f, Sz * 0.28f);
+        float CX = CW - Sz * 2.2f, CY = Sz * 2.2f;
+        D.Rect(FLinearColor{ 0.f, 0.f, 0.f, 0.5f }, CX - Sz - 2.f, CY - T * 0.5f - 2.f, 2.f * Sz + 4.f, T + 4.f);
+        D.Rect(FLinearColor{ 0.f, 0.f, 0.f, 0.5f }, CX - T * 0.5f - 2.f, CY - Sz - 2.f, T + 4.f, 2.f * Sz + 4.f);
+        D.Rect(C, CX - Sz, CY - T * 0.5f, 2.f * Sz, T);
+        D.Rect(C, CX - T * 0.5f, CY - Sz, T, 2.f * Sz);
+    }
     if (UI.Open && UI.Depth > 0) DrawMenu(Slot, D, 0.f, 0.f, CW, CH, U);
     else if (NoteOn) DrawPlateText(D, Note, CW, CH * 0.62f, U, kAccent, 0.9f);
     if (Hint && Hint[0] && !UI.Open) DrawPlateText(D, Hint, CW, CH - D.LineH * 0.8f - 10.f * U - 16.f * U, U, kWhite, 0.8f);
@@ -1109,6 +1127,7 @@ bool ValidSlot(int Slot) { return Slot >= 1 && Slot <= 4; }
 } // namespace
 
 int (*gUTSplitSlotForLocalPlayer)(void* LocalPlayer) = DefaultSlotForLP;
+int (*gUTSplitAssistMark)(int Slot) = nullptr;
 void (*gUTSplitLeaveHandler)(int Slot) = DefaultLeave;
 const wchar_t* (*gUTSplitJoinHintProvider)(int Slot) = DefaultHint;
 

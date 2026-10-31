@@ -21,6 +21,7 @@
 #include "input.h"
 #include "players.h"
 #include "overlay.h"
+#include "aim.h"
 
 struct FNameRaw { uint8_t B[8]; };
 struct alignas(8) FNameOut { uint8_t B[16]; };
@@ -34,6 +35,7 @@ typedef void* (*VPGetGameViewport_t)(void* ViewportClient);   // FSceneViewport*
 static InputKey_t          pOrigInputKey;    // trampoline after prepare
 static InputAxis_t         pOrigInputAxis;
 static InputKey_t          pInputKeyEntry;   // the export itself (jumps into our hook once installed)
+static InputAxis_t         pInputAxisEntry;  // M3: same for InputAxis (kbm injection)
 static FNameCtor_t         pFNameCtor;
 static VPGetGameViewport_t pGetGameViewport;
 static void*               pSceneVPGetMouseX; // ?GetMouseX@FSceneViewport@@ — used to verify the FViewport sub-object
@@ -189,8 +191,32 @@ static int HandleAxis(int Pad, int Key, float Delta, bool Synthetic)
     }
     int Owner = Players_OwnerSlot(Pad);
     if (Owner >= 1 && UTSplit_OverlayAxis(Owner, kNames[Key], Delta)) return 2;
+    // M3: the right stick of a pad player is ours (aim.cpp turns the PC each frame); UT gets a centred stick, except while
+    // UT's own radial menu (weapon wheel / comms / drop) is open: then UT gets the raw value and we do not turn.
+    if (Owner >= 1 && (Key == PK_RightX || Key == PK_RightY))
+    {
+        int A = Aim_AxisRoute(Owner);
+        if (A == 1) return 2;
+        if (A == 2) return 0;
+    }
     if (!Owner) if (int R = Players_ReservedSlot(Pad)) { UTSplit_OverlayAxis(R, kNames[Key], Delta); return 1; }
     return (Players_ShouldSwallowPad(Pad) && Owner == 0) ? 1 : 0;
+}
+
+// M3 (enabled by default): count keyboard/mouse events that pass through untouched (logged, so a plain launch can be
+// shown to leave P1's keyboard and mouse alone).
+static unsigned gPassKeys = 0, gPassAxes = 0;
+static ULONGLONG gPassLogMs = 0;
+static void NotePass(bool Axis, int ControllerId, bool bGamepad)
+{
+    if (Axis) ++gPassAxes; else ++gPassKeys;
+    ULONGLONG Now = GetTickCount64();
+    if ((gPassKeys + gPassAxes) <= 3 || Now - gPassLogMs >= 30000)
+    {
+        gPassLogMs = Now;
+        UTSplit_Log(L"input: pass-through (not a pad key we track): %u key and %u axis events so far (last: ControllerId %d, gamepad %d)%s",
+                    gPassKeys, gPassAxes, ControllerId, bGamepad ? 1 : 0, gInjecting ? L" [synthetic]" : L"");
+    }
 }
 
 // UGameViewportClient::InputKey
@@ -203,6 +229,7 @@ static bool HookInputKey(void* This, void* Viewport, int ControllerId, FKeyAbi* 
         {
             if (HandleKey(ControllerId, Idx, Event, gInjecting, L" via engine InputKey")) return true;
         }
+        else if (Idx < 0) NotePass(false, ControllerId, bGamepad);
     }
     return pOrigInputKey(This, Viewport, ControllerId, Key, Event, Amount, bGamepad);
 }
@@ -219,6 +246,7 @@ static bool HookInputAxis(void* This, void* Viewport, int ControllerId, FKeyAbi*
             if (R == 1) return true;
             if (R == 2) Delta = 0.f;
         }
+        else if (Idx < 0) NotePass(true, ControllerId, bGamepad);
     }
     return pOrigInputAxis(This, Viewport, ControllerId, Key, Delta, DeltaTime, NumSamples, bGamepad);
 }
@@ -264,6 +292,24 @@ void Input_SyntheticAxis(int Pad, int Key, float Value)
     HandleAxis(Pad, Key, Value, true);
 }
 
+// M3: keyboard/mouse event through the engine's (hooked) InputKey/InputAxis as ControllerId 0, e.g. W or MouseX.
+void Input_InjectKbm(const wchar_t* KeyName, float Value, bool Axis)
+{
+    void* VP = GetFViewport();
+    if (!VP || !pInputKeyEntry || !pFNameCtor) { UTSplit_Log(L"input: kbm inject: no viewport"); return; }
+    FNameOut N = {};
+    pFNameCtor(&N, KeyName, 0 /*FNAME_Find*/);
+    FKeyAbi K = {};
+    memcpy(&K.Name, &N, sizeof(FNameRaw));
+    if (!*(uint32_t*)K.Name.B && !*(uint32_t*)(K.Name.B + 4)) { UTSplit_Log(L"input: kbm inject: unknown key %s", KeyName); return; }
+    gInjecting = true;
+    bool R;
+    if (Axis) R = pInputAxisEntry((uint8_t*)gVC + OFF_UGVC_FViewportClient, VP, 0, &K, Value, 0.016f, 1, false);
+    else R = pInputKeyEntry((uint8_t*)gVC + OFF_UGVC_FViewportClient, VP, 0, &K, Value != 0.f ? 0 : 1, Value != 0.f ? 1.f : 0.f, false);
+    gInjecting = false;
+    UTSplit_Log(L"input: kbm inject %s %s %.2f -> engine returned %d", Axis ? L"axis" : L"key", KeyName, Value, R ? 1 : 0);
+}
+
 bool Input_Init()
 {
     HMODULE Core = GetModuleHandleW(L"UE4-Core-Win64-Shipping.dll");
@@ -274,6 +320,7 @@ bool Input_Init()
     pGetGameViewport = Eng ? (VPGetGameViewport_t)GetProcAddress(Eng, "?GetGameViewport@UGameViewportClient@@QEAAPEAVFSceneViewport@@XZ") : nullptr;
     pSceneVPGetMouseX = Eng ? (void*)GetProcAddress(Eng, "?GetMouseX@FSceneViewport@@UEBAHXZ") : nullptr;
     pOrigInputKey = pInputKeyEntry;
+    pInputAxisEntry = pOrigInputAxis;
     if (!pFNameCtor || !pInputKeyEntry || !pOrigInputAxis)
     {
         UTSplit_Log(L"input: MISSING exports (FName ctor %p, InputKey %p, InputAxis %p); input hooks off", pFNameCtor, pInputKeyEntry, pOrigInputAxis);

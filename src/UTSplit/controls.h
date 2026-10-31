@@ -10,6 +10,7 @@
 #include "profiles.h"
 
 void Controls_Defaults(FUTSProfile& P);
+void Controls_AimDefaults(FUTSProfile& P);   // M3 aim-feel fields only (reference §2.2 defaults)
 bool Controls_ParseKV(FUTSProfile& P, const wchar_t* Kw, const wchar_t* Val, const wchar_t* Rest, bool* Bad);   // true = ours
 void Controls_ParseDone(FUTSProfile& P);   // after a file was read
 void Controls_SaveText(const FUTSProfile& P, wchar_t* Out, size_t Count);   // appends our lines

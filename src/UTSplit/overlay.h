@@ -48,6 +48,8 @@ const wchar_t* UTSplit_NoteText(int Slot);
 extern int (*gUTSplitSlotForLocalPlayer)(void* LocalPlayer);
 // "Leave game" confirmed for Slot (default: log stub). Called on the game thread.
 extern void (*gUTSplitLeaveHandler)(int Slot);
+// M3: aim assist marker for Slot's cell: 0 none, 1 Low (yellow +), 2 Standard (green +). Null = never.
+extern int (*gUTSplitAssistMark)(int Slot);
 // Join hint text to draw at the bottom of Slot's cell, or null (default: text set by `utsplit.hint`).
 extern const wchar_t* (*gUTSplitJoinHintProvider)(int Slot);
 
