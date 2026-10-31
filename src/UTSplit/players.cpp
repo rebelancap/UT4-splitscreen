@@ -16,6 +16,7 @@
 #include "input.h"
 #include "overlay.h"
 #include "profiles.h"
+#include "net.h"
 
 typedef void* (*GIFindLocalPlayer_t)(void* GameInstance, int ControllerId);
 typedef void* (*GIGetFirstGamePlayer_t)(void* GameInstance);
@@ -351,6 +352,13 @@ static void DoJoin(int Pad)
     if (!s)
     {
         UTSplit_Log(L"join refused (pad %d): max players (%d)", Pad, gMaxPlayers);
+        return;
+    }
+    const wchar_t* Why = nullptr;
+    if (!Net_ClientJoinAllowed(&Why))   // M3: LAN client split-join budget on this connection
+    {
+        UTSplit_Log(L"join refused (pad %d): %s", Pad, Why);
+        UTSplit_Note(1, Why, 4.0f);
         return;
     }
     gRes[s] = FReserve{ true, Pad, Cid, false, -1, GetTickCount64() };
