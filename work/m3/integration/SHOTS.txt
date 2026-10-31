@@ -1,0 +1,37 @@
+M3 integration (0.0.0.9 = main 0.0.0.8 aim + m3-lan merged, merge commit 18c21d2), 2026-10-31. Windowed 1280x720,
+one-shot schtasks /it (task utsplit-m3int, deleted after each launch). Generator: mkrun.py (engine InputKey path).
+PNGs/logs stay local (gitignored). No "GameThread timed out waiting for RenderThread" / fatal / assertion in any run.
+net.cpp init in every run: "net: ready; offsets ok" (all 10 offsets "ok", vtable +0x268 match), net mode -1 -> 0
+(standalone); aim reads it through Net_Mode(): "aim: world net mode 0", "aim: net mode 0, gate 0". No mismatch / not ok /
+MISSING / NOT CALLED line.
+
+run1 (01:34:38 - 01:42:15, 7.6 min, DM-ASDF 7 bots, -utsplit_p1=pad: pad 0 = P1, pad 1 = P2, pad 2 = P3; all 152
+      commands ran; killed by the agent)
+  P2 hold A 700 ms -> picker -> Guest -> "P2 JOINED: pad 1" (01:35:45); P3 the same (01:35:54), 3 views (type 4).
+  Aim sweep: P2 stick 0.6 for 1 s -> m 0.56, Standard curve 0.316 -> 101.3 deg/s; applied 101.25 deg, control rotation
+    -135.00 -> 325.41 (delta 100.41). Full stick: boost 1.02 (8 ms) -> 1.50 (250 ms); P2 was dead during that one
+    (death camera: rotation delta 0, FOV 50), same as M3A run1.
+  Aim assist Standard -> "aim: P2 aim assist Standard ON (local game, host allows, net mode 0)", name "Player 2" ->
+    "Player 2 +". No bot within 1500 UU in P2's view in this 3-way run (aimface found none) -> see run3.
+  shot01 green "+" in P2's cell, "Player 2 +" in the player list
+  shot02 P2 Controls page, aim rows (Look speed 320/200, Invert, Aim curve Standard, Custom exponent greyed, Turn boost
+         1.5x, ramp 250 ms, Zoom 100 %, Aim smoothing Off, Aim assist Standard)
+  shot03 P2 Controls lower rows (Inner deadzone ...)
+  shot04 P1 Splitscreen settings, "Menu size" row
+  shot05 P1 Splitscreen settings, "Allow aim assist (local games)  On" row
+  P2 Suicide (menu row 4, Match options greyed and skipped): "overlay: slot 2 Suicide", pawn -> null at once
+    (01:39:00.801), respawn 01:39:08; shot06: P2 score -1, kill feed "Player 2", "Press [FIRE] to respawn".
+  P2 Leave game -> confirm -> "RemoveLocalPlayer(ControllerId=1) -> 1", "P2 LEFT"; hold A -> Guest -> "P2 JOINED"
+    again (01:39:48); shot07 P2's menu in P2's own cell after the rejoin.
+  Then idle (30 x players/net) to 01:42:15.
+run3 (01:42:33 - 01:45:40, DM-ASDF 7 bots, P1 + P2 only, -utsplit_p1=pad): aim assist with a visible bot
+  10 aimface hits; 74 frames with factor < 1 (min 0.53), follow up to ~16 deg/s at 780 UU (one sample 54 deg/s on a
+  close fast target); marker on/off logged. shot01-06 every 20 s; shot01: "+" in P2's view, "Player 2 +".
+run2 (01:45:58 - 01:47:56, plain launch: NO -utsplit / -utsplit_p1 switch, only -utsplit_start/_map/_cmds test drivers;
+      TDM DM-ASDF 4 bots)
+  "splitscreen ON (join by the join button on a free pad): default (installed = on)"; pads(startup) offset -> P1 =
+  keyboard/mouse, pad 0 -> P2; "net: net mode -1 -> 0 (standalone)"; utsplit.net "mode 0, ready 1, offsets 1".
+  P2 joins (pad 0); Start -> row 0 "Switch team" -> "overlay: slot 2 Switch team (PC=... team 1)", pawn -> null,
+  respawn 01:47:22; shot01 P2's menu with Switch team; shot02 after: P2's view "You are on Red", P1 "on Blue", P2 -1.
+  shot03 P2 menu on "Leave game" (the TDM menu has Spectate too, so 5 x Down passed Suicide; Suicide is run1's).
+Documents\UnrealTournament\Saved\UTSplit unchanged by these runs (compared with a copy taken before run1).
