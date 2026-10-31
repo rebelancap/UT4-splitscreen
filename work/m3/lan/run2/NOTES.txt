@@ -1,0 +1,8 @@
+M3 LAN run2 (2026-10-31 00:33-00:40). Headless listen server (P1 only) + windowed client to 10.0.1.174:7779.
+- Client connected (NM_CLIENT, server connection, P1 PC role 2), server PostLogin "rebelancap" (remote main connection),
+  UT4UU logged "Rejecting Preloging for a client with invalid UniqueId." and let it in (P1 invalid id, the "already in game" path).
+- Headless server died at 00:33:34 (~20 s after map load) with the same "Assertion failed: RenderTarget [Canvas.cpp:260]"
+  as run1, now with ONE local player: -nullrhi cannot host a UT match with a local HUD. Not our code.
+- The client timed out (60 s) and went back to the menu; the match had never started, so no client commands ran.
+- At 00:39:56 a real pad 0 (LS up, RT) drove the client and the game was quit normally (RequestExit(0)): someone at the
+  PC closed it. Next run: dedicated -server instance instead of -nullrhi listen.

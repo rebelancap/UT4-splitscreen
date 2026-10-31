@@ -84,6 +84,8 @@ LPSpawnPlayActor_t  pSpawnPlayActor;
 LPVoid_t            pOrigSendSplitJoin;
 LPGetId_t           pOrigGetPreferredId;
 HCP_t               pOrigChildHCP;
+typedef void  (*EngineTick_t)(void* Engine, float Dt, bool bIdle);
+EngineTick_t        pOrigEngineTick;      // UGameEngine::Tick: server-side work without a viewport (dedicated server)
 HCP_t               pNetConnHCP;          // UNetConnection::HandleClientPlayer (export; vtable slot check)
 PCVoid_t            pOrigSendStatsID;     // AUTBasePlayerController::SendStatsIDToServer
 PCStr_t             pOrigServerMutateImpl;
@@ -305,8 +307,8 @@ const wchar_t* Via(void* PC, wchar_t* Buf, size_t N)
         _snwprintf_s(Buf, N, _TRUNCATE, L"split CHILD connection %p of %p (children %d, NetPlayerIndex %u)", Pl, Parent,
                      C ? C->Num : -1, At<uint8_t>(PC, OFF_PC_NetPlayerIndex));
     }
+    else if (At<void*>(PC, OFF_PC_NetConnection) == Pl) _snwprintf_s(Buf, N, _TRUNCATE, L"remote MAIN connection %p", Pl);
     else if (Players_SlotForLocalPlayer(Pl)) _snwprintf_s(Buf, N, _TRUNCATE, L"local player P%d", Players_SlotForLocalPlayer(Pl));
-    else if (At<void*>(PC, OFF_PC_NetConnection) == Pl) _snwprintf_s(Buf, N, _TRUNCATE, L"main connection %p", Pl);
     else _snwprintf_s(Buf, N, _TRUNCATE, L"player %p", Pl);
     return Buf;
 }
@@ -349,6 +351,13 @@ void ServerDoLeave(void* PC)
     bool Rem = ArrRemove(Kids, Conn);
     UTSplit_Log(L"net(server): split player \"%s\" removed: PC %p destroyed, child %p %s parent %p (children now %d)", Nm, PC,
                 Conn, Rem ? L"removed from" : L"NOT found in", Parent, Kids ? Kids->Num : -1);
+}
+
+void HookEngineTick(void* Engine, float Dt, bool bIdle)
+{
+    pOrigEngineTick(Engine, Dt, bIdle);
+    if (!gOffsetsOk) return;
+    for (void*& P : gPendingLeave) if (P) { void* PC = P; P = nullptr; ServerDoLeave(PC); }   // never inside the RPC
 }
 
 void LogStates()
@@ -443,6 +452,8 @@ int Net_PrepareHooks(funchook* Hooks)
         R |= funchook_prepare(Hooks, (void**)&pOrigSendStatsID, (void*)&HookSendStatsID);
     if (Res(pOrigServerMutateImpl, UT, "?ServerMutate_Implementation@AUTPlayerController@@UEAAXAEBVFString@@@Z"))
         R |= funchook_prepare(Hooks, (void**)&pOrigServerMutateImpl, (void*)&HookServerMutateImpl);
+    if (Res(pOrigEngineTick, Eng, "?Tick@UGameEngine@@UEAAXM_N@Z"))
+        R |= funchook_prepare(Hooks, (void**)&pOrigEngineTick, (void*)&HookEngineTick);
     if (Res(pOrigPostLogin, Eng, "?PostLogin@AGameModeBase@@UEAAXPEAVAPlayerController@@@Z"))
         R |= funchook_prepare(Hooks, (void**)&pOrigPostLogin, (void*)&HookPostLogin);
     if (Res(pOrigLogout, Eng, "?Logout@AGameModeBase@@UEAAXPEAVAController@@@Z"))
@@ -484,7 +495,6 @@ void Net_Tick(void* GI, void* World)
         for (int s = 0; s <= UTS_MAX_SLOTS; ++s) { gNamedPC[s] = nullptr; gNamedAs[s][0] = 0; }
     }
     if (!gOffsetsOk) return;
-    for (void*& P : gPendingLeave) if (P) { void* PC = P; P = nullptr; ServerDoLeave(PC); }
     if (gMode == UTS_NM_CLIENT)
     {
         void* SC = ServerConnOf(World);

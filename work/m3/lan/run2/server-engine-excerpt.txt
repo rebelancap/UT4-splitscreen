@@ -1,0 +1,60 @@
+LogInit: Net CL: 3525109
+[2026.10.31-06.40.42:388][  0]LogNetVersion: GetLocalNetworkVersion: CL: 3525109, ProjectName: unrealtournament, ProjectVersion: , EngineNetworkVersion: 2, GameNetworkVersion: 0, NetworkChecksum: 2353595020
+[2026.10.31-06.40.45:113][  0]UT4UUHelper: Loaded
+[2026.10.31-06.40.45:869][  0]UT4UU: Loaded
+[2026.10.31-06.40.46:060][  0]UT4UU: Initialized exported symbols
+[2026.10.31-06.40.46:061][  0]UT4UU: Hook Startup/IndexExpansionContent @ 0x00007FFA59575030 | Success (0)
+[2026.10.31-06.40.46:061][  0]UT4UU: Hook Startup/Logout @ 0x00007FFA595A8520 | Success (0)
+[2026.10.31-06.40.46:061][  0]UT4UU: Hook Startup/GameModePreLogin @ 0x00007FFA595AD5F0 | Success (0)
+[2026.10.31-06.40.46:061][  0]UT4UU: Hook Startup/InitGame @ 0x00007FFA595A3F00 | Success (0)
+[2026.10.31-06.40.46:061][  0]UT4UU: Hook Download/DownloadRedirect @ 0x00007FFA595F0D80 | Success (0)
+[2026.10.31-06.40.46:061][  0]UT4UU: Hook Download/UpdateRedirects @ 0x00007FFA595F7960 | Success (0)
+[2026.10.31-06.40.46:061][  0]UT4UU: Hook Download/HideRedirectDownload @ 0x00007FFA596D83B0 | Success (0)
+[2026.10.31-06.40.46:171][  0]UT4UUDownload: Successfully reloaded HTTP module to ensure fast downloading speeds
+[2026.10.31-06.40.46:171][  0]UT4UU: Hook LevelSystem/GetLevelForXP @ 0x00007FFA593F5BF0 | Success (0)
+[2026.10.31-06.40.46:172][  0]UT4UU: Hook LevelSystem/GetXPForLevel @ 0x00007FFA593F6950 | Success (0)
+[2026.10.31-06.40.46:172][  0]UT4UU: Hook ExtraGameBinds/GetDefaultGameActions @ 0x00007FFA59780FF0 | Success (0)
+[2026.10.31-06.40.46:172][  0]UT4UU: Hook ExtraGameBinds/SetupInputComponent @ 0x00007FFA59747BB0 | Success (0)
+[2026.10.31-06.40.46:172][  0]UT4UU: Hook ExtraGameBinds/ApplyInputSettings @ 0x00007FFA5977D510 | Success (0)
+[2026.10.31-06.40.46:173][  0]UT4UU: Hook ExtraGameBinds/ValidateGameActions @ 0x00007FFA59789CE0 | Success (0)
+[2026.10.31-06.40.46:173][  0]UT4UU: Hook ExtraGameBinds/ExecuteCustomBind @ 0x00007FFA5974ECF0 | Success (0)
+[2026.10.31-06.40.46:173][  0]UT4UU: Hook ExtraGameBinds/UpdateWeaponGroupKeys @ 0x00007FFA5974CAA0 | Success (0)
+[2026.10.31-06.40.46:173][  0]UT4UU: Hook Login/ShowAuth @ 0x00007FFA596F6A70 | Success (0)
+[2026.10.31-06.40.46:173][  0]UT4UU: Hook Login/CloseAuth @ 0x00007FFA596BFE70 | Success (0)
+[2026.10.31-06.40.46:173][  0]UT4UU: Hook Login/AreMenusOpen @ 0x00007FFA596BA720 | Success (0)
+[2026.10.31-06.40.46:173][  0]UT4UU: Hook Login/FinalizeLogin @ 0x00007FFA596C9620 | Success (0)
+[2026.10.31-06.40.46:174][  0]UT4UU: Hook LevelSystem/GetAvailableGameData @ 0x00007FFA595DCEE0 | Success (0)
+[2026.10.31-06.40.46:174][  0]UT4UU: Hook Replays/GetReplayBrowser @ 0x00007FFA596D5D60 | Success (0)
+[2026.10.31-06.40.46:174][  0]UT4UU: Hook Replays/PlayReplay @ 0x00007FFA59583A20 | Success (0)
+[2026.10.31-06.40.46:174][  0]UT4UU: Hook MenuEdit/ShowMenu @ 0x00007FFA596F9C30 | Success (0)
+[2026.10.31-06.40.46:174][  0]UT4UU: Hook BlueprintSupport/ExecuteConsoleCommand @ 0x00007FFA208FB1C0 | Success (0)
+[2026.10.31-06.40.46:174][  0]UT4UU: Hook Friends/UpdatePresence @ 0x00007FFA596FEBA0 | Success (0)
+[2026.10.31-06.40.46:174][  0]UT4UU: Hook Lobby/CheckInstanceHealth @ 0x00007FFA5968D6C0 | Success (0)
+[2026.10.31-06.40.46:174][  0]UT4UU: Hook Lobby/AddDedicatedInstance @ 0x00007FFA5968C400 | Success (0)
+[2026.10.31-06.40.46:174][  0]UT4UU: Hook Lobby/LaunchGameInstance @ 0x00007FFA59692A50 | Success (0)
+[2026.10.31-06.40.46:174][  0]UT4UU: Hook Online/ApplyGameSettings @ 0x00007FFA59712FF0 | Success (0)
+[2026.10.31-06.40.46:174][  0]UT4UU: Hook Online/ApplyGameSettingsRanked @ 0x00007FFA595C7440 | Success (0)
+[2026.10.31-06.40.46:174][  0]UT4UU:Warning: Hook Online/UpdateSessionGameState @ 0x0000000000000000 | No target
+[2026.10.31-06.40.46:175][  0]UT4UU: Hook Online/GetPlaylistURL @ 0x00007FFA598A0880 | Success (0)
+[2026.10.31-06.40.46:175][  0]UT4UU: Hook Online/RegisterServerWithSession @ 0x00007FFA595B0100 | Success (0)
+[2026.10.31-06.40.46:175][  0]UT4UU: Hook GUI/HideEnemyPlayerName @ 0x00007FFA5984C700 | Success (0)
+[2026.10.31-06.40.46:175][  0]UT4UU: Hook GUI/DrawUTHUD @ 0x00007FFA59612890 | Success (0)
+[2026.10.31-06.40.46:175][  0]UT4UU: Hook GUI/BlitzDrawFlagBaseWorld @ 0x00007FFA59639F40 | Success (0)
+[2026.10.31-06.40.46:175][  0]UT4UU: Hook GUI/BlitzDrawPlayerIcon @ 0x00007FFA5955BE30 | Success (0)
+[2026.10.31-06.40.46:175][  0]UT4UU: Hook Gameplay/BlitzRallyChargingEffect @ 0x00007FFA597C09A0 | Success (0)
+[2026.10.31-06.40.46:176][  0]UT4UU: Hook Gameplay/ForceChracterModel @ 0x00007FFA594A4250 | Success (0)
+[2026.10.31-06.40.46:176][  0]UT4UU: Hook Gameplay/WeaponLocation @ 0x00007FFA5984DD00 | Success (0)
+[2026.10.31-06.40.46:176][  0]UT4UU: Hook Audio/ClientSay @ 0x00007FFA59737C70 | Success (0)
+[2026.10.31-06.40.46:176][  0]UT4UU: Hook Audio/DisableAnnouncements @ 0x00007FFA59429480 | Success (0)
+[2026.10.31-06.40.46:176][  0]UT4UU: Hook Other/DeathMessageReceive @ 0x00007FFA59526860 | Success (0)
+[2026.10.31-06.40.46:176][  0]UT4UU: Hook Other/GetMaxTickRate @ 0x00007FFA59574670 | Success (0)
+[2026.10.31-06.40.46:177][  0]UT4UU: Hook Other/SetMouse @ 0x00007FFA6CE0FA50 | Success (0)
+[2026.10.31-06.40.46:177][  0]UT4UU: Hook Other/ConsoleColor @ 0x00007FFA20DCB350 | Success (0)
+[2026.10.31-06.40.51:194][  0]UT4UUCache: Loaded 123 entries
+[2026.10.31-06.40.51:195][  0]UT4UU: Temporarily suppressing LogNetVersion log messages
+[2026.10.31-06.40.51:195][  0]UT4UU: Processing custom content (HashingTime + MountTime + RegistryTime)
+[2026.10.31-06.40.51:198][  0]UT4UU: Mounted ( 0.0ms +  0.1ms +  0.2ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/AntiCheatV3-WindowsNoEditor_P.pak'
+[2026.10.31-06.40.51:201][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  2.8ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/AS-Ballistic-2021-WindowsNoEditor.pak'
+[2026.10.31-06.40.51:204][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  2.1ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/AS-Desertstorm-2021-WindowsNoEditor.pak'
+[2026.10.31-06.40.51:205][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  1.5ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/AS-Desolate-2021-WindowsNoEditor.pak'
+[2026.10.31-06.40.51:209][  0]UT4UU: Mounted ( 0.0ms +  0.0ms +  2.8ms) 'C:/Users/austi/Documents/UnrealTournament/Saved/Paks/DownloadedPaks/AS-Fallencity-2021-WindowsNoEditor.pak'
