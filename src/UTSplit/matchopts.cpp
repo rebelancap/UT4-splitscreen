@@ -302,12 +302,24 @@ bool BoolProp(void* Cls, const wchar_t* Name, int& OutOff, uint8_t& OutMask)
     const uint8_t* P = (N && Cls) ? (const uint8_t*)pFindProp(Cls, N) : nullptr;
     if (!P) return false;
     int Off = pPropOffset(P);
-    int Raw = 0; memcpy(&Raw, P + 0x4C, 4);
     int ES = 0; memcpy(&ES, P + 0x34, 4);
-    if (Raw != Off || Off <= 0) { UTSplit_Log(L"matchopts: bool %s: Offset_Internal check failed (%d vs %d)", Name, Raw, Off); return false; }
-    const int Bases[2] = { 0x78, 0x70 };
-    for (int Base : Bases)
+    // where Offset_Internal really is (the 4.15 header says +0x4C; the shipping build differs): first int == Off
+    int OffPos = -1;
+    for (int i = 0x38; i < 0x80 && OffPos < 0; i += 4) { int V; memcpy(&V, P + i, 4); if (V == Off) OffPos = i; }
+    static bool Dumped = false;
+    if (!Dumped)
     {
+        Dumped = true;
+        wchar_t Hex[600] = L"";
+        for (int i = 0x30; i < 0xA0; ++i) { wchar_t B[4]; _snwprintf_s(B, _countof(B), _TRUNCATE, L"%02x%s", P[i], (i & 7) == 7 ? L" " : L""); wcsncat_s(Hex, B, _TRUNCATE); }
+        UTSplit_Log(L"matchopts: UBoolProperty %s (offset 0x%x, ElementSize %d) bytes +0x30..+0x9f: %s", Name, Off, ES, Hex);
+    }
+    if (OffPos < 0 || Off <= 0) { UTSplit_Log(L"matchopts: bool %s: Offset_Internal not found (offset %d)", Name, Off); return false; }
+    int Bases[8], NB = 0;
+    for (int b = ((OffPos + 4 + 7) & ~7); b <= OffPos + 0x40 && NB < 8; b += 8) Bases[NB++] = b;
+    for (int bi = 0; bi < NB; ++bi)
+    {
+        int Base = Bases[bi];
         uint8_t FS = P[Base], BO = P[Base + 1], BM = P[Base + 2], FM = P[Base + 3];
         bool Ok = FS >= 1 && FS <= 8 && FS == ES && BO < FS && BM == FM && FM && (FM == 0xFF ? FS == 1 : !(FM & (FM - 1)));
         if (!Ok) continue;
@@ -387,7 +399,12 @@ int NumLocalPlayers()
     return N ? N : 1;
 }
 
-void* LiveGM() { return (gReady && gWorld) ? pGetAuthGM(gWorld) : nullptr; }
+// Only a UT match game mode (the main menu runs AUTMenuGameMode : AUTBaseGameMode, which has none of these fields).
+void* LiveGM()
+{
+    void* GM = (gReady && gWorld) ? pGetAuthGM(gWorld) : nullptr;
+    return (GM && pIsChildOf(ClassOf(GM), pClsUTGM())) ? GM : nullptr;
+}
 
 // Defaults of a mode = its class default object (UT's constructor + config values; TimeLimit in minutes there).
 void ModeDefaults(int Mode, FOpts& O)
@@ -506,18 +523,22 @@ bool AssetTag(const FAssetDataAbi& D, uint64_t Key, wchar_t* Out, size_t N)
     return false;
 }
 
-// Size per mode: team modes use the team count, the others the FFA count. Small <= 6 (FFA) / <= 8 (team), Medium <= 10 /
-// <= 12, Large above; no tag = Other. (Thresholds chosen from the logged table of Austin's 129 maps, DESIGN §6.5.)
+// Map size from the two counts (the map's physical size; the same in every mode). UUTLevelSummary's defaults are 6 / 10,
+// and most of Austin's 129 maps carry exactly that pair (never set by the author: no information), so 6 / 10 = "Other"
+// except Epic's own Duel playlist maps (DefaultGame.ini Playlist "Duel": DM-ASDF, DM-Solo, DM-Lea, DM-DeckTest).
+// Rated maps: Small = FFA <= 4, or FFA <= 6 with team <= 8; Large = FFA >= 12, or FFA >= 10 with team >= 16; else
+// Medium. No tag = Other. (DESIGN §6.5 has the logged table.)
 enum { CAT_SMALL, CAT_MEDIUM, CAT_LARGE, CAT_OTHER, NUM_CATS };
-const wchar_t* const kCatLabel[NUM_CATS] = { L"Small maps", L"Medium maps", L"Large maps", L"Other maps" };
-int SmallMax(bool Team) { return Team ? 8 : 6; }
-int MediumMax(bool Team) { return Team ? 12 : 10; }
+const wchar_t* const kCatLabel[NUM_CATS] = { L"Small maps", L"Medium maps", L"Large maps", L"Other maps (no size set)" };
+const wchar_t* const kEpicDuelMaps[] = { L"DM-ASDF", L"DM-Solo", L"DM-Lea", L"DM-DeckTest" };
 int MapCat(const FMap& M, int Mode)
 {
-    bool Team = Mode >= 0 && kModes[Mode].Team;
-    int C = Team ? M.OptTeam : M.Opt;
-    if (C <= 0) return CAT_OTHER;
-    return C <= SmallMax(Team) ? CAT_SMALL : (C <= MediumMax(Team) ? CAT_MEDIUM : CAT_LARGE);
+    (void)Mode;
+    for (const wchar_t* D : kEpicDuelMaps) if (!_wcsicmp(M.Name, D)) return CAT_SMALL;
+    if (M.Opt <= 0 || M.OptTeam < 0 || (M.Opt == 6 && M.OptTeam == 10)) return CAT_OTHER;
+    if (M.Opt <= 4 || (M.Opt <= 6 && M.OptTeam <= 8)) return CAT_SMALL;
+    if (M.Opt >= 12 || (M.Opt >= 10 && M.OptTeam >= 16)) return CAT_LARGE;
+    return CAT_MEDIUM;
 }
 FMap gMaps[256];
 int  gNumMaps = 0;
@@ -573,13 +594,13 @@ void Scan()
         {
             int Cf = MapCat(gMaps[k], 0), Ct = MapCat(gMaps[k], 1);
             ++Cnt[0][Cf]; ++Cnt[1][Ct];
-            wchar_t E[128]; _snwprintf_s(E, _countof(E), _TRUNCATE, L"%s(%d/%d %c%c) ", gMaps[k].Name, gMaps[k].Opt, gMaps[k].OptTeam,
-                                         L"SMLO"[Cf], L"SMLO"[Ct]);
+            wchar_t E[128]; _snwprintf_s(E, _countof(E), _TRUNCATE, L"%s(%d/%d %c) ", gMaps[k].Name, gMaps[k].Opt, gMaps[k].OptTeam, L"SMLO"[Cf]);
+            (void)Ct;
             wcsncat_s(Line, E, _TRUNCATE);
             if ((k % 8) == 7 || k == gNumMaps - 1) { UTSplit_Log(L"matchopts: map sizes: %s", Line); Line[0] = 0; }
         }
-        UTSplit_Log(L"matchopts: map categories FFA: small %d medium %d large %d other %d; team: small %d medium %d large %d other %d",
-                    Cnt[0][0], Cnt[0][1], Cnt[0][2], Cnt[0][3], Cnt[1][0], Cnt[1][1], Cnt[1][2], Cnt[1][3]);
+        UTSplit_Log(L"matchopts: map categories: small %d medium %d large %d other %d", Cnt[0][0], Cnt[0][1], Cnt[0][2], Cnt[0][3]);
+        (void)Cnt[1][0];
     }
     if (ScanAssets(pClsMutator, pGetAllBlueprintAssetData, A, L"mutator"))
     {
@@ -1899,7 +1920,14 @@ bool MatchOpts_Exec(const wchar_t* Rest)
         if (!_wcsnicmp(A, L"set ", 4))
         {
             wchar_t K[32] = L"", V[64] = L"";
-            if (swscanf_s(A + 4, L"%31s %63s", K, (unsigned)_countof(K), V, (unsigned)_countof(V)) == 2 && ParseKV(gPend, K, V))
+            int GM = -1;
+            if (swscanf_s(A + 4, L"%31s %63s", K, (unsigned)_countof(K), V, (unsigned)_countof(V)) == 2 && !_wcsicmp(K, L"game") &&
+                (GM = ModeByClassName(V)) >= 0)
+            {
+                SetMode(GM);   // as the Game type row: defaults of the mode, a map that fits
+                UTSplit_Log(L"matchopts: console set game = %s (map %s)", kModes[GM].Label, gPend.Map);
+            }
+            else if (K[0] && V[0] && ParseKV(gPend, K, V))
             {
                 UTSplit_Log(L"matchopts: console set %s = %s", K, V);
                 ApplyNow(1); ApplyNowExtras(1);
