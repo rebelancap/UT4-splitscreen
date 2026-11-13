@@ -15,3 +15,8 @@ void MatchOpts_Init();                          // resolve exports, register the
 void MatchOpts_Tick(void* GameInstance, void* World);   // deferred apply (travel) + post-travel field writes
 bool MatchOpts_Exec(const wchar_t* Rest);       // "utsplit.mo ..." (dump | maps | url); Rest has "utsplit." stripped
 bool MatchOpts_LastUrl(wchar_t* Out, size_t Count);     // URL of the last used options (-utsplit_map=last); false = none
+// 0.0.0.10
+struct funchook;
+int  MatchOpts_PrepareHooks(funchook* Hooks);   // ModifyDamage (self / falling damage), CheckRelevance (power-ups); after Init
+bool MatchOpts_Quick(int Slot);                 // quick match: random map (small first with 2+ players), current options, now
+const wchar_t* MatchOpts_QuickReason(int Slot); // nullptr = the pause-page row is enabled, else the greyed reason

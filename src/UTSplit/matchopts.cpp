@@ -25,6 +25,7 @@
 #include "players.h"
 #include "matchopts.h"
 #include "net.h"
+#include "funchook.h"
 
 namespace
 {
@@ -68,6 +69,19 @@ StaticClass_t pClsWorld, pClsUTGM, pClsTeamGM, pClsMutator, pClsArena, pClsSpeed
 WorldGet_t pGetAuthGM, pGetGS; WorldMapName_t pGetMapName; WorldNetMode_t pGetNetMode;
 GSSetInt_t pSetTimeLimit, pSetGoalScore, pSetRemainingTime; GSBool_t pIsInProgress; GMSetBots_t pSetBotCount;
 GIFindLP_t pFindLP;
+// 0.0.0.10 match options (parity rows): exported helpers and hook targets
+typedef void* (*LoadClass_t)(void* Base, void* Outer, const wchar_t* Name, const wchar_t* File, uint32_t Flags, void* Sandbox);
+typedef void* (*Realloc_t)(void* P, size_t Size, uint32_t Align);
+typedef void* (*GetPawn_t)(const void* Controller);
+typedef void* (*GetWS_t)(const void* World, bool bCheckStreaming, bool bChecked);
+typedef float (*GetGravZ_t)(const void* WS);
+typedef void  (*SetGrav_t)(void* GM, float G);
+typedef bool  (*ModDmg_t)(void* GM, int* Damage, void* Momentum, void* Injured, void* InstigatedBy, const void* Hit, void* Causer, void* DmgType);
+typedef bool  (*Relevance_t)(void* GM, void* Other);
+LoadClass_t pLoadClass; Realloc_t pRealloc; GetPawn_t pGetPawn; GetWS_t pGetWS; GetGravZ_t pGetGravZ; SetGrav_t pSetGrav;
+StaticClass_t pClsChar, pClsPickupInv, pClsTimedPU, pClsJumpBoots, pClsFell;
+ModDmg_t pModDmgTarget, pOrigModDmg; Relevance_t pRelTarget, pOrigRel;
+bool gHookDmg = false, gHookRel = false;   // prepared (installed with the rest by UTSplit.cpp)
 uint32_t gOffRemaining = 0;
 bool gReady = false;
 
@@ -160,6 +174,15 @@ const int kBots[] = { -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 }
 const int kWaits[] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 };
 const int kSpeeds[] = { 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 170, 180, 190, 200 };
 const int kTeamDmg[] = { 0, 50, 100 };
+const int kHealth[] = { 0, 10, 25, 50, 75, 125, 150, 199 };      // 0 = Default (the pawn's own, 100)
+const int kPSpeed[] = { 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 170, 180, 190, 200 };
+const int kSpawnProt[] = { -1, 0, 1, 2, 3, 4, 5, 10 };            // -1 = Default (game's: 2 s, Duel 0, arena 0.5)
+const int kTri[] = { -1, 0, 1 };                                   // Default / Off / On
+const int kMercy[] = { 0, 3, 5, 8, 10, 15, 20, 25, 50 };
+const wchar_t* const kGravLabel[4] = { L"Off", L"Low", L"Medium", L"High" };
+const float kGravFactor[4] = { 1.f, 0.75f, 0.5f, 0.25f };          // of the map's own gravity (Q3: 800 -> 600/400/200)
+const wchar_t* const kGodLabel[6] = { L"Off", L"All players", L"Player 1", L"Player 2", L"Player 3", L"Player 4" };
+const int ARENA_RANDOM = 100;
 #define LIST(a) a, (int)(sizeof(a) / sizeof(a[0]))
 
 int Step(const int* L, int N, int V, int Dir)   // next/previous list value around V (wraps)
@@ -186,22 +209,51 @@ struct FOpts
     int Balance;
     int TeamDmg;       // percent: 0, 50, 100
     int Instagib;
-    int Arena;         // 0 = off, 1 + kWeapons index
+    int Arena;         // Weapons: 0 = Default, 1 + kWeapons index = "<X> only" (WeaponArena), ARENA_RANDOM = random X per match
     int Speed;         // percent, 100 = off
     int BigHead;
+    int Mercy;         // team games: AUTTeamGameMode::MercyScore (0 = off); read from the running game like the rows above
+    // 0.0.0.10 "extras": no URL option; held by the plugin (gForce) and applied to every match world (DESIGN §6.6)
+    int SpawnWeap;     // Player weapons at spawn: 0 = Default (Enforcer + hammer), 1 = All weapons (GM DefaultInventory)
+    int InfAmmo;       // AUTGameMode::bAmmoIsLimited = false
+    int SelfDmg;       // 1 = On (default); 0 = own damage zeroed in ModifyDamage (momentum kept: rocket jumps stay)
+    int FallDmg;       // 1 = On (default); 0 = UTDmgType_Fell zeroed
+    int God;           // 0 off, 1 all local players, 2..5 = player 1..4 (AUTCharacter::bDamageHurtsHealth = false)
+    int Health;        // 0 = Default, else Health = HealthMax = N at each spawn (all players and bots)
+    int Grav;          // 0 off, 1..3 = Low / Medium / High (AUTGameMode::SetWorldGravity)
+    int Powerups;      // 1 = On; 0 = UDamage / Berserk / Invisibility / Jump boots pickups removed at map load
+    int PSpeed;        // percent of run speed (AUTCharacter::MaxSpeedPctModifier), 100 = normal
+    int SpawnProt;     // -1 = Default, 0 = Off, N s (AUTGameState::SpawnProtectionTime)
+    int WStay;         // -1 = Default, 0 = Off, 1 = On (AUTGameState::bWeaponStay)
+    int Overtime;      // -1 = Default, 0 = Off, 1 = On (AUTGameMode::bAllowOvertime)
 };
 bool Same(const FOpts& A, const FOpts& B)
 {
     return !_wcsicmp(A.Map, B.Map) && A.Mode == B.Mode && A.Time == B.Time && A.Goal == B.Goal && A.Bots == B.Bots &&
            A.Skill == B.Skill && A.ForceRespawn == B.ForceRespawn && A.RespawnWait == B.RespawnWait &&
            A.StartArmor == B.StartArmor && A.Balance == B.Balance && A.TeamDmg == B.TeamDmg && A.Instagib == B.Instagib &&
-           A.Arena == B.Arena && A.Speed == B.Speed && A.BigHead == B.BigHead;
+           A.Arena == B.Arena && A.Speed == B.Speed && A.BigHead == B.BigHead && A.Mercy == B.Mercy &&
+           A.SpawnWeap == B.SpawnWeap && A.InfAmmo == B.InfAmmo && A.SelfDmg == B.SelfDmg && A.FallDmg == B.FallDmg &&
+           A.God == B.God && A.Health == B.Health && A.Grav == B.Grav && A.Powerups == B.Powerups && A.PSpeed == B.PSpeed &&
+           A.SpawnProt == B.SpawnProt && A.WStay == B.WStay && A.Overtime == B.Overtime;
+}
+void ExtrasDefaults(FOpts& O)
+{
+    O.SpawnWeap = 0; O.InfAmmo = 0; O.SelfDmg = 1; O.FallDmg = 1; O.God = 0; O.Health = 0; O.Grav = 0; O.Powerups = 1;
+    O.PSpeed = 100; O.SpawnProt = -1; O.WStay = -1; O.Overtime = -1;
+}
+void CopyExtras(FOpts& To, const FOpts& From)
+{
+    To.SpawnWeap = From.SpawnWeap; To.InfAmmo = From.InfAmmo; To.SelfDmg = From.SelfDmg; To.FallDmg = From.FallDmg;
+    To.God = From.God; To.Health = From.Health; To.Grav = From.Grav; To.Powerups = From.Powerups; To.PSpeed = From.PSpeed;
+    To.SpawnProt = From.SpawnProt; To.WStay = From.WStay; To.Overtime = From.Overtime;
 }
 void BaseDefaults(FOpts& O)
 {
     memset(&O, 0, sizeof(O));
     wcscpy_s(O.Map, L"DM-Chill");
     O.Time = 10; O.Goal = 25; O.Bots = -1; O.Skill = 3; O.RespawnWait = 2; O.Balance = 1; O.Speed = 100;
+    ExtrasDefaults(O);
 }
 
 FOpts gLive;          // what the running match uses (read at page entry, updated by "now" rows)
@@ -218,6 +270,12 @@ void* gGI = nullptr;
 void* gWorld = nullptr;
 void* gPostWorld = nullptr;
 wchar_t gDir[MAX_PATH * 2];   // ...\Saved\UTSplit
+FOpts gForce;                 // extras in force (applied to every match world once gForceOn; set by our travel / now rows)
+bool  gForceOn = false;       // a fresh process plays vanilla until the page, a quick match or -utsplit_map=last applies
+int   gArenaPick = -1;        // Weapons Random: the weapon index picked for the current/next travel
+int   gQuickArmed = 0;        // -utsplit_quick=1: quick match from the main menu once
+int   gQuickTicks = 0;
+bool  gQuickMenu = false;     // quick match started from the menu / console without a match (prefers small maps)
 
 // Reflected offsets (resolved once from the UT base classes; FindPropertyByName walks the super chain)
 struct FOffs
@@ -227,12 +285,73 @@ struct FOffs
     int Balance, TeamDmg;          // AUTTeamGameMode
     int NextMutator, ArenaPath, GameSpeed;
     int GSTimeLimit, GSElapsed;
+    // 0.0.0.10
+    int Mercy, AmmoLimited, DefInv, SpawnProt, PlayerArray, Owner, PawnCtrl, Health, HealthMax, HurtsHealth, SpeedPct, InvType;
+    int BoolBase;                  // UBoolProperty FieldSize/ByteOffset/ByteMask/FieldMask offset (0x78 expected; checked)
+    int OvertimeOff, WStayOff;     // byte offsets of the bitfield bools
+    uint8_t OvertimeMask, WStayMask;
 } O_;
+
+// UBoolProperty header-free: Offset_Internal at +0x4C (checked against GetOffset_ForInternal), then the four uint8 after
+// UProperty (sizeof 0x78 in 4.15: ... Offset_Internal, BlueprintReplicationCondition, 4 link pointers). Verified at
+// runtime on a native bool (mask 0xFF) and the bitfields; a failed check leaves the row greyed. DESIGN §1.5.
+bool BoolProp(void* Cls, const wchar_t* Name, int& OutOff, uint8_t& OutMask)
+{
+    OutOff = -1; OutMask = 0;
+    uint64_t N = NameOf(Name);
+    const uint8_t* P = (N && Cls) ? (const uint8_t*)pFindProp(Cls, N) : nullptr;
+    if (!P) return false;
+    int Off = pPropOffset(P);
+    int Raw = 0; memcpy(&Raw, P + 0x4C, 4);
+    int ES = 0; memcpy(&ES, P + 0x34, 4);
+    if (Raw != Off || Off <= 0) { UTSplit_Log(L"matchopts: bool %s: Offset_Internal check failed (%d vs %d)", Name, Raw, Off); return false; }
+    const int Bases[2] = { 0x78, 0x70 };
+    for (int Base : Bases)
+    {
+        uint8_t FS = P[Base], BO = P[Base + 1], BM = P[Base + 2], FM = P[Base + 3];
+        bool Ok = FS >= 1 && FS <= 8 && FS == ES && BO < FS && BM == FM && FM && (FM == 0xFF ? FS == 1 : !(FM & (FM - 1)));
+        if (!Ok) continue;
+        if (O_.BoolBase && O_.BoolBase != Base) continue;
+        O_.BoolBase = Base;
+        OutOff = Off + BO; OutMask = FM;
+        UTSplit_Log(L"matchopts: bool %s: offset 0x%x + byte %d mask 0x%02x (size %d, UBoolProperty fields at +0x%x)", Name, Off, BO, FM, FS, Base);
+        return true;
+    }
+    UTSplit_Log(L"matchopts: bool %s: UBoolProperty layout not recognised", Name);
+    return false;
+}
+bool GetBit(const void* Obj, int Off, uint8_t Mask) { return Obj && Off > 0 && (((const uint8_t*)Obj)[Off] & Mask) != 0; }
+void SetBit(void* Obj, int Off, uint8_t Mask, bool V) { if (!Obj || Off <= 0 || !Mask) return; uint8_t& B = ((uint8_t*)Obj)[Off]; B = V ? (uint8_t)(B | Mask) : (uint8_t)(B & ~Mask); }
 
 void ResolveOffsets()
 {
     if (O_.Tried) return;
     O_.Tried = true;
+    {
+        void* GM0 = pClsUTGM(); void* GS0 = pClsUTGS(); void* CH = pClsChar ? pClsChar() : nullptr;
+        int NB = -1; uint8_t NM = 0;
+        BoolProp(GM0, L"bAmmoIsLimited", NB, NM);   // native bool: calibrates the layout (mask 0xFF)
+        O_.AmmoLimited = (NM == 0xFF) ? NB : -1;
+        BoolProp(GM0, L"bAllowOvertime", O_.OvertimeOff, O_.OvertimeMask);
+        BoolProp(GS0, L"bWeaponStay", O_.WStayOff, O_.WStayMask);
+        O_.Mercy = Off(pClsTeamGM(), L"MercyScore");
+        O_.DefInv = Off(GM0, L"DefaultInventory");
+        O_.SpawnProt = Off(GS0, L"SpawnProtectionTime");
+        O_.PlayerArray = Off(GS0, L"PlayerArray");
+        O_.Owner = Off(CH, L"Owner");
+        O_.PawnCtrl = Off(CH, L"Controller");
+        O_.Health = Off(CH, L"Health"); O_.HealthMax = Off(CH, L"HealthMax");
+        int HO = -1; uint8_t HM = 0;
+        BoolProp(CH, L"bDamageHurtsHealth", HO, HM);
+        O_.HurtsHealth = (HM == 0xFF) ? HO : -1;
+        O_.SpeedPct = Off(CH, L"MaxSpeedPctModifier");
+        O_.InvType = Off(pClsPickupInv ? pClsPickupInv() : nullptr, L"InventoryType");
+        UTSplit_Log(L"matchopts: reflected (0.0.0.10) MercyScore 0x%x bAmmoIsLimited 0x%x DefaultInventory 0x%x bAllowOvertime 0x%x/%02x; "
+                    L"AUTGameState SpawnProtectionTime 0x%x bWeaponStay 0x%x/%02x PlayerArray 0x%x; AUTCharacter Owner 0x%x Controller 0x%x "
+                    L"Health 0x%x HealthMax 0x%x bDamageHurtsHealth 0x%x MaxSpeedPctModifier 0x%x; AUTPickupInventory InventoryType 0x%x",
+                    O_.Mercy, O_.AmmoLimited, O_.DefInv, O_.OvertimeOff, O_.OvertimeMask, O_.SpawnProt, O_.WStayOff, O_.WStayMask,
+                    O_.PlayerArray, O_.Owner, O_.PawnCtrl, O_.Health, O_.HealthMax, O_.HurtsHealth, O_.SpeedPct, O_.InvType);
+    }
     void* GM = pClsUTGM(); void* TG = pClsTeamGM(); void* MU = pClsMutator(); void* GS = pClsUTGS();
     O_.TimeLimit = Off(GM, L"TimeLimit"); O_.GoalScore = Off(GM, L"GoalScore"); O_.BotFill = Off(GM, L"BotFillCount");
     O_.NumPlayers = Off(GM, L"NumPlayers"); O_.Difficulty = Off(GM, L"GameDifficulty"); O_.ForceRespawn = Off(GM, L"bForceRespawn");
@@ -287,6 +406,7 @@ void ModeDefaults(int Mode, FOpts& O)
     {
         if (Get(CDO, O_.Balance, B)) O.Balance = B ? 1 : 0;
         if (Get(CDO, O_.TeamDmg, F)) O.TeamDmg = F >= 0.75f ? 100 : (F > 0.f ? 50 : 0);
+        if (Get(CDO, O_.Mercy, I)) O.Mercy = I < 0 ? 0 : I;
     }
 }
 
@@ -319,7 +439,9 @@ bool ReadLive(FOpts& O)
     {
         if (Get(GM, O_.Balance, B)) O.Balance = B ? 1 : 0;
         if (Get(GM, O_.TeamDmg, F)) O.TeamDmg = F >= 0.75f ? 100 : (F > 0.f ? 50 : 0);
+        if (Get(GM, O_.Mercy, I)) O.Mercy = I < 0 ? 0 : I;
     }
+    if (gForceOn) CopyExtras(O, gForce);   // plugin-held rows: what we put in force (no URL option to read back)
     // mutators: the BaseMutator -> NextMutator chain
     void* Mu = nullptr;
     Get(GM, O_.BaseMutator, Mu);
@@ -344,6 +466,7 @@ bool ReadLive(FOpts& O)
         if (!Get(Mu, O_.NextMutator, Next) || Next == Mu) break;
         Mu = Next;
     }
+    if (gForceOn && gForce.Arena == ARENA_RANDOM && gArenaPick >= 0 && O.Arena == 1 + gArenaPick) O.Arena = ARENA_RANDOM;
     static wchar_t LastNames[256];
     if (wcscmp(LastNames, Names)) { wcscpy_s(LastNames, Names); UTSplit_Log(L"matchopts: live mutators: %s", Names[0] ? Names : L"(none)"); }
     return true;
@@ -352,7 +475,50 @@ bool ReadLive(FOpts& O)
 // ---------------------------------------------------------------------------
 // Asset scans (once per process; the arrays are leaked on purpose: one scan, no FAssetData destructor header-free)
 // ---------------------------------------------------------------------------
-struct FMap { wchar_t Name[64]; };
+struct FMap { wchar_t Name[64]; int Opt, OptTeam; };   // UUTLevelSummary OptimalPlayerCount / OptimalTeamPlayerCount (-1 = no tag)
+
+// FAssetData::TagsAndValues = TSharedMapView<FName, FString> = TSharedRef<const TMap<FName, FString>>; the first pointer
+// is the TMap. TMap = TSet { TSparseArray Elements { TArray Data (ptr, num, max), TBitArray AllocationFlags (inline
+// uint32[4] +0x10, heap ptr +0x20, NumBits +0x28, MaxBits +0x2C), FirstFreeIndex, NumFreeIndices }, Hash... };
+// element (TSetElement<TPair<FName, FString>>) = FName key +0, FString value +8, HashNextId +0x18, HashIndex +0x1C =
+// 0x20 bytes. 4.15 SparseArray.h / BitArray.h / Set.h / ContainerAllocationPolicies.h (DESIGN §6.5).
+bool AssetTag(const FAssetDataAbi& D, uint64_t Key, wchar_t* Out, size_t N)
+{
+    Out[0] = 0;
+    const uint8_t* M = (const uint8_t*)D.TagsObj;
+    if (!M || !Key) return false;
+    const uint8_t* Data = *(const uint8_t* const*)M;
+    int32_t Num = *(const int32_t*)(M + 0x08), Max = *(const int32_t*)(M + 0x0C);
+    int32_t NumBits = *(const int32_t*)(M + 0x28);
+    const uint32_t* Bits = *(const uint32_t* const*)(M + 0x20);
+    if (!Bits) Bits = (const uint32_t*)(M + 0x10);
+    if (!Data || Num <= 0 || Num > 4096 || Max < Num || NumBits < Num) return false;
+    for (int i = 0; i < Num; ++i)
+    {
+        if (!(Bits[i >> 5] & (1u << (i & 31)))) continue;
+        const uint8_t* E = Data + (size_t)i * 0x20;
+        uint64_t K; memcpy(&K, E, 8);
+        if (K != Key) continue;
+        const FStr* V = (const FStr*)(E + 8);
+        if (V->Data && V->Num > 0 && V->Num <= V->Max && V->Num < 4096) wcsncpy_s(Out, N, V->Data, _TRUNCATE);
+        return true;
+    }
+    return false;
+}
+
+// Size per mode: team modes use the team count, the others the FFA count. Small <= 6 (FFA) / <= 8 (team), Medium <= 10 /
+// <= 12, Large above; no tag = Other. (Thresholds chosen from the logged table of Austin's 129 maps, DESIGN §6.5.)
+enum { CAT_SMALL, CAT_MEDIUM, CAT_LARGE, CAT_OTHER, NUM_CATS };
+const wchar_t* const kCatLabel[NUM_CATS] = { L"Small maps", L"Medium maps", L"Large maps", L"Other maps" };
+int SmallMax(bool Team) { return Team ? 8 : 6; }
+int MediumMax(bool Team) { return Team ? 12 : 10; }
+int MapCat(const FMap& M, int Mode)
+{
+    bool Team = Mode >= 0 && kModes[Mode].Team;
+    int C = Team ? M.OptTeam : M.Opt;
+    if (C <= 0) return CAT_OTHER;
+    return C <= SmallMax(Team) ? CAT_SMALL : (C <= MediumMax(Team) ? CAT_MEDIUM : CAT_LARGE);
+}
 FMap gMaps[256];
 int  gNumMaps = 0;
 bool gScanned = false;
@@ -390,12 +556,30 @@ void Scan()
             bool Dup = false;
             for (int k = 0; k < gNumMaps; ++k) if (!_wcsicmp(gMaps[k].Name, Nm)) Dup = true;
             if (Dup) continue;
-            wcscpy_s(gMaps[gNumMaps++].Name, Nm);
+            FMap& Mp = gMaps[gNumMaps++];
+            wcscpy_s(Mp.Name, Nm);
+            wchar_t V[32];
+            Mp.Opt = AssetTag(D[i], NameOf(L"OptimalPlayerCount"), V, _countof(V)) && V[0] ? _wtoi(V) : -1;
+            Mp.OptTeam = AssetTag(D[i], NameOf(L"OptimalTeamPlayerCount"), V, _countof(V)) && V[0] ? _wtoi(V) : -1;
         }
         qsort(gMaps, gNumMaps, sizeof(FMap), [](const void* a, const void* b) { return _wcsicmp(((const FMap*)a)->Name, ((const FMap*)b)->Name); });
         wchar_t All[2048] = L"";
         for (int k = 0; k < gNumMaps; ++k) { wcsncat_s(All, gMaps[k].Name, _TRUNCATE); wcsncat_s(All, L" ", _TRUNCATE); }
         UTSplit_Log(L"matchopts: %d maps: %s", gNumMaps, All);
+        // the category table (Opt = OptimalPlayerCount, Team = OptimalTeamPlayerCount; S/M/L/O for FFA and team modes)
+        int Cnt[2][NUM_CATS] = {};
+        wchar_t Line[1200] = L"";
+        for (int k = 0; k < gNumMaps; ++k)
+        {
+            int Cf = MapCat(gMaps[k], 0), Ct = MapCat(gMaps[k], 1);
+            ++Cnt[0][Cf]; ++Cnt[1][Ct];
+            wchar_t E[128]; _snwprintf_s(E, _countof(E), _TRUNCATE, L"%s(%d/%d %c%c) ", gMaps[k].Name, gMaps[k].Opt, gMaps[k].OptTeam,
+                                         L"SMLO"[Cf], L"SMLO"[Ct]);
+            wcsncat_s(Line, E, _TRUNCATE);
+            if ((k % 8) == 7 || k == gNumMaps - 1) { UTSplit_Log(L"matchopts: map sizes: %s", Line); Line[0] = 0; }
+        }
+        UTSplit_Log(L"matchopts: map categories FFA: small %d medium %d large %d other %d; team: small %d medium %d large %d other %d",
+                    Cnt[0][0], Cnt[0][1], Cnt[0][2], Cnt[0][3], Cnt[1][0], Cnt[1][1], Cnt[1][2], Cnt[1][3]);
     }
     if (ScanAssets(pClsMutator, pGetAllBlueprintAssetData, A, L"mutator"))
     {
@@ -436,15 +620,49 @@ bool MapFits(const wchar_t* Map, int Mode)
     wchar_t P[16]; _snwprintf_s(P, _countof(P), _TRUNCATE, L"%s-", kModes[Mode].Prefix);
     return !_wcsnicmp(Map, P, wcslen(P));
 }
-// Maps for a mode; the current map is always in (even when the scan missed it).
-int ModeMaps(int Mode, const wchar_t** Out, int Max)
+// Maps for a mode, grouped Small / Medium / Large / Other (alphabetical inside); the current map is always in (even when
+// the scan missed it: then under Other). Cats (optional) gets each entry's category.
+int ModeMaps(int Mode, const wchar_t** Out, int Max, int* Cats = nullptr)
 {
     int N = 0;
     bool HaveLive = false;
-    for (int i = 0; i < gNumMaps && N < Max; ++i)
-        if (MapFits(gMaps[i].Name, Mode)) { Out[N++] = gMaps[i].Name; if (!_wcsicmp(gMaps[i].Name, gLive.Map)) HaveLive = true; }
-    if (!HaveLive && gLiveOk && MapFits(gLive.Map, Mode) && N < Max) Out[N++] = gLive.Map;
+    for (int c = 0; c < NUM_CATS; ++c)
+        for (int i = 0; i < gNumMaps && N < Max; ++i)
+            if (MapFits(gMaps[i].Name, Mode) && MapCat(gMaps[i], Mode) == c)
+            {
+                if (Cats) Cats[N] = c;
+                Out[N++] = gMaps[i].Name;
+                if (!_wcsicmp(gMaps[i].Name, gLive.Map)) HaveLive = true;
+            }
+    if (!HaveLive && gLiveOk && MapFits(gLive.Map, Mode) && N < Max) { if (Cats) Cats[N] = CAT_OTHER; Out[N++] = gLive.Map; }
     return N;
+}
+
+// Quick match: a random map of the mode; Small maps first choice when PreferSmall and there are any; never the current map
+// when there is another choice.
+bool PickRandomMap(int Mode, bool PreferSmall, const wchar_t* Current, wchar_t* Out, size_t OutN, int* OutCat)
+{
+    const wchar_t* Maps[256]; int Cats[256];
+    int N = ModeMaps(Mode, Maps, 256, Cats);
+    const wchar_t* Pool[256]; int PC[256]; int P = 0;
+    for (int Pass = PreferSmall ? 0 : 1; Pass < 2 && P == 0; ++Pass)
+        for (int i = 0; i < N; ++i)
+            if ((Pass == 1 || Cats[i] == CAT_SMALL)) { PC[P] = Cats[i]; Pool[P++] = Maps[i]; }
+    if (P > 1 && Current)
+    {
+        int W = 0;
+        for (int i = 0; i < P; ++i) if (_wcsicmp(Pool[i], Current)) { PC[W] = PC[i]; Pool[W++] = Pool[i]; }
+        if (W) P = W;
+    }
+    if (!P) return false;
+    static bool Seeded = false;
+    if (!Seeded) { srand((unsigned)GetTickCount() ^ (unsigned)GetCurrentProcessId()); Seeded = true; }
+    int K = rand() % P;
+    wcsncpy_s(Out, OutN, Pool[K], _TRUNCATE);
+    if (OutCat) *OutCat = PC[K];
+    UTSplit_Log(L"matchopts: quick match: %s picked from %d %s maps of %s (prefer small %d)", Pool[K], P,
+                (PreferSmall && PC[K] == CAT_SMALL) ? L"small" : L"(any size)", kModes[Mode].Label, PreferSmall ? 1 : 0);
+    return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -473,11 +691,17 @@ bool SaveOpts(const wchar_t* Path, const FOpts& O, const wchar_t* Name)
                 L"respawnwait \"%d\"\nstartarmor \"%d\"\nbalanceteams \"%d\"\nteamdamage \"%d\"\ninstagib \"%d\"\narena \"%s\"\n"
                 L"gamespeed \"%d\"\nbighead \"%d\"\n",
              O.Map, kModes[O.Mode].Class, O.Time, O.Goal, O.Bots, O.Skill, O.ForceRespawn, O.RespawnWait, O.StartArmor, O.Balance,
-             O.TeamDmg, O.Instagib, O.Arena > 0 ? kWeapons[O.Arena - 1].Key : L"", O.Speed, O.BigHead);
+             O.TeamDmg, O.Instagib, O.Arena == ARENA_RANDOM ? L"random" : (O.Arena > 0 ? kWeapons[O.Arena - 1].Key : L""), O.Speed, O.BigHead);
+    fwprintf(F, L"mercy \"%d\"\nspawnweapons \"%d\"\ninfiniteammo \"%d\"\nselfdamage \"%d\"\nfalldamage \"%d\"\ngodmode \"%d\"\n"
+                L"health \"%d\"\ngravity \"%d\"\npowerups \"%d\"\nplayerspeed \"%d\"\nspawnprotection \"%d\"\nweaponstay \"%d\"\n"
+                L"overtime \"%d\"\n",
+             O.Mercy, O.SpawnWeap, O.InfAmmo, O.SelfDmg, O.FallDmg, O.God, O.Health, O.Grav, O.Powerups, O.PSpeed, O.SpawnProt,
+             O.WStay, O.Overtime);
     fclose(F);
     return true;
 }
 
+bool ParseKV(FOpts& O, const wchar_t* K, const wchar_t* V);
 bool LoadOpts(const wchar_t* Path, FOpts& O, wchar_t* Name, size_t NameN)
 {
     FILE* F = _wfsopen(Path, L"r, ccs=UTF-8", _SH_DENYNO);
@@ -499,8 +723,19 @@ bool LoadOpts(const wchar_t* Path, FOpts& O, wchar_t* Name, size_t NameN)
         const wchar_t* E = wcschr(Q + 1, L'"');
         if (!E) continue;
         wcsncpy_s(V, Q + 1, (size_t)(E - Q - 1) < 255 ? (size_t)(E - Q - 1) : 255);
-        int I = _wtoi(V);
         if (!_wcsicmp(K, L"name") && Name) wcsncpy_s(Name, NameN, V, _TRUNCATE);
+        else ParseKV(O, K, V);
+    }
+    fclose(F);
+    return true;
+}
+
+bool ParseKV(FOpts& O, const wchar_t* K, const wchar_t* V)
+{
+    int I = _wtoi(V);
+    auto Clamp = [](int X, int Lo, int Hi) { return X < Lo ? Lo : (X > Hi ? Hi : X); };
+    {
+        if (false) {}
         else if (!_wcsicmp(K, L"map")) wcsncpy_s(O.Map, V, _TRUNCATE);
         else if (!_wcsicmp(K, L"game")) { int M = ModeByClassName(V); if (M >= 0) O.Mode = M; }
         else if (!_wcsicmp(K, L"timelimit")) O.Time = I < 0 ? 0 : I;
@@ -513,11 +748,24 @@ bool LoadOpts(const wchar_t* Path, FOpts& O, wchar_t* Name, size_t NameN)
         else if (!_wcsicmp(K, L"balanceteams")) O.Balance = I ? 1 : 0;
         else if (!_wcsicmp(K, L"teamdamage")) O.TeamDmg = I >= 75 ? 100 : (I > 0 ? 50 : 0);
         else if (!_wcsicmp(K, L"instagib")) O.Instagib = I ? 1 : 0;
-        else if (!_wcsicmp(K, L"arena")) { int W = WeaponByKey(V); O.Arena = W >= 0 ? W + 1 : 0; }
+        else if (!_wcsicmp(K, L"arena")) { int W = WeaponByKey(V); O.Arena = !_wcsicmp(V, L"random") ? ARENA_RANDOM : (W >= 0 ? W + 1 : 0); }
         else if (!_wcsicmp(K, L"gamespeed")) O.Speed = I < 50 ? 50 : (I > 200 ? 200 : I);
         else if (!_wcsicmp(K, L"bighead")) O.BigHead = I ? 1 : 0;
+        else if (!_wcsicmp(K, L"mercy")) O.Mercy = Clamp(I, 0, 100);
+        else if (!_wcsicmp(K, L"spawnweapons")) O.SpawnWeap = I ? 1 : 0;
+        else if (!_wcsicmp(K, L"infiniteammo")) O.InfAmmo = I ? 1 : 0;
+        else if (!_wcsicmp(K, L"selfdamage")) O.SelfDmg = I ? 1 : 0;
+        else if (!_wcsicmp(K, L"falldamage")) O.FallDmg = I ? 1 : 0;
+        else if (!_wcsicmp(K, L"godmode")) O.God = Clamp(I, 0, 5);
+        else if (!_wcsicmp(K, L"health")) O.Health = I <= 0 ? 0 : Clamp(I, 1, 199);
+        else if (!_wcsicmp(K, L"gravity")) O.Grav = Clamp(I, 0, 3);
+        else if (!_wcsicmp(K, L"powerups")) O.Powerups = I ? 1 : 0;
+        else if (!_wcsicmp(K, L"playerspeed")) O.PSpeed = Clamp(I, 50, 200);
+        else if (!_wcsicmp(K, L"spawnprotection")) O.SpawnProt = Clamp(I, -1, 10);
+        else if (!_wcsicmp(K, L"weaponstay")) O.WStay = Clamp(I, -1, 1);
+        else if (!_wcsicmp(K, L"overtime")) O.Overtime = Clamp(I, -1, 1);
+        else return false;
     }
-    fclose(F);
     return true;
 }
 
@@ -579,14 +827,16 @@ void BuildUrl(const FOpts& O, int Humans, wchar_t* Out, size_t N)
     else if (O.Bots == 0) wcscpy_s(Bots, L"?ForceNoBots=1");
     else _snwprintf_s(Bots, _countof(Bots), _TRUNCATE, L"?BotFill=%d", Humans + O.Bots);   // BotFill counts the humans
     wchar_t Team[48] = L"";
-    if (M.Team) _snwprintf_s(Team, _countof(Team), _TRUNCATE, L"?BalanceTeams=%d", O.Balance);
+    if (M.Team) _snwprintf_s(Team, _countof(Team), _TRUNCATE, L"?BalanceTeams=%d?MercyScore=%d", O.Balance, O.Mercy);
     wchar_t Mut[128] = L"", Extra[200] = L"";
     auto AddMut = [&](const wchar_t* Name) { wcsncat_s(Mut, Mut[0] ? L"," : L"?Mutator=", _TRUNCATE); wcsncat_s(Mut, Name, _TRUNCATE); };
     if (O.Instagib) AddMut(L"Instagib");
     else if (O.Arena > 0)
     {
+        int W = O.Arena == ARENA_RANDOM ? gArenaPick : O.Arena - 1;
+        if (W < 0 || W >= NUM_WEAPONS) W = 2;   // Random before a pick (display only): rocket launcher
         AddMut(L"WeaponArena");
-        _snwprintf_s(Extra, _countof(Extra), _TRUNCATE, L"?ArenaWeaponPath=%s", kWeapons[O.Arena - 1].Path);
+        _snwprintf_s(Extra, _countof(Extra), _TRUNCATE, L"?ArenaWeaponPath=%s", kWeapons[W].Path);
     }
     if (O.Speed != 100)
     {
@@ -607,8 +857,25 @@ void SaveLast(const FOpts& O)
     if (SaveOpts(P, O, nullptr)) UTSplit_Log(L"matchopts: last used options saved (%s)", P);
 }
 
+// Weapons Random: a new random weapon (one this build has; not the redeemer or the hammer) for each travel.
+void PickArena(const FOpts& O)
+{
+    if (O.Arena != ARENA_RANDOM) return;
+    int C[NUM_WEAPONS], N = 0;
+    for (int w = 0; w < NUM_WEAPONS; ++w)
+        if (kWeapons[w].Have && wcscmp(kWeapons[w].Key, L"redeemer") && wcscmp(kWeapons[w].Key, L"hammer") && w != gArenaPick) C[N++] = w;
+    if (!N) return;
+    static bool Seeded = false;
+    if (!Seeded) { srand((unsigned)GetTickCount() * 2654435761u); Seeded = true; }
+    gArenaPick = C[rand() % N];
+    UTSplit_Log(L"matchopts: weapons random -> %s only", kWeapons[gArenaPick].Label);
+}
+
 void QueueTravel(const wchar_t* Why)
 {
+    PickArena(gPend);
+    gForce = gPend;            // the extras go with the travel and stay in force on later maps
+    gForceOn = true;
     wchar_t Url[640];
     BuildUrl(gPend, NumLocalPlayers(), Url, _countof(Url));
     _snwprintf_s(gTravelUrl, _countof(gTravelUrl), _TRUNCATE, L"open %s", Url);
@@ -617,6 +884,227 @@ void QueueTravel(const wchar_t* Why)
     gPostTeamDmg = kModes[gPend.Mode].Team ? gPend.TeamDmg : 0;
     SaveLast(gPend);
     UTSplit_Log(L"matchopts: %s -> one travel queued: %s", Why, gTravelUrl);
+}
+
+// ---------------------------------------------------------------------------
+// Extras (0.0.0.10): applied to the live world (authority only: standalone or listen host), every match world while
+// gForceOn. Originals are remembered per world so Default / Off puts the game's own value back.
+// ---------------------------------------------------------------------------
+struct FWorldState
+{
+    void* World;
+    bool HaveGrav; float Grav;
+    bool HaveSP; float SP;
+    bool HaveWS; bool WS;
+    bool HaveOT; bool OT;
+    bool AmmoSet;
+    bool HaveInv; int InvNum;
+    int  GodSet[5];        // slot -> we cleared bDamageHurtsHealth on its pawn
+    bool SpeedSet;
+    struct { void* PS; void* Pawn; } Seen[64]; int NumSeen;
+    int  HealthLogs;
+} gW;
+
+void* AuthGM(void* World)
+{
+    void* GM = (gReady && World) ? pGetAuthGM(World) : nullptr;
+    return (GM && pIsChildOf(ClassOf(GM), pClsUTGM())) ? GM : nullptr;
+}
+
+void LogWorldExtras(const wchar_t* Why)
+{
+    void* GM = AuthGM(gWorld); void* GS = gWorld ? pGetGS(gWorld) : nullptr;
+    if (!GM) { UTSplit_Log(L"matchopts: extras (%s): no game", Why); return; }
+    uint8_t Ammo = 0; Get(GM, O_.AmmoLimited, Ammo);
+    float SP = 0; Get(GS, O_.SpawnProt, SP);
+    void* WS = pGetWS ? pGetWS(gWorld, false, false) : nullptr;
+    float G = (WS && pGetGravZ) ? pGetGravZ(WS) : 0.f;
+    FArr Inv = {}; if (O_.DefInv > 0) memcpy(&Inv, (uint8_t*)GM + O_.DefInv, sizeof(Inv));
+    wchar_t InvN[400] = L"";
+    for (int i = 0; i < Inv.Num && i < 24 && Inv.Data; ++i) { wchar_t CN[64]; ObjName(((void**)Inv.Data)[i], CN, _countof(CN)); wcsncat_s(InvN, CN, _TRUNCATE); wcsncat_s(InvN, L" ", _TRUNCATE); }
+    int Mercy = -1; if (pIsChildOf(ClassOf(GM), pClsTeamGM())) Get(GM, O_.Mercy, Mercy);
+    UTSplit_Log(L"matchopts: extras (%s): bAmmoIsLimited %d, gravity %.1f, SpawnProtectionTime %.2f, bWeaponStay %d, bAllowOvertime %d, "
+                L"MercyScore %d, DefaultInventory %d: %s; self damage %d, fall damage %d, power-ups %d, god %d, health %d, speed %d%%",
+                Ammo, G, SP, GetBit(GS, O_.WStayOff, O_.WStayMask) ? 1 : 0, GetBit(GM, O_.OvertimeOff, O_.OvertimeMask) ? 1 : 0,
+                Mercy, Inv.Num, InvN, gForce.SelfDmg, gForce.FallDmg, gForce.Powerups, gForce.God, gForce.Health, gForce.PSpeed);
+}
+
+void ApplyWorldExtras(const wchar_t* Why)
+{
+    void* GM = AuthGM(gWorld);
+    void* GS = gWorld ? pGetGS(gWorld) : nullptr;
+    if (!GM || !GS || !gForceOn) return;
+    ResolveOffsets();
+    if (gW.World != gWorld) { memset(&gW, 0, sizeof(gW)); gW.World = gWorld; }
+    const FOpts& F = gForce;
+    // Infinite ammo
+    if (O_.AmmoLimited > 0)
+    {
+        if (F.InfAmmo) { Set<uint8_t>(GM, O_.AmmoLimited, 0); gW.AmmoSet = true; }
+        else if (gW.AmmoSet) { Set<uint8_t>(GM, O_.AmmoLimited, 1); gW.AmmoSet = false; }
+    }
+    // Low gravity (of the map's own gravity)
+    void* WS = pGetWS ? pGetWS(gWorld, false, false) : nullptr;
+    if (WS && pGetGravZ && pSetGrav)
+    {
+        if (!gW.HaveGrav && F.Grav) { gW.Grav = pGetGravZ(WS); gW.HaveGrav = true; }
+        if (gW.HaveGrav)
+        {
+            float G = gW.Grav * kGravFactor[F.Grav];
+            if (pGetGravZ(WS) != G) { pSetGrav(GM, G); UTSplit_Log(L"matchopts: gravity %.1f -> %.1f (%s)", gW.Grav, G, kGravLabel[F.Grav]); }
+        }
+    }
+    // Spawn protection
+    if (O_.SpawnProt > 0)
+    {
+        if (!gW.HaveSP && F.SpawnProt >= 0) { Get(GS, O_.SpawnProt, gW.SP); gW.HaveSP = true; }
+        if (gW.HaveSP) Set(GS, O_.SpawnProt, F.SpawnProt >= 0 ? (float)F.SpawnProt : gW.SP);
+    }
+    // Weapon stay
+    if (O_.WStayOff > 0)
+    {
+        if (!gW.HaveWS && F.WStay >= 0) { gW.WS = GetBit(GS, O_.WStayOff, O_.WStayMask); gW.HaveWS = true; }
+        if (gW.HaveWS) SetBit(GS, O_.WStayOff, O_.WStayMask, F.WStay >= 0 ? F.WStay != 0 : gW.WS);
+    }
+    // Overtime
+    if (O_.OvertimeOff > 0)
+    {
+        if (!gW.HaveOT && F.Overtime >= 0) { gW.OT = GetBit(GM, O_.OvertimeOff, O_.OvertimeMask); gW.HaveOT = true; }
+        if (gW.HaveOT) SetBit(GM, O_.OvertimeOff, O_.OvertimeMask, F.Overtime >= 0 ? F.Overtime != 0 : gW.OT);
+    }
+    // Player weapons at spawn: append the weapons to AUTGameMode::DefaultInventory (TArray<TSubclassOf<AUTInventory>>,
+    // FMemory::Realloc like FHeapAllocator); Default = the original count again. Not with Instagib / a weapon arena.
+    if (O_.DefInv > 0 && pLoadClass && pRealloc)
+    {
+        FArr* Inv = (FArr*)((uint8_t*)GM + O_.DefInv);
+        bool Want = F.SpawnWeap && !F.Instagib && !F.Arena;
+        if (Want && !gW.HaveInv)
+        {
+            gW.InvNum = Inv->Num; gW.HaveInv = true;
+            void* Add[NUM_WEAPONS]; int NA = 0;
+            for (int w = 0; w < NUM_WEAPONS; ++w)
+            {
+                if (!kWeapons[w].Have || !wcscmp(kWeapons[w].Key, L"redeemer") || !wcscmp(kWeapons[w].Key, L"hammer") || !wcscmp(kWeapons[w].Key, L"enforcer")) continue;
+                void* C = pLoadClass(pClsWeapon(), nullptr, kWeapons[w].Path, nullptr, 0, nullptr);
+                bool Dup = !C;
+                for (int i = 0; C && i < Inv->Num; ++i) if (((void**)Inv->Data)[i] == C) Dup = true;
+                if (!Dup) Add[NA++] = C;
+            }
+            int NewNum = Inv->Num + NA;
+            if (NA && NewNum > Inv->Max)
+            {
+                void* D = pRealloc(Inv->Data, (size_t)NewNum * sizeof(void*), 0);
+                if (D) { Inv->Data = D; Inv->Max = NewNum; }
+            }
+            if (NA && NewNum <= Inv->Max)
+            {
+                for (int i = 0; i < NA; ++i) ((void**)Inv->Data)[Inv->Num + i] = Add[i];
+                Inv->Num = NewNum;
+            }
+            UTSplit_Log(L"matchopts: spawn weapons: All weapons (%d added, DefaultInventory %d -> %d)", NA, gW.InvNum, Inv->Num);
+        }
+        else if (!Want && gW.HaveInv)
+        {
+            if (Inv->Num > gW.InvNum) Inv->Num = gW.InvNum;
+            gW.HaveInv = false;
+            UTSplit_Log(L"matchopts: spawn weapons: Default (DefaultInventory %d)", Inv->Num);
+        }
+    }
+    LogWorldExtras(Why);
+}
+
+// Per tick: pawn rows (health at each spawn, player speed, god mode). Pawns come from the game state's PlayerArray
+// (players and bots: PlayerState -> Owner = controller -> GetPawn), god mode from our local players' controllers.
+void TickPawnExtras()
+{
+    void* GM = AuthGM(gWorld);
+    void* GS = gWorld ? pGetGS(gWorld) : nullptr;
+    if (!GM || !GS || !gForceOn || !pGetPawn || O_.PlayerArray <= 0 || O_.Owner <= 0) return;
+    if (gW.World != gWorld) return;   // ApplyWorldExtras runs first on a new world
+    const FOpts& F = gForce;
+    FArr* PA = (FArr*)((uint8_t*)GS + O_.PlayerArray);
+    for (int i = 0; PA->Data && i < PA->Num && i < 64; ++i)
+    {
+        void* PS = ((void**)PA->Data)[i];
+        void* Ctrl = nullptr;
+        if (!PS || !Get(PS, O_.Owner, Ctrl) || !Ctrl) continue;
+        void* Pawn = pGetPawn(Ctrl);
+        if (!Pawn || !IsA(Pawn, pClsChar)) continue;
+        // new spawn?
+        int k = 0;
+        while (k < gW.NumSeen && gW.Seen[k].PS != PS) ++k;
+        if (k >= 64) continue;
+        bool New = k == gW.NumSeen || gW.Seen[k].Pawn != Pawn;
+        if (k == gW.NumSeen) { gW.Seen[k].PS = PS; ++gW.NumSeen; }
+        gW.Seen[k].Pawn = Pawn;
+        if (New && F.Health > 0 && O_.Health > 0 && O_.HealthMax > 0)
+        {
+            Set(Pawn, O_.Health, F.Health); Set(Pawn, O_.HealthMax, F.Health);
+            if (gW.HealthLogs++ < 40) UTSplit_Log(L"matchopts: health: pawn %p (PS %p) spawned: Health = HealthMax = %d", Pawn, PS, F.Health);
+        }
+        if (O_.SpeedPct > 0 && (F.PSpeed != 100 || gW.SpeedSet))
+        {
+            float Want = F.PSpeed / 100.f, Cur = 0.f;
+            Get(Pawn, O_.SpeedPct, Cur);
+            if (Cur != Want) Set(Pawn, O_.SpeedPct, Want);
+        }
+    }
+    gW.SpeedSet = F.PSpeed != 100;   // back at 100: the pass above wrote 1.0 once
+    // god mode: local players only
+    for (int Slot = 1; Slot <= 4 && O_.HurtsHealth > 0; ++Slot)
+    {
+        void* LP = Players_SlotLP(Slot);
+        void* PC = LP ? *(void**)((uint8_t*)LP + 0x30) : nullptr;   // UPlayer::PlayerController (DESIGN §1.5)
+        void* Pawn = PC ? pGetPawn(PC) : nullptr;
+        bool Want = F.God == 1 || F.God == Slot + 1;
+        if (!Pawn || !IsA(Pawn, pClsChar)) continue;
+        uint8_t Hurts = 1; Get(Pawn, O_.HurtsHealth, Hurts);
+        if (Want && Hurts)
+        {
+            Set<uint8_t>(Pawn, O_.HurtsHealth, 0);
+            if (!gW.GodSet[Slot]) UTSplit_Log(L"matchopts: god mode ON for P%d (pawn %p bDamageHurtsHealth = 0)", Slot, Pawn);
+            gW.GodSet[Slot] = 1;
+        }
+        else if (!Want && gW.GodSet[Slot])
+        {
+            Set<uint8_t>(Pawn, O_.HurtsHealth, 1);
+            gW.GodSet[Slot] = 0;
+            UTSplit_Log(L"matchopts: god mode OFF for P%d (pawn %p bDamageHurtsHealth = 1)", Slot, Pawn);
+        }
+    }
+}
+
+// Hooks (prepared by MatchOpts_PrepareHooks, installed with the rest).
+int gDmgLogs = 0, gRelLogs = 0;
+bool HookModDmg(void* GM, int* Damage, void* Momentum, void* Injured, void* InstigatedBy, const void* Hit, void* Causer, void* DmgType)
+{
+    bool R = pOrigModDmg(GM, Damage, Momentum, Injured, InstigatedBy, Hit, Causer, DmgType);
+    if (gForceOn && (!gForce.SelfDmg || !gForce.FallDmg) && Damage && *Damage > 0 && Injured && O_.PawnCtrl > 0)
+    {
+        void* Ctrl = nullptr; Get(Injured, O_.PawnCtrl, Ctrl);
+        bool Fall = DmgType && pClsFell && DmgType == pClsFell();
+        bool Zero = Fall ? !gForce.FallDmg : (!gForce.SelfDmg && InstigatedBy && InstigatedBy == Ctrl);
+        if (Zero)
+        {
+            if (gDmgLogs++ < 30) UTSplit_Log(L"matchopts: %s damage %d to pawn %p zeroed", Fall ? L"falling" : L"self", *Damage, Injured);
+            *Damage = 0;
+        }
+    }
+    return R;
+}
+bool HookRelevance(void* GM, void* Other)
+{
+    if (gForceOn && !gForce.Powerups && Other && O_.InvType > 0 && IsA(Other, pClsPickupInv))
+    {
+        void* T = nullptr; Get(Other, O_.InvType, T);
+        if (T && ((pClsTimedPU && pIsChildOf(T, pClsTimedPU())) || (pClsJumpBoots && pIsChildOf(T, pClsJumpBoots()))))
+        {
+            wchar_t CN[64]; ObjName(T, CN, _countof(CN));
+            if (gRelLogs++ < 40) UTSplit_Log(L"matchopts: power-ups off: pickup %p (%s) removed", Other, CN);
+            return false;
+        }
+    }
+    return pOrigRel(GM, Other);
 }
 
 // "Now" rows: only for the running game type (pending game type = live one).
@@ -678,7 +1166,11 @@ void ApplyNow(int Slot)
 enum { PG_MATCH = UTS_PAGE_MATCH, PG_MAPS, PG_SELECT, PG_DELETE, PG_DELCONFIRM, PG_LAST = UTS_PAGE_MATCH + 19 };
 enum ERow { R_Leave, R_Restart, R_Map, R_Mode, R_Time, R_Goal, R_Bots, R_Skill, R_ForceRespawn, R_RespawnWait, R_StartArmor,
             R_Balance, R_TeamDmg, R_Instagib, R_Arena, R_Speed, R_BigHead, R_Reset, R_Select, R_Save, R_Delete,
-            R_Back, R_Cancel, R_DelYes, R_ListBase = 1000 };
+            R_Back, R_Cancel, R_DelYes,
+            R_Quick, R_SpawnWeap, R_InfAmmo, R_SelfDmg, R_FallDmg, R_God, R_Health, R_Grav, R_Powerups, R_PSpeed, R_SpawnProt,
+            R_WStay, R_Overtime, R_Mercy,
+            R_ListBase = 1000 };
+const int kExtraRows[] = { R_SpawnWeap, R_InfAmmo, R_SelfDmg, R_FallDmg, R_God, R_Health, R_Grav, R_PSpeed, R_SpawnProt, R_WStay, R_Overtime };
 
 const wchar_t* OffOn(int V) { return V ? L"On" : L"Off"; }
 
@@ -698,7 +1190,24 @@ void ValueOf(int Row, const FOpts& O, wchar_t* V, size_t N)
     case R_Balance: wcsncpy_s(V, N, OffOn(O.Balance), _TRUNCATE); break;
     case R_TeamDmg: if (O.TeamDmg) _snwprintf_s(V, N, _TRUNCATE, L"%d%%", O.TeamDmg); else wcsncpy_s(V, N, L"Off", _TRUNCATE); break;
     case R_Instagib: wcsncpy_s(V, N, OffOn(O.Instagib), _TRUNCATE); break;
-    case R_Arena: wcsncpy_s(V, N, O.Arena > 0 ? kWeapons[O.Arena - 1].Label : L"Off", _TRUNCATE); break;
+    case R_Arena:
+        if (O.Arena == ARENA_RANDOM) wcsncpy_s(V, N, L"Random", _TRUNCATE);
+        else if (O.Arena > 0) _snwprintf_s(V, N, _TRUNCATE, L"%s only", kWeapons[O.Arena - 1].Label);
+        else wcsncpy_s(V, N, L"Default", _TRUNCATE);
+        break;
+    case R_SpawnWeap: wcsncpy_s(V, N, O.SpawnWeap ? L"All weapons" : L"Default", _TRUNCATE); break;
+    case R_InfAmmo: wcsncpy_s(V, N, OffOn(O.InfAmmo), _TRUNCATE); break;
+    case R_SelfDmg: wcsncpy_s(V, N, OffOn(O.SelfDmg), _TRUNCATE); break;
+    case R_FallDmg: wcsncpy_s(V, N, OffOn(O.FallDmg), _TRUNCATE); break;
+    case R_God: wcsncpy_s(V, N, kGodLabel[O.God < 0 || O.God > 5 ? 0 : O.God], _TRUNCATE); break;
+    case R_Health: if (O.Health) _snwprintf_s(V, N, _TRUNCATE, L"%d", O.Health); else wcsncpy_s(V, N, L"Default (100)", _TRUNCATE); break;
+    case R_Grav: wcsncpy_s(V, N, kGravLabel[O.Grav & 3], _TRUNCATE); break;
+    case R_Powerups: wcsncpy_s(V, N, OffOn(O.Powerups), _TRUNCATE); break;
+    case R_PSpeed: _snwprintf_s(V, N, _TRUNCATE, L"%d%%", O.PSpeed); break;
+    case R_SpawnProt: if (O.SpawnProt < 0) wcsncpy_s(V, N, L"Default", _TRUNCATE); else if (!O.SpawnProt) wcsncpy_s(V, N, L"Off", _TRUNCATE); else _snwprintf_s(V, N, _TRUNCATE, L"%d s", O.SpawnProt); break;
+    case R_WStay: wcsncpy_s(V, N, O.WStay < 0 ? L"Default" : OffOn(O.WStay), _TRUNCATE); break;
+    case R_Overtime: wcsncpy_s(V, N, O.Overtime < 0 ? L"Default" : OffOn(O.Overtime), _TRUNCATE); break;
+    case R_Mercy: if (O.Mercy) _snwprintf_s(V, N, _TRUNCATE, L"Lead of %d", O.Mercy); else wcsncpy_s(V, N, L"Off", _TRUNCATE); break;
     case R_Speed: if (O.Speed == 100) wcsncpy_s(V, N, L"Normal", _TRUNCATE); else _snwprintf_s(V, N, _TRUNCATE, L"%d%%", O.Speed); break;
     case R_BigHead: wcsncpy_s(V, N, OffOn(O.BigHead), _TRUNCATE); break;
     default: V[0] = 0; break;
@@ -717,7 +1226,12 @@ const wchar_t* RowLabel(int Row)
     case R_Goal: return kModes[gPend.Mode].GoalLabel; case R_Bots: return L"Bots"; case R_Skill: return L"Bot skill";
     case R_ForceRespawn: return L"Force respawn"; case R_RespawnWait: return L"Respawn wait"; case R_StartArmor: return L"Start with armor";
     case R_Balance: return L"Balance teams"; case R_TeamDmg: return L"Team damage"; case R_Instagib: return L"Instagib";
-    case R_Arena: return L"Weapon arena"; case R_Speed: return L"Game speed"; case R_BigHead: return L"Big head";
+    case R_Arena: return L"Weapons"; case R_Speed: return L"Game speed"; case R_BigHead: return L"Big head";
+    case R_SpawnWeap: return L"Player weapons at spawn"; case R_InfAmmo: return L"Infinite ammo"; case R_SelfDmg: return L"Self-damage";
+    case R_FallDmg: return L"Falling damage"; case R_God: return L"God mode"; case R_Health: return L"Player health";
+    case R_Grav: return L"Low gravity"; case R_Powerups: return L"Power-ups"; case R_PSpeed: return L"Player speed";
+    case R_SpawnProt: return L"Spawn protection"; case R_WStay: return L"Weapon stay"; case R_Overtime: return L"Overtime";
+    case R_Mercy: return L"Mercy rule";
     }
     return L"";
 }
@@ -764,9 +1278,44 @@ void LeaveLine(wchar_t* Out, size_t N)
     else wcsncpy_s(Out, N, L"On leaving: restart with the new settings", _TRUNCATE);
 }
 
+// Extras and Mercy apply now (Power-ups only at a map load). Whatever the running game is: the extras stay in force.
+void ApplyNowExtras(int Slot)
+{
+    void* GM = AuthGM(gWorld);
+    if (!gLiveOk || !GM) return;
+    ResolveOffsets();
+    wchar_t Msg[96] = L"";
+    if (kModes[gLive.Mode].Team && gPend.Mode == gLive.Mode && gPend.Mercy != gLive.Mercy && O_.Mercy > 0 && pIsChildOf(ClassOf(GM), pClsTeamGM()))
+    {
+        Set(GM, O_.Mercy, gPend.Mercy);
+        gLive.Mercy = gPend.Mercy;
+        UTSplit_Log(L"matchopts: now: MercyScore %d", gPend.Mercy);
+        _snwprintf_s(Msg, _countof(Msg), _TRUNCATE, L"Mercy rule: now");
+    }
+    FOpts T = gLive; CopyExtras(T, gPend); T.Powerups = gLive.Powerups;
+    if (!Same(T, gLive))
+    {
+        for (int Row : kExtraRows)
+        {
+            wchar_t A[64], B[64]; ValueOf(Row, T, A, 64); ValueOf(Row, gLive, B, 64);
+            if (_wcsicmp(A, B)) _snwprintf_s(Msg, _countof(Msg), _TRUNCATE, L"%s %s: now", RowLabel(Row), A);
+        }
+        int Pu = gLive.Powerups;        // on exit only
+        gForce = gLive;                 // the live URL rows (instagib / arena gate the spawn weapons)
+        CopyExtras(gForce, T);
+        gForce.Powerups = Pu;
+        gForceOn = true;
+        CopyExtras(gLive, T);
+        gLive.Powerups = Pu;
+        ApplyWorldExtras(L"now");
+    }
+    if (Msg[0] && Slot) UTSplit_Note(Slot, Msg, 2.5f);
+}
+
 void EnterPage()
 {
     Scan();
+    ResolveOffsets();
     gLiveOk = ReadLive(gLive);
     if (!gLiveOk)
     {
@@ -788,6 +1337,9 @@ void BuildMatch(FUTSExtPage& P)
     else wcscpy_s(P.Title, L"Match options");
     FUTSExtRow& L = AddRow(P, UTS_EXT_TEXT, R_Leave, L"");
     LeaveLine(L.Label, _countof(L.Label));
+    AddRow(P, UTS_EXT_ACTION, R_Quick, L"Quick match (random map)",
+           NumLocalPlayers() >= 2 ? L"A random small map of this game type, these settings; restarts now."
+                                  : L"A random map of this game type with these settings; restarts now.");
     AddRow(P, UTS_EXT_ACTION, R_Restart, L"Restart match", L"Starts the match again now with the settings shown (scores reset).");
     AddValueRow(P, R_Map, L"<> cycles maps for the game type, A shows the list.", nullptr, false, UTS_EXT_CHOICEMENU);
     AddValueRow(P, R_Mode, L"Time limit and goal go to its defaults.", nullptr, false);
@@ -796,15 +1348,31 @@ void BuildMatch(FUTSExtPage& P)
     AddValueRow(P, R_Goal, L"0 = none.", nullptr, NowTG);
     AddValueRow(P, R_Bots, L"Bots besides the players (Auto = UT fills the map).", nullptr, gLiveOk && gPend.Mode == gLive.Mode && gPend.Bots >= 0);
     AddValueRow(P, R_Skill, L"Bot difficulty.", nullptr, false);
+    bool Live = gLiveOk && AuthGM(gWorld);
+    const wchar_t* Gib = gPend.Instagib ? L"(instagib)" : nullptr;
+    AddValueRow(P, R_Instagib, L"One-hit instagib rifles only.", gHaveInstagib ? nullptr : L"not installed", false);
+    AddValueRow(P, R_Arena, L"Default, Random (a new one each match) or one weapon only.", Gib, false);
+    AddValueRow(P, R_SpawnWeap, L"What everyone spawns with.", Gib ? Gib : (gPend.Arena ? L"(weapons row)" : (O_.DefInv > 0 ? nullptr : L"not available")), Live);
+    AddValueRow(P, R_InfAmmo, L"Firing does not use ammo.", Gib ? L"On (instagib)" : (O_.AmmoLimited > 0 ? nullptr : L"not available"), Live);
+    AddValueRow(P, R_Health, L"Health and max health at each spawn, bots too.", Gib ? L"(instagib)" : nullptr, Live);
+    AddValueRow(P, R_SelfDmg, L"Your own weapons hurt you (rocket jumps stay).", gHookDmg ? nullptr : L"not available", Live);
+    AddValueRow(P, R_FallDmg, L"Long falls hurt.", gHookDmg ? nullptr : L"not available", Live);
+    AddValueRow(P, R_God, L"No damage for these local players.", O_.HurtsHealth > 0 ? nullptr : L"not available", Live);
     AddValueRow(P, R_ForceRespawn, L"Respawn without pressing fire.", nullptr, false);
     AddValueRow(P, R_RespawnWait, L"Seconds before you can respawn.", nullptr, false);
+    AddValueRow(P, R_SpawnProt, L"No damage from others just after spawning.", O_.SpawnProt > 0 ? nullptr : L"not available", Live);
     AddValueRow(P, R_StartArmor, L"Spawn with armor.", nullptr, false);
+    AddValueRow(P, R_Powerups, L"UDamage, Berserk, Invisibility, Jump boots.", gHookRel ? nullptr : L"not available", false);
+    AddValueRow(P, R_WStay, L"Weapon pickups stay for others.", O_.WStayOff > 0 ? nullptr : L"not available", Live);
+    AddValueRow(P, R_Grav, L"Of the map's own gravity.", pSetGrav ? nullptr : L"not available", Live);
+    AddValueRow(P, R_PSpeed, L"Run speed of everyone.", O_.SpeedPct > 0 ? nullptr : L"not available", Live);
+    AddValueRow(P, R_Speed, L"Game speed mutator (everything).", nullptr, false);
+    AddValueRow(P, R_BigHead, L"Big head mutator.", gHaveBigHead ? nullptr : L"not available", false);
     AddValueRow(P, R_Balance, L"Keep the teams even.", M.Team ? nullptr : L"team games only", false);
     AddValueRow(P, R_TeamDmg, L"Friendly fire.", M.Team ? nullptr : L"team games only", false);
-    AddValueRow(P, R_Instagib, L"One-hit instagib rifles only.", gHaveInstagib ? nullptr : L"not installed", false);
-    AddValueRow(P, R_Arena, L"Everyone gets this weapon only.", gPend.Instagib ? L"(instagib)" : nullptr, false);
-    AddValueRow(P, R_Speed, L"Game speed mutator.", nullptr, false);
-    AddValueRow(P, R_BigHead, L"Big head mutator.", gHaveBigHead ? nullptr : L"not installed", false);
+    AddValueRow(P, R_Mercy, L"The match ends when a team leads by this much.", M.Team ? (O_.Mercy > 0 ? nullptr : L"not available") : L"team games only",
+                Live && gPend.Mode == gLive.Mode);
+    AddValueRow(P, R_Overtime, L"A tie at the time limit goes to sudden death.", O_.OvertimeOff > 0 ? nullptr : L"not available", Live);
     AddRow(P, UTS_EXT_ACTION, R_Reset, L"Reset to defaults", L"Every row to the game type's defaults; map and game type stay.");
     AddRow(P, UTS_EXT_SUBMENU, R_Select, L"Select match settings", L"Load a saved set; it applies when you leave.");
     AddRow(P, UTS_EXT_ACTION, R_Save, L"Save match settings...", L"Name these settings.");
@@ -821,13 +1389,29 @@ void Build(int Slot, int Page, FUTSExtPage& P)
     case PG_MAPS:
     {
         _snwprintf_s(P.Title, _countof(P.Title), _TRUNCATE, L"Change map - %s", kModes[gPend.Mode].Label);
-        const wchar_t* Maps[UTS_EXT_MAX_ROWS];
-        int N = ModeMaps(gPend.Mode, Maps, UTS_EXT_MAX_ROWS - 1);
+        // grouped under "Small maps" / "Medium maps" / "Large maps" / "Other maps" text rows (not selectable)
+        const wchar_t* Maps[256]; int Cats[256];
+        int N = ModeMaps(gPend.Mode, Maps, 256, Cats);
+        int Last = -1, Shown = 0;
         for (int i = 0; i < N; ++i)
         {
+            if (P.NumRows >= UTS_EXT_MAX_ROWS - 3) break;   // room for the "more" line and Back
+            if (Cats[i] != Last)
+            {
+                int Cn = 0; for (int k = i; k < N && Cats[k] == Cats[i]; ++k) ++Cn;
+                wchar_t H[48]; _snwprintf_s(H, _countof(H), _TRUNCATE, L"- %s (%d) -", kCatLabel[Cats[i]], Cn);
+                AddRow(P, UTS_EXT_TEXT, R_Leave, H);
+                Last = Cats[i];
+            }
             FUTSExtRow& R = AddRow(P, UTS_EXT_ACTION, R_ListBase + i, Maps[i]);
             if (!_wcsicmp(Maps[i], gLive.Map)) wcsncat_s(R.Label, L" (now)", _TRUNCATE);
             else if (!_wcsicmp(Maps[i], gPend.Map)) wcsncat_s(R.Label, L" (next)", _TRUNCATE);
+            ++Shown;
+        }
+        if (Shown < N)
+        {
+            wchar_t T[48]; _snwprintf_s(T, _countof(T), _TRUNCATE, L"%d more: <> on Change map", N - Shown);
+            AddRow(P, UTS_EXT_TEXT, R_Leave, T);
         }
         if (!N) AddRow(P, UTS_EXT_TEXT, R_Leave, L"No maps found for this game type.");
         AddRow(P, UTS_EXT_ACTION, R_Back, L"Back");
@@ -911,11 +1495,25 @@ void Change(int Slot, int Page, int Row, int Dir)
         break;
     case R_Speed: O.Speed = Step(LIST(kSpeeds), O.Speed, Dir); break;
     case R_BigHead: O.BigHead ^= 1; break;
+    case R_SpawnWeap: O.SpawnWeap ^= 1; break;
+    case R_InfAmmo: O.InfAmmo ^= 1; break;
+    case R_SelfDmg: O.SelfDmg ^= 1; break;
+    case R_FallDmg: O.FallDmg ^= 1; break;
+    case R_God: O.God = (O.God + Dir + 6) % 6; break;
+    case R_Health: O.Health = Step(LIST(kHealth), O.Health, Dir); break;
+    case R_Grav: O.Grav = (O.Grav + Dir + 4) % 4; break;
+    case R_Powerups: O.Powerups ^= 1; break;
+    case R_PSpeed: O.PSpeed = Step(LIST(kPSpeed), O.PSpeed, Dir); break;
+    case R_SpawnProt: O.SpawnProt = Step(LIST(kSpawnProt), O.SpawnProt, Dir); break;
+    case R_WStay: O.WStay = Step(LIST(kTri), O.WStay, Dir); break;
+    case R_Overtime: O.Overtime = Step(LIST(kTri), O.Overtime, Dir); break;
+    case R_Mercy: O.Mercy = Step(LIST(kMercy), O.Mercy, Dir); break;
     default: return;
     }
     wchar_t V[64]; ValueOf(Row, O, V, 64);
     UTSplit_Log(L"matchopts: P%d %s = %s", Slot, RowLabel(Row), V);
     ApplyNow(Slot);
+    ApplyNowExtras(Slot);
 }
 
 void Accept(int Slot, int Page, int Row)
@@ -926,6 +1524,21 @@ void Accept(int Slot, int Page, int Row)
     case PG_MATCH:
         switch (Row)
         {
+        case R_Quick:
+        {
+            wchar_t M[64]; int Cat = 0;
+            if (!PickRandomMap(gPend.Mode, NumLocalPlayers() >= 2, gLive.Map, M, _countof(M), &Cat))
+            {
+                UTSplit_Note(Slot, L"No maps found for this game type", 3.f);
+                break;
+            }
+            wcscpy_s(gPend.Map, M);
+            gEditing = false;
+            QueueTravel(L"Quick match (page)");
+            _snwprintf_s(Msg, _countof(Msg), _TRUNCATE, L"Quick match: %s", M);
+            UTSplit_Note(Slot, Msg, 3.f);
+            break;
+        }
         case R_Restart:
             gEditing = false;
             QueueTravel(L"Restart match");
@@ -933,8 +1546,14 @@ void Accept(int Slot, int Page, int Row)
             break;
         case R_Map:
         {
-            const wchar_t* Maps[UTS_EXT_MAX_ROWS]; int N = ModeMaps(gPend.Mode, Maps, UTS_EXT_MAX_ROWS - 1), Sel = 0;
-            for (int i = 0; i < N; ++i) if (!_wcsicmp(Maps[i], gPend.Map)) Sel = i;
+            // preselect the pending map: its row = its index + the headers above it
+            const wchar_t* Maps[256]; int Cats[256]; int N = ModeMaps(gPend.Mode, Maps, 256, Cats), Sel = 1, Hdr = 0;
+            for (int i = 0; i < N; ++i)
+            {
+                if (!i || Cats[i] != Cats[i - 1]) ++Hdr;
+                if (!_wcsicmp(Maps[i], gPend.Map)) { Sel = i + Hdr; break; }
+            }
+            if (Sel >= UTS_EXT_MAX_ROWS - 3) Sel = 1;
             UTSplit_OverlayPush(Slot, PG_MAPS, Sel);
             break;
         }
@@ -947,6 +1566,7 @@ void Accept(int Slot, int Page, int Row)
             gSetName[0] = 0;
             LogPend(L"reset to defaults");
             ApplyNow(0);
+            ApplyNowExtras(0);
             UTSplit_Note(Slot, L"Match options reset to defaults (map and game type stay)", 3.f);
             break;
         }
@@ -958,7 +1578,7 @@ void Accept(int Slot, int Page, int Row)
     case PG_MAPS:
         if (Row >= R_ListBase)
         {
-            const wchar_t* Maps[UTS_EXT_MAX_ROWS]; int N = ModeMaps(gPend.Mode, Maps, UTS_EXT_MAX_ROWS - 1);
+            const wchar_t* Maps[256]; int N = ModeMaps(gPend.Mode, Maps, 256);
             if (Row - R_ListBase < N) wcsncpy_s(gPend.Map, Maps[Row - R_ListBase], _TRUNCATE);
             UTSplit_Log(L"matchopts: P%d map = %s", Slot, gPend.Map);
         }
@@ -976,6 +1596,7 @@ void Accept(int Slot, int Page, int Row)
                 wcsncpy_s(gSetName, S.Name, _TRUNCATE);
                 LogPend(L"loaded set");
                 ApplyNow(0);
+                ApplyNowExtras(0);
                 _snwprintf_s(Msg, _countof(Msg), _TRUNCATE, L"Loaded %s: applies when you leave", S.Name);
                 UTSplit_Note(Slot, Msg, 3.f);
             }
@@ -1096,11 +1717,33 @@ void MatchOpts_Init()
     Res(pSetBotCount, UT, "?SetBotCount@AUTGameMode@@UEAAXE@Z");
     if (Res(PPORemain, UT, "?__PPO__RemainingTime@AUTGameState@@SAIXZ")) gOffRemaining = PPORemain();
     if (!pSetRemainingTime || !pSetGoalScore) pSetTimeLimit = nullptr;
+    // 0.0.0.10 parity rows: optional (missing = that row greyed "not available")
+    Res(pLoadClass, CUO, "?StaticLoadClass@@YAPEAVUClass@@PEAV1@PEAVUObject@@PEB_W2IPEAVUPackageMap@@@Z");
+    Res(pRealloc, Core, "?Realloc@FMemory@@SAPEAXPEAX_KI@Z");
+    Res(pGetPawn, Eng, "?GetPawn@AController@@QEBAPEAVAPawn@@XZ");
+    Res(pGetWS, Eng, "?GetWorldSettings@UWorld@@QEBAPEAVAWorldSettings@@_N0@Z");
+    Res(pGetGravZ, Eng, "?GetGravityZ@AWorldSettings@@UEBAMXZ");
+    Res(pSetGrav, UT, "?SetWorldGravity@AUTGameMode@@QEAAXM@Z");
+    Res(pClsChar, UT, "?StaticClass@AUTCharacter@@SAPEAVUClass@@XZ");
+    Res(pClsPickupInv, UT, "?StaticClass@AUTPickupInventory@@SAPEAVUClass@@XZ");
+    Res(pClsTimedPU, UT, "?StaticClass@AUTTimedPowerup@@SAPEAVUClass@@XZ");
+    Res(pClsJumpBoots, UT, "?StaticClass@AUTJumpBoots@@SAPEAVUClass@@XZ");
+    Res(pClsFell, UT, "?StaticClass@UUTDmgType_Fell@@SAPEAVUClass@@XZ");
+    Res(pModDmgTarget, UT, "?ModifyDamage_Implementation@AUTGameMode@@UEAA_NAEAHAEAUFVector@@PEAVAPawn@@PEAVAController@@AEBUFHitResult@@PEAVAActor@@V?$TSubclassOf@VUDamageType@@@@@Z");
+    Res(pRelTarget, UT, "?CheckRelevance_Implementation@AUTGameMode@@UEAA_NPEAVAActor@@@Z");
+    if (!pGetWS || !pGetGravZ) pSetGrav = nullptr;
+    if (!pClsChar || !pGetPawn) pClsChar = nullptr;
     gReady = Ok;
     EnsureDir();
     RefreshSets();
-    UTSplit_Log(L"matchopts: %s (%d modes, %d saved sets, dir %s; now setters: time %p goal %p bots %p)", Ok ? L"ready" : L"OFF (missing exports)",
-                NUM_MODES, gNumSets, gDir, pSetTimeLimit, pSetGoalScore, pSetBotCount);
+    {
+        const wchar_t* CL = GetCommandLineW();
+        const wchar_t* Q = CL ? wcsstr(CL, L"-utsplit_quick=") : nullptr;
+        gQuickArmed = Q ? _wtoi(Q + 15) : 0;
+        if (gQuickArmed && wcsstr(CL, L"-utsplit_map=")) { UTSplit_Log(L"matchopts: -utsplit_quick ignored (-utsplit_map given)"); gQuickArmed = 0; }
+    }
+    UTSplit_Log(L"matchopts: %s (%d modes, %d saved sets, dir %s; now setters: time %p goal %p bots %p; quick %d)", Ok ? L"ready" : L"OFF (missing exports)",
+                NUM_MODES, gNumSets, gDir, pSetTimeLimit, pSetGoalScore, pSetBotCount, gQuickArmed);
     if (!Ok) return;
     FUTSExtProvider P = {};
     P.FirstPage = UTS_PAGE_MATCH; P.LastPage = PG_LAST;
@@ -1108,15 +1751,76 @@ void MatchOpts_Init()
     UTSplit_OverlayAddProvider(P);
 }
 
+int MatchOpts_PrepareHooks(funchook* Hooks)
+{
+    if (!gReady || !Hooks) return -1;
+    int R = 0;
+    if (pModDmgTarget)
+    {
+        pOrigModDmg = pModDmgTarget;
+        int E = funchook_prepare(Hooks, (void**)&pOrigModDmg, (void*)&HookModDmg);
+        gHookDmg = E == 0; R |= E;
+    }
+    if (pRelTarget && pClsPickupInv && pClsTimedPU)
+    {
+        pOrigRel = pRelTarget;
+        int E = funchook_prepare(Hooks, (void**)&pOrigRel, (void*)&HookRelevance);
+        gHookRel = E == 0; R |= E;
+    }
+    UTSplit_Log(L"matchopts: hooks prepared: ModifyDamage %d, CheckRelevance %d", gHookDmg ? 1 : 0, gHookRel ? 1 : 0);
+    return R;
+}
+
+// Quick match: random map of the game type, the current options (the running game's, else matchopts.txt, else
+// defaults), restart at once. Slot 0 = console / switch.
+bool MatchOpts_Quick(int Slot)
+{
+    if (!gReady || gTravelNow) return false;
+    Scan();
+    ResolveOffsets();
+    if (Slot && EntryReason(Slot)) { UTSplit_Note(Slot, EntryReason(Slot), 2.5f); return false; }
+    int NM = gWorld ? (pGetNetMode(gWorld) & 0xFF) : -1;
+    if (NM == 3) { UTSplit_Log(L"matchopts: quick match: host only (LAN client)"); return false; }
+    FOpts O;
+    bool InMatch = ReadLive(O);
+    const wchar_t* From = L"the running game";
+    if (!InMatch)
+    {
+        wchar_t P[MAX_PATH * 2]; LastPath(P, _countof(P));
+        From = L"matchopts.txt";
+        if (!EnsureDir() || !LoadOpts(P, O, nullptr, 0)) { BaseDefaults(O); From = L"defaults"; }
+    }
+    if (gEditing) { O = gPend; From = L"the page"; }
+    bool PreferSmall = NumLocalPlayers() >= 2 || !InMatch;
+    wchar_t M[64]; int Cat = 0;
+    if (!PickRandomMap(O.Mode, PreferSmall, InMatch ? O.Map : nullptr, M, _countof(M), &Cat))
+    {
+        UTSplit_Log(L"matchopts: quick match: no %s maps", kModes[O.Mode].Label);
+        if (Slot) UTSplit_Note(Slot, L"No maps found for this game type", 3.f);
+        return false;
+    }
+    wcscpy_s(O.Map, M);
+    gEditing = false;
+    gPend = O;
+    if (!gLiveOk) gLive = O;
+    wchar_t Why[96]; _snwprintf_s(Why, _countof(Why), _TRUNCATE, L"Quick match (%s, options from %s)", Slot ? L"pause menu" : L"console", From);
+    QueueTravel(Why);
+    if (Slot) { wchar_t N[96]; _snwprintf_s(N, _countof(N), _TRUNCATE, L"Quick match: %s", M); UTSplit_Note(Slot, N, 3.f); }
+    return true;
+}
+const wchar_t* MatchOpts_QuickReason(int Slot) { return gReady ? EntryReason(Slot) : L"not available"; }
+
 void MatchOpts_Tick(void* GameInstance, void* World)
 {
     gGI = GameInstance;
     if (World != gWorld)
     {
         gWorld = World;
+        gQuickTicks = 0;
         if (gEditing) { gEditing = false; UTSplit_Log(L"matchopts: world changed while editing: edits dropped"); }
     }
     if (!gReady || !World) return;
+    if (!O_.Tried) ResolveOffsets();   // first tick (classes registered); the hooks need the offsets before the first match
     if (gTravelNow)
     {
         gTravelNow = false;
@@ -1124,6 +1828,14 @@ void MatchOpts_Tick(void* GameInstance, void* World)
         gPostWorld = World;
         if (Net_IsListen()) Net_ServerTravel(gTravelUrl + 5);   // M3: "open " dropped; clients travel with the host
         else UTSplit_EngineExec(gTravelUrl);
+        return;
+    }
+    // -utsplit_quick=1: from the main menu, once, ~2 s after it is up
+    if (gQuickArmed && Players_InMenuWorld() && ++gQuickTicks > 120)
+    {
+        gQuickArmed = 0;
+        UTSplit_Log(L"matchopts: -utsplit_quick: quick match from the main menu");
+        MatchOpts_Quick(0);
         return;
     }
     // After our travel: fields UT has no URL option for, on the first match world with a game mode.
@@ -1146,15 +1858,70 @@ void MatchOpts_Tick(void* GameInstance, void* World)
             if (S.Data) pFree(S.Data);
         }
     }
+    // Extras: once per match world (also UT's own map changes), then the pawn rows every tick.
+    if (gForceOn && gW.World != World && AuthGM(World) && pGetGS(World)) ApplyWorldExtras(L"new match world");
+    TickPawnExtras();
 }
 
 bool MatchOpts_Exec(const wchar_t* Rest)
 {
+    if (!_wcsnicmp(Rest, L"quick", 5) && (!Rest[5] || Rest[5] == L' '))
+    {
+        if (!MatchOpts_Quick(0)) UTSplit_Log(L"matchopts: utsplit.quick: not started");
+        return true;
+    }
     if (_wcsnicmp(Rest, L"mo", 2) || (Rest[2] && Rest[2] != L' ')) return false;
     const wchar_t* A = Rest + 2;
     while (*A == L' ') ++A;
     if (!gReady) { UTSplit_Log(L"matchopts: off"); return true; }
     if (!_wcsnicmp(A, L"maps", 4)) { gScanned = false; gNumMaps = 0; Scan(); return true; }
+    if (!_wcsnicmp(A, L"extras", 6)) { ResolveOffsets(); LogWorldExtras(L"console"); return true; }
+    if (!_wcsnicmp(A, L"pawns", 5))   // test hook: the local players' pawn fields
+    {
+        ResolveOffsets();
+        for (int Slot = 1; Slot <= 4; ++Slot)
+        {
+            void* LP = Players_SlotLP(Slot);
+            void* PC = LP ? *(void**)((uint8_t*)LP + 0x30) : nullptr;
+            void* Pawn = (PC && pGetPawn) ? pGetPawn(PC) : nullptr;
+            if (!Pawn || !IsA(Pawn, pClsChar)) { if (LP) UTSplit_Log(L"matchopts: pawns: P%d no pawn", Slot); continue; }
+            int H = 0, HM = 0; uint8_t Hurts = 0; float Sp = 0;
+            Get(Pawn, O_.Health, H); Get(Pawn, O_.HealthMax, HM); Get(Pawn, O_.HurtsHealth, Hurts); Get(Pawn, O_.SpeedPct, Sp);
+            UTSplit_Log(L"matchopts: pawns: P%d pawn %p Health %d HealthMax %d bDamageHurtsHealth %d MaxSpeedPctModifier %.2f", Slot, Pawn, H, HM, Hurts, Sp);
+        }
+        return true;
+    }
+    // test hooks for the page's apply path: "set <key> <value>" (matchopts.txt keys) = a page edit of that row + leave;
+    // "saveset <name>" / "loadset <name>" = Save match settings... / Select match settings
+    if (!_wcsnicmp(A, L"set ", 4) || !_wcsnicmp(A, L"saveset ", 8) || !_wcsnicmp(A, L"loadset ", 8))
+    {
+        if (!gEditing) EnterPage();
+        if (!_wcsnicmp(A, L"set ", 4))
+        {
+            wchar_t K[32] = L"", V[64] = L"";
+            if (swscanf_s(A + 4, L"%31s %63s", K, (unsigned)_countof(K), V, (unsigned)_countof(V)) == 2 && ParseKV(gPend, K, V))
+            {
+                UTSplit_Log(L"matchopts: console set %s = %s", K, V);
+                ApplyNow(1); ApplyNowExtras(1);
+            }
+            else UTSplit_Log(L"matchopts: console set: bad \"%s\"", A + 4);
+        }
+        else if (!_wcsnicmp(A, L"saveset ", 8)) KbDone(1, PG_MATCH, A + 8);
+        else
+        {
+            RefreshSets();
+            int Hit = -1;
+            for (int i = 0; i < gNumSets; ++i) if (!_wcsicmp(gSets[i].Name, A + 8) || !_wcsicmp(gSets[i].Key, A + 8)) Hit = i;
+            if (Hit < 0) UTSplit_Log(L"matchopts: loadset: no set \"%s\"", A + 8);
+            else
+            {
+                UTSplit_OverlayPush(1, PG_SELECT, 0);   // Accept pops it again
+                Accept(1, PG_SELECT, R_ListBase + Hit);
+            }
+        }
+        Left(1, PG_MATCH);   // leaving the page: one travel if an on-exit row changed
+        return true;
+    }
     if (!_wcsnicmp(A, L"travel", 6))   // M3 test hook: restart the live match through the apply path (open / listen ServerTravel)
     {
         FOpts Live;
@@ -1178,6 +1945,8 @@ bool MatchOpts_LastUrl(wchar_t* Out, size_t Count)
     wchar_t P[MAX_PATH * 2]; LastPath(P, _countof(P));
     FOpts O;
     if (!LoadOpts(P, O, nullptr, 0)) { UTSplit_Log(L"matchopts: -utsplit_map=last: no %s", P); return false; }
+    PickArena(O);
+    gForce = O; gForceOn = true;   // the extras of the last used options go with it
     BuildUrl(O, 1, Out, Count);
     UTSplit_Log(L"matchopts: -utsplit_map=last -> %s", Out);
     return true;
