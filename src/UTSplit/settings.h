@@ -19,6 +19,7 @@ bool Settings_P1UsesPad();
 bool  Settings_Enabled();                      // M3: "Splitscreen: Enabled / Disabled (next launch)" from settings.txt (default on)
 void  Settings_Disable();                      // M3: this run is off (settings.txt said disabled)
 float Settings_MenuSize();                     // M3: overlay scale 0.5..1.5 ("Menu size")
+float Settings_CursorSpeed();                  // 0.0.0.10: P1 pad cursor in UT's menus, 0.5..2.0 ("Cursor speed", default 1.0)
 bool  Settings_AimAssistAllowed();             // M3: host switch "Allow aim assist (local games)" (-utsplit_aimassist=0 forces off)                     // the saved "Player 1 uses" (read at launch when -utsplit_p1 is absent)
 void Settings_ApplyToPlayers();                // push the join options into players.cpp (after Players_Init)
 int  Settings_PrepareHooks(funchook* Hooks);   // UpdateActiveSplitscreenType hook (0 = ok)

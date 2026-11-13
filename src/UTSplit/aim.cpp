@@ -266,7 +266,10 @@ void TickSlot(int Slot, float Dt)
         UTSplit_SetSlotMark(Slot, Eff != 0, oCtlPS > 0 ? Fld<void*>(PC, oCtlPS) : nullptr);
     }
     if (!PC || !P || Pad < 0) return;
-    float RX = P->Axis[PK_RightX], RY = P->Axis[PK_RightY];
+    // 0.0.0.10: the engine's FSceneViewport::OnAnalogValueChanged hands Gamepad_RightY to InputAxis NEGATED (stick up arrives
+    // as < 0, to match UT's LookUpRate mapping with InputPitchScale -2). Our model wants stick up = +1 = look up (UE pitch +),
+    // so undo that here; 0.0.0.9 used the engine value as-is and pads looked inverted with Invert off.
+    float RX = P->Axis[PK_RightX], RY = -P->Axis[PK_RightY];
     if (Menu || S.Wheel) RX = RY = 0.f;
     // 1) radial inner deadzone with rescale, outer deadzone
     float In = Clamp(D->DeadZone, 0.f, 0.9f), Out = Clamp(D->DeadZoneOuter, In + 0.05f, 1.f);
@@ -498,7 +501,7 @@ void StartTest(int Slot, float RX, float RY, int Ms)
                 Slot, S.Test.Pad, RX, RY, Ms, D->YawSpeed, D->PitchSpeed, D->AimCurve, D->TurnBoost, D->TurnBoostMs, D->AimAssist, S.Test.Before.Yaw,
                 S.Test.Before.Pitch);
     Input_SyntheticAxis(S.Test.Pad, PK_RightX, RX);
-    Input_SyntheticAxis(S.Test.Pad, PK_RightY, RY);
+    Input_SyntheticAxis(S.Test.Pad, PK_RightY, -RY);   // <ry> is the physical stick (+ = up); the viewport delivers it negated
 }
 } // namespace
 
@@ -506,7 +509,7 @@ void StartTest(int Slot, float RX, float RY, int Ms)
 //   aim                                  status per player
 //   aimlog <0|1>                         model log every 250 ms (100 ms during an assisted test) while a stick is active / assist acts
 //   aimset <slot> <keyword> <value>      set a profile field as in the profile file (yaw_speed, aim_curve, aim_assist, ...)
-//   aimtest <slot> <rx> <ry> <ms>        hold the right stick (synthetic) and log control rotation before/after
+//   aimtest <slot> <rx> <ry> <ms>        hold the right stick (synthetic; ry + = stick up) and log control rotation before/after
 //   aimface <slot> [<rx> <ms>]           turn that player to the nearest visible enemy within 1500, then optionally hold the stick (test)
 //   aimfov <slot> <deg|0>                lock that player's camera FOV (0 = unlock): zoom factor test
 bool Aim_Exec(const wchar_t* Rest)

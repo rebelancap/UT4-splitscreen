@@ -179,6 +179,15 @@ int Players_SlotPad(int Slot)
     return (Pad >= 0 && Pad < UTS_MAX_PADS) ? Pad : -1;
 }
 bool Players_InMenuWorld() { return gMenuWorld; }
+// 0.0.0.10: the slot whose pad menu shows the host pages (Match options, Splitscreen settings). P1 normally; when P1 plays on
+// keyboard + mouse (no pad, so no pad menu) the lowest joined pad player, labelled "(host)" by the overlay.
+int Players_HostSlot()
+{
+    if (!gPadOffset) return 1;
+    for (int s = 2; s <= UTS_MAX_SLOTS; ++s)
+        if (gSlot[s].Used && !gSlot[s].Missing && gSlot[s].LP) return s;
+    return 1;
+}
 
 void Players_GetOptions(FUTSJoinOptions* Out)
 {

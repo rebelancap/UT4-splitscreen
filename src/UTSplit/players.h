@@ -34,6 +34,7 @@ void Players_PickerCancel(int Slot, const wchar_t* Why); // nothing is created  
 struct FUTSJoinOptions { int JoinKey; int JoinHoldMs; int HintMode; int MaxPlayers; int LeaveHoldMs; };
 void Players_GetOptions(FUTSJoinOptions* Out);
 void Players_SetOptions(const FUTSJoinOptions& In);
+int  Players_HostSlot();                               // 0.0.0.10: 1, or the lowest joined pad player when P1 is keyboard+mouse
 bool Players_InMenuWorld();                              // UT-Entry (main menu) world
 void* Players_SlotLP(int Slot);                          // M3: that slot's ULocalPlayer (P1 = first player), null = none
 int   Players_SlotPad(int Slot);                         // M3: raw pad id of that slot (-1 = none, e.g. P1 on keyboard/mouse)

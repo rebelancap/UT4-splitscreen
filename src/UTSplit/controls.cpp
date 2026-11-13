@@ -80,7 +80,12 @@ uint64_t gActName[UTS_BIND_ACTIONS];
 const int kBindable[] = { PK_A, PK_B, PK_X, PK_Y, PK_LB, PK_RB, PK_LT, PK_RT, PK_LeftThumbstick, PK_RightThumbstick, PK_Back,
                           PK_DPadUp, PK_DPadDown, PK_DPadLeft, PK_DPadRight };
 
-int8_t gDefBind[UTS_BIND_ACTIONS];   // UT's GetDefaultGameActions gamepad keys
+int8_t gDefBind[UTS_BIND_ACTIONS];   // our default pad layout: UT's GetDefaultGameActions gamepad keys, shoulders swapped
+int8_t gUTDefBind[UTS_BIND_ACTIONS]; // UT's own (NextWeapon = LB, PrevWeapon = RB in CL 3525360)
+const int ACT_NEXTWEAPON = 6, ACT_PREVWEAPON = 7;   // kActs indices
+uint64_t gNameNextWeapon = 0, gNamePrevWeapon = 0;
+StaticObj_t pClsPC; int oPCInput = -1;
+ULONGLONG gP1CheckMs = 0; void* gP1SwapPI = nullptr; int gP1SwapLogged = -1;
 bool   gDefOk = false;
 bool   gActPresent[UTS_BIND_ACTIONS];
 
@@ -146,6 +151,9 @@ bool ResolveLayout()
     gAkmStride = AKM ? Stride(AKM) : 0;
     gNameCrouch = NameOf(L"Crouch");
     gNameToggleCrouch = NameOf(L"ToggleCrouch");
+    gNameNextWeapon = NameOf(L"NextWeapon");
+    gNamePrevWeapon = NameOf(L"PrevWeapon");
+    if (pClsPC) oPCInput = Off(pClsPC(), L"PlayerInput");
     for (int k = PK_NUM_AXES; k < PK_COUNT; ++k) gPadName[k] = NameOf(Input_KeyName(k));
     const wchar_t* Ax[4] = { L"Gamepad_LeftX", L"Gamepad_LeftY", L"Gamepad_RightX", L"Gamepad_RightY" };
     for (int i = 0; i < 4; ++i) gAxisName[i] = NameOf(Ax[i]);
@@ -204,6 +212,15 @@ void WriteTable(void* Obj, const int8_t* In)
     }
 }
 
+// 0.0.0.10: UT's stock pad layout has NextWeapon on LB and PrevWeapon on RB (UTProfileSettings.cpp GetDefaultGameActions);
+// the reference (and Austin's first pad test) wants RB = next, LB = previous. Swaps only that exact stock pair.
+bool SwapShoulders(int8_t* T)
+{
+    if (T[ACT_NEXTWEAPON] != PK_LB || T[ACT_PREVWEAPON] != PK_RB) return false;
+    T[ACT_NEXTWEAPON] = PK_RB; T[ACT_PREVWEAPON] = PK_LB;
+    return true;
+}
+
 void LoadDefaults(void* AnyProfileObj)
 {
     if (gDefOk || !AnyProfileObj || !pGetDefaults || !ResolveLayout()) return;
@@ -225,8 +242,12 @@ void LoadDefaults(void* AnyProfileObj)
         wcscat_s(Line, P);
     }
     for (int a = kNumActs; a < UTS_BIND_ACTIONS; ++a) gDefBind[a] = -1;
+    memcpy(gUTDefBind, gDefBind, UTS_BIND_ACTIONS);
     gDefOk = true;
     UTSplit_Log(L"controls: UT default pad layout (%d GameActions):%s", Defaults.Num, Line);
+    if (SwapShoulders(gDefBind))
+        UTSplit_Log(L"controls: our default pad layout = UT's with the shoulders swapped: NextWeapon=%s PrevWeapon=%s (reference: RB next, LB "
+                    L"previous; UT's own has NextWeapon=LB)", BtnLabel(gDefBind[ACT_NEXTWEAPON]), BtnLabel(gDefBind[ACT_PREVWEAPON]));
 }
 
 void TableText(const int8_t* T, wchar_t* Out, size_t N)
@@ -296,7 +317,8 @@ void LogTables(const wchar_t* Why)
     if (void* Obj1 = ProfileObjOf(P1LP()))
     {
         int8_t B[UTS_BIND_ACTIONS]; ReadTable(Obj1, B); TableText(B, T, _countof(T));
-        UTSplit_Log(L"controls: [%s] P1 GameActions (obj %p, UT's own, not touched): %s", Why, Obj1, T);
+        UTSplit_Log(L"controls: [%s] P1 GameActions (obj %p, UT's own, not touched): %s; P1 live shoulders: %s", Why, Obj1, T,
+                    gP1SwapLogged == 2 ? L"RB = NextWeapon, LB = PrevWeapon (pad P1)" : L"UT's");
     }
     for (int s = 2; s <= UTS_MAX_SLOTS; ++s)
     {
@@ -396,7 +418,7 @@ void BuildButtons(int Slot, bool Guest, FUTSExtPage& O)
         UTSplit_ExtAdd(O, UTS_EXT_ACTION, CA_Bind | (a << 8), kActs[a].Label, L"A, then press the pad button for it. Start and Guide stay the menu.",
                        nullptr, Right);
     }
-    UTSplit_ExtAdd(O, UTS_EXT_ACTION, CA_ResetBtn, L"Reset buttons to defaults", L"UT's own pad layout.");
+    UTSplit_ExtAdd(O, UTS_EXT_ACTION, CA_ResetBtn, L"Reset buttons to defaults", L"UT's pad layout with RB next / LB previous weapon.");
 }
 
 void PageBuild(int Slot, int Page, FUTSExtPage& O)
@@ -429,7 +451,7 @@ void PageAction(int Slot, int Page, int RowId)
         if (!gDefOk) { UTSplit_Note(Slot, L"UT's defaults are not loaded yet", 3.f); break; }
         memcpy(D->Bind, gDefBind, UTS_BIND_ACTIONS);
         D->HasBinds = 1;
-        UTSplit_Log(L"controls: %s%d buttons reset to UT's defaults", Guest ? L"guest defaults (by P" : L"P", Slot);
+        UTSplit_Log(L"controls: %s%d buttons reset to the default pad layout (RB next, LB previous)", Guest ? L"guest defaults (by P" : L"P", Slot);
         Commit(Slot, Guest);
         UTSplit_Note(Slot, L"Buttons reset to defaults", 3.f);
         if (!Guest) LogTables(L"reset");
@@ -663,7 +685,15 @@ void Controls_Apply(int Slot, void* LP, void* Obj, void* PC, void* PI, const wch
     uint32_t H = TableHash(D);
     if (Obj && ResolveLayout() && (A.PI != PI || A.Obj != Obj || A.Hash != H))
     {
+        bool Swapped = false;
         if (D->HasBinds) WriteTable(Obj, D->Bind);
+        else
+        {
+            // no own table: UT's (copied from P1's UT profile) with the stock shoulders swapped (RB next, LB previous)
+            int8_t Cur[UTS_BIND_ACTIONS]; ReadTable(Obj, Cur);
+            Swapped = SwapShoulders(Cur);
+            if (Swapped) WriteTable(Obj, Cur);
+        }
         int Back = RenameCrouch(PI, gNameToggleCrouch, gNameCrouch);   // so ApplyInputSettings removes them with the rest
         pApplyInput(Obj, LP);   // rebuilds THIS PC's PlayerInput from THIS player's GameActions
         int Tog = 0;
@@ -673,7 +703,7 @@ void Controls_Apply(int Slot, void* LP, void* Obj, void* PC, void* PI, const wch
         wchar_t Txt[1024]; TableText(T, Txt, _countof(Txt));
         UTSplit_Log(L"controls: P%d applied (%s): ApplyInputSettings(obj %p, LP %p) -> PC %p PlayerInput %p; %s table; crouch %s "
                     L"(%d pad mapping(s) -> ToggleCrouch, %d restored); GameActions: %s", Slot, Why, Obj, LP, PC, PI,
-                    D->HasBinds ? L"profile" : L"UT's (kept)", D->CrouchToggle ? L"toggle" : L"hold", Tog, Back, Txt);
+                    D->HasBinds ? L"profile" : Swapped ? L"default (UT's, shoulders swapped: RB next)" : L"UT's (kept)", D->CrouchToggle ? L"toggle" : L"hold", Tog, Back, Txt);
     }
     if (A.DzPI != PI || fabsf(A.Dz - D->DeadZone) > 1e-4f)
     {
@@ -684,6 +714,52 @@ void Controls_Apply(int Slot, void* LP, void* Obj, void* PC, void* PI, const wch
         bool Have = gAxisName[0] && pGetAxis(PI, &K, &P);
         UTSplit_Log(L"controls: P%d deadzone %.2f on both sticks (PlayerInput %p; Gamepad_LeftX now %.2f%s)", Slot, D->DeadZone, PI,
                     P.DeadZone, Have ? L"" : L", no axis config");
+    }
+}
+
+// 0.0.0.10: P1 on a pad keeps UT's own GameActions (never written: they are saved into P1's UT profile), but its live
+// PlayerInput gets the same RB-next / LB-previous swap: the pad shoulder mappings of NextWeapon / PrevWeapon swap names in
+// UPlayerInput::ActionMappings, then ForceRebuildingKeyMaps(false). Re-checked every second (UT re-applies its settings on
+// some menu changes). Only the stock pair (NextWeapon on LB and PrevWeapon on RB) is swapped.
+void Controls_P1Tick()
+{
+    if (!gReady || !ResolveLayout() || oPCInput <= 0 || !gNameNextWeapon || !gNamePrevWeapon) return;
+    ULONGLONG Now = GetTickCount64();
+    if (Now - gP1CheckMs < 1000) return;
+    gP1CheckMs = Now;
+    if (Players_SlotPad(1) < 0) return;   // P1 on keyboard+mouse: UT's binds untouched
+    void* LP = P1LP();
+    void* PC = LP ? *(void**)((uint8_t*)LP + 0x30 /*UPlayer::PlayerController*/) : nullptr;
+    void* PI = PC ? *(void**)((uint8_t*)PC + oPCInput) : nullptr;
+    if (!PI) return;
+    FArray* AM = (FArray*)((uint8_t*)PI + OFF_UPlayerInput_ActionMappings);
+    if (!AM->Data || AM->Num <= 0 || AM->Num > 4096 || AM->Max < AM->Num) return;
+    uint8_t* NextLB = nullptr; uint8_t* PrevRB = nullptr; bool NextRB = false, PrevLB = false;
+    for (int i = 0; i < AM->Num; ++i)
+    {
+        uint8_t* E = AM->Data + (size_t)i * gAkmStride;
+        uint64_t Nm = *(uint64_t*)(E + oActName);
+        int K = PadKeyOf(*(uint64_t*)(E + oActKey));
+        if (Nm == gNameNextWeapon && K == PK_LB) NextLB = E;
+        if (Nm == gNamePrevWeapon && K == PK_RB) PrevRB = E;
+        if (Nm == gNameNextWeapon && K == PK_RB) NextRB = true;
+        if (Nm == gNamePrevWeapon && K == PK_LB) PrevLB = true;
+    }
+    int State = (NextLB && PrevRB) ? 1 : (NextRB && PrevLB) ? 2 : 0;
+    if (State == 1)
+    {
+        *(uint64_t*)(NextLB + oActName) = gNamePrevWeapon;
+        *(uint64_t*)(PrevRB + oActName) = gNameNextWeapon;
+        pRebuild(PI, false);
+        UTSplit_Log(L"controls: P1 (pad) PlayerInput %p: NextWeapon LB -> RB, PrevWeapon RB -> LB (live mappings only; UT's GameActions "
+                    L"and P1's UT profile untouched)", PI);
+        State = 2;
+    }
+    if (State != gP1SwapLogged || PI != gP1SwapPI)
+    {
+        gP1SwapLogged = State; gP1SwapPI = PI;
+        UTSplit_Log(L"controls: P1 (pad) shoulders: %s", State == 2 ? L"RB = NextWeapon, LB = PrevWeapon"
+                                                         : L"custom UT binds (not the stock LB/RB pair): left as they are");
     }
 }
 
@@ -710,6 +786,7 @@ void Controls_Init()
     Ok &= Res(PPOCur, UT, "?__PPO__CurrentProfileSettings@UUTLocalPlayer@@SAIXZ");
     Ok &= Res(pVPGetGI, Eng, "?GetGameInstance@UGameViewportClient@@QEBAPEAVUGameInstance@@XZ");
     Ok &= Res(pFirstLP, Eng, "?GetFirstGamePlayer@UGameInstance@@QEBAPEAVULocalPlayer@@XZ");
+    Res(pClsPC, Eng, "?StaticClass@APlayerController@@SAPEAVUClass@@XZ");   // 0.0.0.10: P1 shoulder swap (optional)
     if (Ok) gOffCurProfile = PPOCur();
     gReady = Ok && gOffCurProfile > 0x28 && gOffCurProfile < 0x4000;
     bool Pages = gReady;

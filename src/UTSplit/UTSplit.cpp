@@ -25,6 +25,7 @@
 #include "settings.h"
 #include "controls.h"
 #include "aim.h"
+#include "cursor.h"
 #include "net.h"
 
 // ---------------------------------------------------------------------------
@@ -182,6 +183,11 @@ static ULONGLONG gLastBeatMs = 0;
 static bool      gWarmupFallbackDone = false;
 static int       gCmdNext = 0;      // index into gCmds
 static ULONGLONG gCmdNextMs = 0;
+// 0.0.0.10 (agent tests): -utsplit_menucmds=c1,c2,... run in the menu world (UT-Entry), -utsplit_menucmddelay=<s> after the
+// menu world appears (default 20), -utsplit_menucmdgap=<s> between them (default 3). Not run when -utsplit_map opens a match.
+static wchar_t   gMenuCmds[64][160];
+static int       gNumMenuCmds = 0, gMenuCmdNext = 0, gMenuCmdDelayS = 20, gMenuCmdGapS = 3;
+static ULONGLONG gMenuCmdNextMs = 0;
 static wchar_t   gCmds[UTS_MAX_CMDS][160];
 static bool      gCmdHold = false;   // M2: a travel happened; resume the queue once the next match is in progress
 static ULONGLONG gWorldMs = 0;       // when the current world appeared
@@ -625,6 +631,8 @@ static void HookTick(void* This, float DeltaTime)
     Aim_Tick(GI, World, DeltaTime);  // M3: right-stick aim + aim assist for pad players (DeltaTime = this frame's engine delta)
     MatchOpts_Tick(GI, World);       // M2: deferred match-options apply (one travel)
     if (gWantPlayers < 1) return;
+    Cursor_Tick(World, DeltaTime);   // 0.0.0.10: P1's pad cursor + clicks in UT's own menus (foreground window only)
+    Controls_P1Tick();               // 0.0.0.10: P1 on a pad gets RB = next weapon, LB = previous
 
     void* LP0 = pGetFirstGamePlayer(GI);
     if (!LP0) return;
@@ -632,6 +640,16 @@ static void HookTick(void* This, float DeltaTime)
     if (!PC0) return;
     if (pIsMenuGame(LP0))   // still in UT-Entry (menu)
     {
+        if (gMenuCmdNext < gNumMenuCmds)
+        {
+            ULONGLONG Now = GetTickCount64();
+            if (!gMenuCmdNextMs) gMenuCmdNextMs = Now + (ULONGLONG)gMenuCmdDelayS * 1000;
+            else if (Now >= gMenuCmdNextMs)
+            {
+                RunCommand(World, gMenuCmds[gMenuCmdNext++]);
+                gMenuCmdNextMs = Now + (ULONGLONG)gMenuCmdGapS * 1000;
+            }
+        }
         if (gMapUrl[0] && !gMapOpened && (int64_t)gTick - gWorldTick >= 60 && pGEngine && *pGEngine)
         {
             gMapOpened = true;
@@ -705,7 +723,7 @@ static bool HookExec(void* This, void* World, const wchar_t* Cmd, void* Ar)
                 if (swscanf_s(Rest + 8, L"%63s %f", K, (unsigned)_countof(K), &V) == 2) Input_InjectKbm(K, V, StartsWithI(Rest, L"minject"));
                 else Log(L"usage: utsplit.kinject <Key> <0|1> | utsplit.minject <MouseX|MouseY> <value>");
             }
-            else if (Net_Exec(Rest) || Players_Exec(Rest) || Overlay_Exec(Rest) || MatchOpts_Exec(Rest) || Settings_Exec(Rest) || Controls_Exec(Rest) || Aim_Exec(Rest))
+            else if (Net_Exec(Rest) || Players_Exec(Rest) || Overlay_Exec(Rest) || MatchOpts_Exec(Rest) || Settings_Exec(Rest) || Controls_Exec(Rest) || Aim_Exec(Rest) || Cursor_Exec(Rest))
             {
             }
             else
@@ -861,6 +879,11 @@ public:
         }
         if (P1[0]) gPadOffset = (_wcsicmp(P1, L"pad") == 0) ? 0 : 1;
         else gPadOffset = (gWantPlayers >= 1 && Settings_P1UsesPad()) ? 0 : 1;   // M2: "Player 1 uses" (next launch)
+        // 0.0.0.10: default pad. settings.txt is read above, before ApplyPadMode("startup") writes the CDO, so a fresh or
+        // migrated settings.txt already gives pad mode on this launch.
+        if (gWantPlayers >= 1)
+            Log(L"P1 uses %s (%s)", gPadOffset ? L"keyboard+mouse (pad 0 -> Player 2)" : L"pad (pad 0 = Player 1; keyboard+mouse also drive P1)",
+                P1[0] ? L"-utsplit_p1 switch" : L"settings.txt / default");
         for (int i = 1; i <= 3; ++i) _snwprintf_s(gNames[i], _countof(gNames[i]), _TRUNCATE, L"Player %d", i + 1);
         wchar_t Names[256];
         ParseStrParam(CmdLine, L"-utsplit_names", Names, _countof(Names));
@@ -882,6 +905,16 @@ public:
             wchar_t* Ctx = nullptr;
             for (wchar_t* T = wcstok_s(Tmp, L",", &Ctx); T && gNumCmds < UTS_MAX_CMDS; T = wcstok_s(nullptr, L",", &Ctx))
                 wcsncpy_s(gCmds[gNumCmds++], T, _TRUNCATE);
+        }
+
+        {
+            static wchar_t MTmp[UTS_CMDLIST_CHARS];
+            ParseStrParam(CmdLine, L"-utsplit_menucmds", MTmp, _countof(MTmp));
+            gMenuCmdDelayS = ParseIntParam(CmdLine, L"-utsplit_menucmddelay", 20);
+            gMenuCmdGapS = ParseIntParam(CmdLine, L"-utsplit_menucmdgap", 3);
+            wchar_t* Ctx = nullptr;
+            for (wchar_t* T = wcstok_s(MTmp, L",", &Ctx); T && gNumMenuCmds < 64; T = wcstok_s(nullptr, L",", &Ctx))
+                wcsncpy_s(gMenuCmds[gNumMenuCmds++], T, _TRUNCATE);
         }
 
         Log(L"==== UTSplit %s (build %S %S) loaded; Core=%p Engine=%p UT=%p; utsplit=%d shot=%d delay=%d start=%d map=\"%s\" ====",
@@ -951,6 +984,7 @@ public:
         int R13 = gWantPlayers >= 1 ? Net_PrepareHooks(gHooks) : -1;        // M3: split-join id, child PC binding, leave, logs
         if (gWantPlayers >= 1) { Settings_InitPages(); Controls_Init(); }    // M2: Splitscreen settings, Controls, Buttons pages
         if (gWantPlayers >= 1) Aim_Init();                                    // M3: right-stick aim feel + aim assist
+        if (gWantPlayers >= 1) Cursor_Init(CmdLine, gPadOffset == 0);         // 0.0.0.10: P1 pad cursor in UT's menus
         int R3 = (R1 == 0 && R2 == 0 && R4 == 0 && R5 == 0 && R6 == 0) ? funchook_install(gHooks, 0) : -100;
         Log(L"hooks: prepare Tick=%d Exec=%d GetNickname=%d ValidatePlayerName=%d SetPlayerName=%d install=%d (%S)",
             R1, R2, R4, R5, R6, R3, R3 == 0 ? "ok" : funchook_error_message(gHooks));

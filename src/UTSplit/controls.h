@@ -17,4 +17,5 @@ void Controls_SaveText(const FUTSProfile& P, wchar_t* Out, size_t Count);   // a
 // From profiles.cpp ApplyFields (slots 2..4): ProfileObj = that player's UUTProfileSettings (or null), PI = PC's PlayerInput.
 void Controls_Apply(int Slot, void* LP, void* ProfileObj, void* PC, void* PI, const wchar_t* Why);
 void Controls_Init();                       // resolve exports, register the pages (call after Overlay_Prepare)
+void Controls_P1Tick();                     // 0.0.0.10: P1 on a pad: live RB-next / LB-previous swap (1 Hz check)
 bool Controls_Exec(const wchar_t* Rest);    // utsplit.binds: log every player's pad table and P1's

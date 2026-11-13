@@ -273,19 +273,23 @@ void BuildPage(int Slot, int PageId, FPage& P)
         else
             Add(MakeRow(RK_Submenu, P.Use(L"Profile: %s", Profiles_SlotName(Slot)), A_ProfPage,
                         L"Switch, save or delete profiles; look and weapon settings."));
-        if (Slot == 1)
+        // 0.0.0.10: with a keyboard+mouse P1 (no pad menu) the lowest joined pad player gets the host pages, labelled "(host)".
+        const bool Host = Slot == Players_HostSlot();
+        const bool SubHost = Host && Slot != 1;
+        if (Host)
         {
             if (FindProv(UTS_PAGE_SETTINGS))
-                Add(MakeRow(RK_Submenu, L"Splitscreen settings", A_ExtOpen, L"Layout, joining, max players, guest defaults.",
-                            nullptr, UTS_PAGE_SETTINGS));
+                Add(MakeRow(RK_Submenu, SubHost ? L"Splitscreen settings (host)" : L"Splitscreen settings", A_ExtOpen,
+                            L"Layout, joining, max players, guest defaults.", nullptr, UTS_PAGE_SETTINGS));
             else
                 Add(MakeRow(RK_Disabled, L"Splitscreen settings", A_None, nullptr, L"coming soon"));
         }
         {
             const FUTSExtProvider* MP = FindProv(UTS_PAGE_MATCH);
-            const wchar_t* Why = !MP ? (Slot == 1 ? L"coming soon" : nullptr) : (MP->EntryReason ? MP->EntryReason(Slot) : nullptr);
-            if (MP || Slot == 1)
-                Add(MakeRow(Why ? RK_Disabled : RK_Submenu, L"Match options", A_ExtOpen,
+            // the match page itself is slot-agnostic; its entry check asks "is this P1" -> ask it for P1 on the host's behalf
+            const wchar_t* Why = !MP ? (Host ? L"coming soon" : nullptr) : (MP->EntryReason ? MP->EntryReason(Host ? 1 : Slot) : nullptr);
+            if (MP || Host)
+                Add(MakeRow(Why ? RK_Disabled : RK_Submenu, SubHost ? L"Match options (host)" : L"Match options", A_ExtOpen,
                             L"Map, game type, bots, mutators; saved match settings.", Why, UTS_PAGE_MATCH));
         }
         if (Team) Add(MakeRow(RK_Disabled, L"Spectate", A_None, nullptr, L"coming soon"));
