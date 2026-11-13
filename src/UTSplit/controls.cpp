@@ -311,21 +311,43 @@ void Commit(int Slot, bool Guest)
     else Profiles_Edited(Slot);   // applies to this player's PC at once; a named profile autosaves 1 s later
 }
 
+// The live pad mappings of NextWeapon / PrevWeapon in that player's UPlayerInput (what the game actually uses)
+void LiveWeapons(void* LP, wchar_t* Out, size_t N)
+{
+    Out[0] = 0;
+    void* PC = LP ? *(void**)((uint8_t*)LP + 0x30 /*UPlayer::PlayerController*/) : nullptr;
+    void* PI = (PC && oPCInput > 0) ? *(void**)((uint8_t*)PC + oPCInput) : nullptr;
+    if (!PI) { wcscpy_s(Out, N, L"(no PlayerInput)"); return; }
+    FArray* AM = (FArray*)((uint8_t*)PI + OFF_UPlayerInput_ActionMappings);
+    if (!AM->Data || AM->Num <= 0 || AM->Num > 4096) { wcscpy_s(Out, N, L"(no mappings)"); return; }
+    for (int i = 0; i < AM->Num; ++i)
+    {
+        uint8_t* E = AM->Data + (size_t)i * gAkmStride;
+        uint64_t Nm = *(uint64_t*)(E + oActName);
+        int K = PadKeyOf(*(uint64_t*)(E + oActKey));
+        if (K < 0 || (Nm != gNameNextWeapon && Nm != gNamePrevWeapon)) continue;
+        wchar_t P[48]; _snwprintf_s(P, _countof(P), _TRUNCATE, L" %s=%s", Nm == gNameNextWeapon ? L"NextWeapon" : L"PrevWeapon", BtnLabel(K));
+        wcscat_s(Out, N, P);
+    }
+    if (!Out[0]) wcscpy_s(Out, N, L"(no pad weapon mappings)");
+}
+
 void LogTables(const wchar_t* Why)
 {
-    wchar_t T[1024];
+    wchar_t T[1024], W[256];
     if (void* Obj1 = ProfileObjOf(P1LP()))
     {
         int8_t B[UTS_BIND_ACTIONS]; ReadTable(Obj1, B); TableText(B, T, _countof(T));
-        UTSplit_Log(L"controls: [%s] P1 GameActions (obj %p, UT's own, not touched): %s; P1 live shoulders: %s", Why, Obj1, T,
-                    gP1SwapLogged == 2 ? L"RB = NextWeapon, LB = PrevWeapon (pad P1)" : L"UT's");
+        LiveWeapons(P1LP(), W, _countof(W));
+        UTSplit_Log(L"controls: [%s] P1 GameActions (obj %p, UT's own, not touched): %s; P1 live pad mappings:%s", Why, Obj1, T, W);
     }
     for (int s = 2; s <= UTS_MAX_SLOTS; ++s)
     {
         void* Obj = ProfileObjOf(Profiles_SlotLP(s));
         if (!Obj) continue;
         int8_t B[UTS_BIND_ACTIONS]; ReadTable(Obj, B); TableText(B, T, _countof(T));
-        UTSplit_Log(L"controls: [%s] P%d GameActions (obj %p): %s", Why, s, Obj, T);
+        LiveWeapons(Profiles_SlotLP(s), W, _countof(W));
+        UTSplit_Log(L"controls: [%s] P%d GameActions (obj %p): %s; live pad mappings:%s", Why, s, Obj, T, W);
     }
 }
 

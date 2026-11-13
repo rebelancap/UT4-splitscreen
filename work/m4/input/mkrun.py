@@ -31,15 +31,16 @@ C = ["utsplit.settings", "utsplit.players", "utsplit.binds", "utsplit.aim", "uts
 C += ["utsplit.kinject W 1", "utsplit.aim", "utsplit.kinject W 0", "utsplit.aim"]          # keyboard W moves P1 (pad mode)
 C += P1("Start") + ["utsplit.shot"] + P1("Start")                                          # shot01 P1's menu: Match options
 C += ["utsplit.hold 1 800 A"] + tap("A") + ["utsplit.players", "utsplit.binds"]           # P2 joins on pad 1; RB = NextWeapon
-C += ["utsplit.aim", "utsplit.aimtest 2 0 0.5 400", "utsplit.aimtest 2 0 -0.5 400"]        # pitch up then down, Invert off
-C += ["utsplit.aimset 2 invert_look 1", "utsplit.aimtest 2 0 0.5 400", "utsplit.aimset 2 invert_look 0"]   # Invert on: stick up looks down
-C += ["utsplit.aimtest 1 0 0.5 400", "utsplit.aimtest 1 0 -0.5 400"]                        # P1 on pad
+T = ["utsplit.aim", "utsplit.aimtest 2 0 0.5 400", "utsplit.aimtest 2 0 -0.5 400"]            # pitch up then down, Invert off
+T += ["utsplit.aimset 2 invert_look 1", "utsplit.aimtest 2 0 0.5 400", "utsplit.aimset 2 invert_look 0"]   # Invert on: stick up looks down
+T += ["utsplit.aimtest 1 0 0.5 400", "utsplit.aimtest 1 0 -0.5 400"]                        # P1 on pad
+C += T + T                                                                                 # twice (a dead player's camera does not turn)
 C += ["utsplit.cursor", "utsplit.cursortest 1 0 600", "utsplit.cursor"]                    # in a match: no UT menu -> nothing emitted
 C += ["utsplit.kinject Escape 1", "utsplit.kinject Escape 0", "utsplit.cursor", "utsplit.cursortest 0.8 0 600",
       "utsplit.cursortest 0 -0.8 400", "utsplit.shot", "utsplit.cursor", "utsplit.kinject Escape 1", "utsplit.kinject Escape 0",
       "utsplit.cursor"]                                                                    # UT's Esc menu: cursor moves (shot02)
-C += ["utsplit.players", "utsplit.aim"] * 35                                               # idle to > 5 min
-write("run1", "", C, 3, "DM-ASDF?Game=DM?BotFill=2?TimeLimit=0?ForceRespawn=1")
+C += ["utsplit.players", "utsplit.aim"] * 31                                               # idle to > 5 min
+write("run1", "", C, 3, "DM-ASDF?Game=DM?BotFill=2?Difficulty=0?TimeLimit=0?ForceRespawn=1")
 
 # ---- run2 (menu world)
 M2 = ["utsplit.cursor", "utsplit.shot", "utsplit.cursortest 1 0 700", "utsplit.cursortest 0 -1 500", "utsplit.cursor", "utsplit.shot",
