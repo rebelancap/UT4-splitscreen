@@ -123,6 +123,26 @@ Ghidra last.
   pass-through), there is no hint and nothing is swallowed. Once a pad is used during a match in keyboard+mouse mode,
   the hint appears and that unowned pad is swallowed (it would otherwise drive P1 with one local player) — a solo
   player who wants to play with a pad sets "Player 1 uses: Gamepad".
+- **0.0.0.10: "Player 1 uses" defaults to Gamepad** (reference §1.3; Austin plays P1 on a pad): with no `p1_uses` in
+  settings.txt (or a file from <= 0.0.0.9, which always wrote the old default `"kbm"`; migrated once, logged, file
+  re-saved with `settings_version "2"`) pad 0 = P1 and keyboard + mouse drive P1 at the same time (engine: both are
+  ControllerId 0). settings.txt is read in StartupModule before `ApplyPadMode("startup")` writes the
+  `bOffsetPlayerGamepadIds` CDO byte, so the first launch after the upgrade already runs in pad mode. `-utsplit_p1=kbm|pad`
+  still overrides; the row stays so a keyboard-only player can switch back (next launch).
+- **0.0.0.10: host pages without a pad P1:** in keyboard+mouse mode P1 has no pad menu, so `Players_HostSlot()` = the
+  lowest joined pad player (else 1); its pause page shows "Splitscreen settings (host)" and "Match options (host)"
+  (the match page's entry check is asked for P1 on its behalf; matchopts.cpp itself is unchanged).
+- **0.0.0.10: pad cursor in UT's own menus (`cursor.cpp`, reference §3.4/§6).** UT's Slate menus (main menu, lobby, Esc
+  menu, end-of-match map vote = an `OpenDialogs` dialog) have no pad navigation, so while P1 is on a pad, the exported
+  `UUTLocalPlayer::AreMenusOpen()` (P1's LP; called, not hooked: UT4UU hooks it; polled at 10 Hz because it walks the
+  UMG widgets) is true, the Windows cursor is showing, our P1 overlay is closed and **the game window is the foreground
+  window** (`GetForegroundWindow`, window found by `GetWindowThreadProcessId` + class `UnrealWindow`), P1's pad (read
+  with `XInputGetState`; UE's ControllerId = XInput index) drives the cursor: right stick (radial deadzone 0.15 ->
+  full at 0.95, power 1.6, ~1 window height per second x "Cursor speed" 50..200 %), A / RT = left button (held = held),
+  LT = right button, B = Escape. Output: `SendInput` with **absolute** moves clamped to the client area (relative
+  moves would get Windows pointer acceleration); `-utsplit_cursor=post` posts WM_MOUSEMOVE / WM_xBUTTONxx to the
+  window instead, `-utsplit_cursor=0` turns it off. Buttons held when it turns on do not click; a held button is
+  released when it turns off (only while still in front). Nothing is emitted while another window is in front.
 - UE4's XInput device gives ControllerId 0..3 = XInput slot; no GUID, no
   device path. Pad identity = slot. "Replugged pad returns to its player"
   holds as long as Windows keeps the slot (it usually does); duplicate
@@ -434,6 +454,14 @@ became "Look speed horizontal / vertical" (same fields as Controls).
 `UPlayerInput::ActionMappings` is not a UPROPERTY: +0x140 from the shipped
 `ForceRebuildingKeyMaps` @0x180a9f6a0. P1's Controls stay UT's own (Esc menu).
 
+**0.0.0.10 shoulders:** UT's stock layout has NextWeapon on **LB** and PrevWeapon on **RB** (UTProfileSettings.cpp
+`GetDefaultGameActions`; logged at startup). Our default pad layout swaps exactly that pair (RB = next, LB = previous,
+reference): players with no own `bind` table get it written into their GameActions on apply ("default (UT's, shoulders
+swapped: RB next)" in the log), "Reset buttons" resets to it, and a saved table is used as is. P1 on a pad keeps UT's
+GameActions (they are saved into P1's UT profile) but its live `UPlayerInput::ActionMappings` get the same swap (the two
+pad entries exchange their ActionName, then `ForceRebuildingKeyMaps(false)`), re-checked once a second; a custom
+(non-stock) P1 layout is left alone.
+
 ### 5.4 Overlay page API (M2 integration, 0.0.0.7)
 One mechanism for every module page: `FUTSExtProvider` (overlay.h) owns page ids [FirstPage, LastPage] (match 100..119,
 Splitscreen settings 120, Controls/Buttons 130..133) with Build (every frame), Change(row, dir), Accept, Left (page left the
@@ -510,13 +538,15 @@ Austin's install lists 129 maps (stock + community), so the list page shows at m
 | Join by | Press, Hold 0.3/0.5/0.7/1/1.5 s | Hold 0.7 s | ours |
 | Join hint | Off, When a pad is used, 10 s at start | When a pad is used | ours |
 | Max players | 2..4 | 4 | ours |
-| Player 1 uses | Keyboard + mouse, Gamepad | Keyboard + mouse | `bOffsetPlayerGamepadIds` (applies at next launch unless the CDO byte is patched live — S2 decides) |
+| Player 1 uses | Keyboard + mouse, Gamepad | **Gamepad** (0.0.0.10; was Keyboard + mouse) | `bOffsetPlayerGamepadIds` CDO byte at module load (next launch after a change); §2.1 |
+| Cursor speed | 50, 75, 100, 125, 150, 175, 200 % | 100 % | ours (0.0.0.10, `cursor_speed`; P1's pad cursor in UT's menus, §2.1) |
 | Allow aim assist (local games) | Off/On | On | ours (M3; `-utsplit_aimassist=0` forces Off for a run) |
 | Splitscreen | Enabled / Disabled (next launch) | Enabled | ours (M3, §2.1) |
 | Guest defaults > | controls/buttons template | | ours |
 | Player 1 profile > | | | ours |
 
-Stored in `Saved\UTSplit\settings.txt`. Dropped: Fill screen vs Equal
+Who sees it: P1, or with a keyboard+mouse P1 the lowest joined pad player ("Splitscreen settings (host)", §2.1).
+Stored in `Saved\UTSplit\settings.txt` (`settings_version "2"` since 0.0.0.10). Dropped: Fill screen vs Equal
 grid, wide-view player, HUD shape, session mode (no engine equivalents).
 
 ---------------------------------------------------------------------------
@@ -593,6 +623,11 @@ reference's numbers, applied after the curve inside the same model; gated on net
 **As built (M3 part A, 0.0.0.8, `src/UTSplit/aim.cpp`; evidence `work/m3/aim/`):**
 - Still UNVERIFIED with a real pad: that the engine hands the viewport raw (pre-deadzone) XInput values (the agent
   runs inject synthetic values into the same state; Austin's pad pass checks the feel).
+- **Pitch sign (0.0.0.10):** `FSceneViewport::OnAnalogValueChanged` (4.15) passes `Gamepad_RightY` to `InputAxis`
+  **negated** (`Key == EKeys::Gamepad_RightY ? -Value : Value`; XInput itself reports stick up as +), so at the viewport
+  stick up < 0. 0.0.0.9 used that value as "+ = up" and pad players looked inverted with Invert off (Austin's first pad
+  test). The model now takes `-Axis[RightY]` as the stick (up = +1 = UE pitch up); `utsplit.aimtest <slot> <rx> <ry>`
+  takes the physical stick (+ry = up) and injects it negated like the engine.
 - **Per-frame, not per-event:** XInput/Slate deliver an axis event only when the value changes, so a held stick sends
   nothing. The InputAxis hook therefore only routes: for Gamepad_RightX/Y of a pad player it keeps the raw value
   (`FPadState::Axis`) and hands the engine **a centred value** (not `return true`), so UPlayerInput's stored right-stick

@@ -575,6 +575,10 @@ bool Aim_Exec(const wchar_t* Rest)
         if (!Players_SlotLP(s)) continue;
         const FUTSProfile* D = Profiles_SlotData(s);
         FRot R = CtlRot(PCOf(s));
+        void* Pawn = PCOf(s) ? pGetPawn(PCOf(s)) : nullptr;
+        FVec L = {};
+        if (Pawn && pActorLoc) pActorLoc(Pawn, &L);   // 0.0.0.10: pawn location (keyboard W moves P1 in pad mode: test evidence)
+        UTSplit_Log(L"aim: P%d pawn %p at %.0f,%.0f,%.0f", s, Pawn, L.X, L.Y, L.Z);
         UTSplit_Log(L"aim: P%d %s pad %d; yaw %.0f pitch %.0f curve %d exp %.1f boost %.1fx/%.0f ms zoom %.2f smooth %d dz %.2f/%.2f invert %d assist %d "
                     L"(marker %d); ctl yaw %.1f pitch %.1f", s, SlotHandled(s) ? L"aim on" : L"UT's own (keyboard/mouse)", Players_SlotPad(s),
                     D->YawSpeed, D->PitchSpeed, D->AimCurve, D->AimExponent, D->TurnBoost, D->TurnBoostMs, D->ZoomSens, D->AimSmooth, D->DeadZone,

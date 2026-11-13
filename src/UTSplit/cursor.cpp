@@ -194,6 +194,8 @@ void Cursor_Init(const wchar_t* CmdLine, bool P1Pad)
     HMODULE UT = GetModuleHandleW(L"UE4-UnrealTournament-Win64-Shipping.dll");
     pAreMenusOpen = UT ? (AreMenusOpen_t)GetProcAddress(UT, "?AreMenusOpen@UUTLocalPlayer@@UEAA_NXZ") : nullptr;
     gReady = pXGetState && pAreMenusOpen;
+    LASTINPUTINFO LI = { sizeof(LI) };
+    if (GetLastInputInfo(&LI)) UTSplit_Log(L"cursor: desktop input idle %lu s at launch", (unsigned long)((GetTickCount() - LI.dwTime) / 1000));
     UTSplit_Log(L"cursor: %s; mode %s; P1 %s; XInputGetState %p, UUTLocalPlayer::AreMenusOpen %p", gReady ? L"ready" : L"OFF (missing)",
                 gMode == 0 ? L"off" : gMode == 2 ? L"PostMessage" : L"SendInput",
                 P1Pad ? L"pad (cursor on in UT's menus)" : L"keyboard+mouse (cursor off)", pXGetState, pAreMenusOpen);
