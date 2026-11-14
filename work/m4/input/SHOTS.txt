@@ -1,0 +1,39 @@
+0.0.0.10 input fixes, 2026-11-13. Windowed 1280x720 -playoffline, one-shot schtasks /it (task utsplit-m4in, deleted after
+each launch), generator mkrun.py, launcher launch.ps1. Logs/PNGs stay local (gitignored).
+
+Engine source for the pitch fix (UE 4.15, EpicGames/UnrealEngine tag 4.15, read with gh):
+  XInputInterface.cpp: OnControllerAnalog(RightAnalogY, ShortToNormalizedFloat(sThumbRY)) (XInput: stick up = +)
+  SceneViewport.cpp:946 FSceneViewport::OnAnalogValueChanged:
+    InputAxis(..., Key == EKeys::Gamepad_RightY ? -AnalogValue : AnalogValue, ...)   -> at the viewport, stick up < 0
+  Live confirmation (run1-aborted, a real pad): "Gamepad_RightStick_Up (RS-Up) pressed" together with "Gamepad_RightY
+  active (-0.34)". UE pitch + = look up (FRotator::Vector Z = sin(pitch)).
+
+run1-aborted (16:47-16:50): Austin was playing Sifu with his pads; UT (in the background) read his pad 0/1 presses (his B
+  cancelled P2's join picker, his Start opened our P1 menu). Agent killed its UT at once and waited for Sifu to close.
+  Useful: P1 aimtest with P1 dead: "applied by us pitch 5.99" for stick up (sign right; camera did not turn: dead).
+  Cursor: game window never foreground -> "idle (... not the foreground window: nothing is emitted)", 0 moves, 0 button
+  events, while a real pad was in use.
+
+run1 (16:55:34 - 17:03:34, 8 min, killed by the agent; DM-ASDF; NO settings.txt, NO -utsplit_p1; all 107 commands ran;
+      no Fatal/assertion/render-thread timeout)
+  (3) fresh settings: "settings.txt not found; defaults" -> "saved ... P1 Gamepad"; "P1 uses pad (pad 0 = Player 1;
+      keyboard+mouse also drive P1) (settings.txt / default)"; GameMapsSettings CDO bOffsetPlayerGamepadIds -> 0 at startup.
+      Keyboard W (utsplit.kinject W 1 .. 0, 6 s) moved P1: pawn -400,-3300 -> -1770,-1353 -> -3115,-571; idle after.
+      Pad 0 Start -> "overlay: slot 1 menu opened (Start)", shot01 = Player 1 page with Splitscreen settings + Match
+      options (enabled). Hold A on pad 1 -> picker -> "P2 JOINED: pad 1, ControllerId 1".
+  (2) binds: "UT default pad layout (50 GameActions): ... NextWeapon=LB PrevWeapon=RB" (UT's own),
+      "our default pad layout = UT's with the shoulders swapped: NextWeapon=RB PrevWeapon=LB";
+      P2 applied (join): "default (UT's, shoulders swapped: RB next) table"; utsplit.binds:
+      "P2 GameActions ... NextWeapon=RB PrevWeapon=LB; live pad mappings: NextWeapon=RB PrevWeapon=LB".
+      Finding: P1's own UT GameActions say NextWeapon=LB, but P1's LIVE PlayerInput already has NextWeapon=RB /
+      PrevWeapon=LB (stock UT, untouched: "P1 (pad) shoulders: RB = NextWeapon" with no rename). Only players built by
+      ApplyInputSettings(GameActions) - our P2..P4 - got LB = next; that is what Austin felt.
+  (1) pitch, stick 0.5 for 400 ms (applied 15.6 deg):
+      P2 Invert off: stick up   pitch 344.36 -> 359.68 (+15.31); stick down 360.00 -> 344.68 (-15.31)
+      P2 Invert on:  stick up   pitch 344.36 -> 329.37 (-14.99)
+      P1 (pad):      stick up   pitch 0.00 -> 15.31 (+15.31) and 360 -> 15.31; stick down 15.63 -> 0.32 (-15.31)
+      (each test ran twice; both rounds identical)
+  (4) cursor in a match with no UT menu: "menus open 0", cursortest 1 0 600 -> delta 0,0, 0 moves, 0 button events.
+      Esc in a standalone match = UT's interactive scoreboard (shot02), not a UT menu: AreMenusOpen stayed 0. The game
+      window was never the foreground window (Austin at the desktop), so nothing could be emitted anyway.
+  (6) 8 min alive; match in progress until the scoreboard pause (second Esc) at 16:58:32, paused after that.

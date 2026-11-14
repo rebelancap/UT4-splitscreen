@@ -11,7 +11,7 @@ P1 = lambda key, n=1: tap(key, 0, n)
 
 exe_dir = r"C:\Users\austi\Applications\PC\UnrealTournament4\UnrealTournament\Engine\Binaries\Win64"
 BASE = ("start \"\" UE4-Win64-Shipping.exe UnrealTournament -epicapp=UnrealTournamentDev -epicenv=Prod -EpicPortal "
-        "-windowed -ResX=1280 -ResY=720 -log -playoffline ")
+        "-windowed -ResX=1280 -ResY=720 -log -playoffline -utsplit_cursor=log ")
 def write(name, extra, cmds=None, gap=3, url=None, menucmds=None, mgap=3, mdelay=20):
     for L in (cmds or [], menucmds or []):
         assert len(L) <= 192 and not any(',' in c for c in L) and all(len(c) < 160 for c in L), len(L)
@@ -43,9 +43,13 @@ C += ["utsplit.players", "utsplit.aim"] * 31                                    
 write("run1", "", C, 3, "DM-ASDF?Game=DM?BotFill=2?Difficulty=0?TimeLimit=0?ForceRespawn=1")
 
 # ---- run2 (menu world)
-M2 = ["utsplit.cursor", "utsplit.shot", "utsplit.cursortest 1 0 700", "utsplit.cursortest 0 -1 500", "utsplit.cursor", "utsplit.shot",
-      "utsplit.cursorto 0.5 0.5", "utsplit.shot", "utsplit.cursor"]
+# (2026-11-13: Austin at the PC -> no synthetic cursor moves/clicks; only whether UT's menu is detected)
+M2 = ["utsplit.cursor", "utsplit.shot", "utsplit.cursor", "utsplit.binds", "utsplit.cursor"]
 write("run2", "", menucmds=M2)
+
+# ---- run3: end of match (TimeLimit 1 min): UT's end-of-match / map vote screen is a UT menu for the cursor
+C3 = ["utsplit.cursor", "utsplit.players"] * 4 + ["utsplit.cursor", "utsplit.shot"] + ["utsplit.cursor", "utsplit.players"] * 6 + ["utsplit.shot", "utsplit.cursor"]
+write("run3", "", C3, 5, "DM-ASDF?Game=DM?BotFill=2?Difficulty=0?TimeLimit=1?ForceRespawn=1")
 
 # ---- run3 / run4 are written once run2's layout is known (see SHOTS.txt); placeholders from the command line
 if len(sys.argv) > 1 and sys.argv[1] == "run4":

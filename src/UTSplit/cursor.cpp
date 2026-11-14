@@ -25,7 +25,7 @@ const WORD XB_A = 0x1000, XB_B = 0x2000;
 XGetState_t pXGetState;
 AreMenusOpen_t pAreMenusOpen;
 bool gReady = false, gP1Pad = false;
-int  gMode = 1;               // 0 off, 1 SendInput, 2 PostMessage to the game window
+int  gMode = 1;               // 0 off, 1 SendInput, 2 PostMessage to the game window, 3 detect + log only (test)
 HWND gWnd = nullptr;
 ULONGLONG gWndCheckMs = 0, gMenuCheckMs = 0;
 bool gMenusOpen = false, gActive = false;
@@ -146,13 +146,14 @@ int WhyOff(void* World, HWND W)
     if (!gReady || gMode == 0) return 1;
     if (!gP1Pad) return 2;
     if (!W) return 3;
-    if (!Foreground(W)) return 4;
     if (UTSplit_OverlayIsOpen(1)) return 5;
     void* LP = Players_SlotLP(1);
     if (!LP || !World) return 6;
     ULONGLONG Now = GetTickCount64();
     if (Now - gMenuCheckMs >= 100) { gMenuCheckMs = Now; gMenusOpen = pAreMenusOpen(LP); }   // walks UMG widgets: 10 Hz
     if (!gMenusOpen) return 7;
+    if (!Foreground(W)) return 4;   // checked last so the log shows "UT menu open, but not in front"
+    if (gMode == 3) return 9;       // -utsplit_cursor=log: detection only, never emits (agent runs while Austin is at the PC)
     CURSORINFO CI = { sizeof(CI) };
     if (GetCursorInfo(&CI) && !(CI.flags & CURSOR_SHOWING)) return 8;
     return 0;
@@ -166,11 +167,12 @@ const wchar_t* WhyText(int W)
     case 1: return L"off (disabled / not ready)";
     case 2: return L"off (Player 1 uses keyboard + mouse)";
     case 3: return L"off (no game window found)";
-    case 4: return L"idle (game window is not the foreground window: nothing is emitted)";
+    case 4: return L"idle (UT menu open, but the game window is not the foreground window: nothing is emitted)";
     case 5: return L"idle (our player 1 menu is open)";
     case 6: return L"idle (no player 1 / world)";
     case 7: return L"idle (no UT menu open)";
     case 8: return L"idle (UT menu open but the Windows cursor is hidden)";
+    case 9: return L"WOULD BE ACTIVE (UT menu open, game window in front) - detection-only mode, nothing emitted";
     }
     return L"?";
 }
@@ -185,6 +187,7 @@ void Cursor_Init(const wchar_t* CmdLine, bool P1Pad)
         M += wcslen(L"-utsplit_cursor=");
         if (!_wcsnicmp(M, L"0", 1) || !_wcsnicmp(M, L"off", 3)) gMode = 0;
         else if (!_wcsnicmp(M, L"post", 4)) gMode = 2;
+        else if (!_wcsnicmp(M, L"log", 3)) gMode = 3;
         else gMode = 1;
     }
     HMODULE X = LoadLibraryW(L"xinput1_4.dll");
@@ -197,7 +200,7 @@ void Cursor_Init(const wchar_t* CmdLine, bool P1Pad)
     LASTINPUTINFO LI = { sizeof(LI) };
     if (GetLastInputInfo(&LI)) UTSplit_Log(L"cursor: desktop input idle %lu s at launch", (unsigned long)((GetTickCount() - LI.dwTime) / 1000));
     UTSplit_Log(L"cursor: %s; mode %s; P1 %s; XInputGetState %p, UUTLocalPlayer::AreMenusOpen %p", gReady ? L"ready" : L"OFF (missing)",
-                gMode == 0 ? L"off" : gMode == 2 ? L"PostMessage" : L"SendInput",
+                gMode == 0 ? L"off" : gMode == 2 ? L"PostMessage" : gMode == 3 ? L"detect-only (log)" : L"SendInput",
                 P1Pad ? L"pad (cursor on in UT's menus)" : L"keyboard+mouse (cursor off)", pXGetState, pAreMenusOpen);
 }
 
@@ -333,7 +336,7 @@ bool Cursor_Exec(const wchar_t* Rest)
         return true;
     }
     UTSplit_Log(L"cursor: %s; mode %s; window %p foreground %d; menus open %d; cursor %ld,%ld; %u moves, %u button events; speed %.2f",
-                WhyText(gWhyLogged), gMode == 0 ? L"off" : gMode == 2 ? L"PostMessage" : L"SendInput", W, Foreground(W) ? 1 : 0,
+                WhyText(gWhyLogged), gMode == 0 ? L"off" : gMode == 2 ? L"PostMessage" : gMode == 3 ? L"detect-only (log)" : L"SendInput", W, Foreground(W) ? 1 : 0,
                 gMenusOpen ? 1 : 0, P.x, P.y, gMoves, gClicks, Settings_CursorSpeed());
     return true;
 }
