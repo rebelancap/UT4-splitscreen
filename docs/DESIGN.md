@@ -106,6 +106,9 @@ struct SplitState { SplitPlayer P[5]; SplitSettings Host; MatchOptions Srv; }
 | `UNetConnection::PlayerController` / `Children` / `Driver` / `OwningActor` / `State` | +0x30 / +0x48 / +0x58 / +0x90 / +0x124 | M3 LAN: Ghidra `HandleClientPlayer`, `IsSplitscreenPlayer` 0x18082ce10 + reflection (State: Ghidra only) |
 | `UChildConnection::Parent`, `UNetDriver::ServerConnection`, `UWorld::NetDriver` | +0x336a8, +0x70, +0x38 | M3 LAN: Ghidra `IsSplitscreenPlayer`, `OnActorChannelOpen`, `UWorld::GetNetMode` 0x1800a9c20 + reflection |
 | vtable slot `HandleClientPlayer` | +0x268 | M3 LAN: `OnActorChannelOpen`; checked at startup against the exported `UNetConnection::HandleClientPlayer` |
+| `UProperty::Offset_Internal` (shipping) / `UBoolProperty` FieldSize, ByteOffset, ByteMask, FieldMask (uint8 x4) | +0x50 / +0x78..+0x7B | 0.0.0.10-mo run1 dump (header says +0x4C); native bool `01 00 01 ff`, bitfield `01 00 01 01`; checked at startup per bool (`matchopts: bool ...`) |
+| `FAssetData::TagsAndValues` TMap: data / Num / inline bits / heap bits / NumBits; element stride 0x20 (FName +0, FString +8) | +0x00 / +0x08 / +0x10 / +0x20 / +0x28 | 0.0.0.10-mo: 4.15 SparseArray/BitArray/Set.h; run1 table of 129 maps (§6.5) |
+| 0.0.0.10 reflected (logged): AUTGameMode bAmmoIsLimited / DefaultInventory / bAllowOvertime (bit 0x01), AUTTeamGameMode MercyScore, AUTGameState SpawnProtectionTime / bWeaponStay (bit 0x01) / PlayerArray, AUTCharacter Owner / Controller / Health / HealthMax / bDamageHurtsHealth / MaxSpeedPctModifier, AUTPickupInventory InventoryType | 0x699 / 0x688 / 0x5c4, 0x95c, 0x460 / 0x450 / 0x3a0, 0x98 / 0x3c0 / 0x914 / 0x91c / 0x924 / 0xf08, 0x588 | FindPropertyByName at runtime (not hard-coded); runB applies each (§6.6) |
 
 Rule: prefer an exported getter; where only a field exists, prefer the
 `__PPO__<Field>` export (UT builds export these for reflected properties);
@@ -444,6 +447,12 @@ variable (Choices/ChoiceVal, SliderVal/Min/Max/Step/Fmt) and the overlay steps i
 ---------------------------------------------------------------------------
 ## 6. Match options page (P1, standalone)
 
+Row order (0.0.0.10-mo): On leaving line, Quick match (random map), Restart match, Change map, Game type, Time limit, Goal,
+Bots, Bot skill, Instagib, Weapons, Player weapons at spawn, Infinite ammo, Player health, Self-damage, Falling damage, God
+mode, Force respawn, Respawn wait, Spawn protection, Start with armor, Power-ups, Weapon stay, Low gravity, Player speed,
+Game speed, Big head, Balance teams, Team damage, Mercy rule, Overtime, Reset, Select / Save / Delete match settings.
+P1's pause page has "Quick match (random map)" as its first row (the menu opens on the row below it).
+
 ### 6.1 Game modes (built in M2 T1, `src/UTSplit/matchopts.cpp`; class paths = `/Script/UnrealTournament.<Class>`)
 | Row value | Class | Map prefix | Notes |
 |---|---|---|---|
@@ -472,7 +481,7 @@ match (now: one travel with the shown settings), Change map (<> cycles the mode'
 "(next)"), Game type (time limit and goal reset to the new mode's class defaults), Time limit (None, 1-5, 10..60),
 Goal score / Frag / Capture limit / Rounds to win (None, 1..100), Bots (Auto, Off, 1..15), Bot skill, Force respawn,
 Respawn wait (0..10 s), Start with armor, Balance teams + Team damage (Off/50%/100%) greyed "team games only", Instagib
-(`Mutator=Instagib`, blueprint Mutator_Instagib), Weapon arena (`Mutator=WeaponArena?ArenaWeaponPath=<weapon class
+(`Mutator=Instagib`, blueprint Mutator_Instagib), Weapons (0.0.0.10: Default / Random / "<X> only"; was Weapon arena: `Mutator=WeaponArena?ArenaWeaponPath=<weapon class
 path>`, greyed "(instagib)" when Instagib is on; all 12 weapon paths were found in the asset registry), Game speed
 (`Mutator=GameSpeed?GameSpeed=<f>`, UT clamps 0.5-2.0), Big head (`Mutator=BigHead`, ships), Reset to defaults (every row
 to the mode's class default object; map and game type stay), Select / Save... / Delete match settings.
@@ -530,7 +539,7 @@ the sets (`mercy`, `spawnweapons`, `infiniteammo`, `selfdamage`, `falldamage`, `
 |---|---|---|---|
 | Quick match (random map) | action | random map of the pending/current game type; Small maps when 2+ local players or from the menu; never the current map | now (one travel) |
 | Weapons | Default, Random, "<X> only" x12 | `Mutator=WeaponArena?ArenaWeaponPath=` (built M2); Random = a new X (not hammer / redeemer) at each of our travels | on exit |
-| Player weapons at spawn | Default, All weapons | append 9 weapon classes (`StaticLoadClass`) to `AUTGameMode::DefaultInventory` (TArray, grown with `FMemory::Realloc`); Default = original count; greyed with Instagib / a Weapons choice | next spawn |
+| Player weapons at spawn | Default, All weapons | append 9 weapon classes (DM's own DefaultInventory is empty: the Enforcer comes from the character) (`StaticLoadClass`) to `AUTGameMode::DefaultInventory` (TArray, grown with `FMemory::Realloc`); Default = original count; greyed with Instagib / a Weapons choice | next spawn |
 | Infinite ammo | Off | `AUTGameMode::bAmmoIsLimited` = false (UTWeapon.cpp: no ammo cost when false and Ammo > 9) | now |
 | Player health | Default (100), 10, 25, 50, 75, 125, 150, 199 | `AUTCharacter::Health` = `HealthMax` = N on each new pawn (PlayerArray -> PS Owner -> `AController::GetPawn`), players and bots | each spawn (current pawns on change) |
 | Self-damage | On | hook `AUTGameMode::ModifyDamage_Implementation`: damage 0 when InstigatedBy == the injured pawn's Controller (momentum kept) | now |
@@ -545,7 +554,7 @@ the sets (`mercy`, `spawnweapons`, `infiniteammo`, `selfdamage`, `falldamage`, `
 | Overtime | Default, Off, On | `AUTGameMode::bAllowOvertime` (bitfield; UTGameMode.cpp: a tie at the time limit goes to overtime) | now |
 
 Bitfield / native bools header-free: `UBoolProperty` has FieldSize, ByteOffset, ByteMask, FieldMask (uint8 each) at
-**+0x78**, and the shipping `Offset_Internal` is at **+0x50** (not the header's +0x4C; run1 dump); a native bool reads
+**+0x78**, and the shipping `Offset_Internal` is at **+0x50** (not the header's +0x4C; run1 dump, confirmed in runA-C); a native bool reads
 `01 00 01 ff`, a bitfield `01 00 01 01`. The plugin finds Offset_Internal by value and checks the four bytes before
 using a bool (`matchopts: bool <name>: offset ... mask ...`), else the row is greyed "not available".
 

@@ -1,3 +1,8 @@
+## 0.0.0.10-mo
+- Quick match (random map): the first row on P1's pause page and on Match options, the console `utsplit.quick` and `-utsplit_quick=1` (from the main menu: a random small DM map with bots). It picks a random map of the current game type (Small maps when 2+ players are in, never the current map), keeps the current options and restarts at once.
+- Match options parity with Quake 3 / AQtion: Weapons (Default / Random / one weapon only), Player weapons at spawn (All weapons), Infinite ammo, Player health (10-199), Self-damage, Falling damage, God mode (all / one player), Spawn protection, Power-ups (UDamage, Berserk, Invisibility, Jump boots off), Weapon stay, Low gravity, Player speed, Mercy rule (team games), Overtime. All saved in the last-used options and in saved sets; table in DESIGN §6.6.
+- Change map list grouped under "Small / Medium / Large / Other maps" (from the maps' recommended player counts; maps without counts are Other).
+
 ## 0.0.0.9
 - On by default: the installed plugin works with no `-utsplit` switch (hold A on a pad joins). `-utsplit=0` turns it off for one run; Splitscreen settings "Splitscreen: Disabled (next launch)" turns it off for good (`-utsplit=1` brings it back). Keyboard and mouse are never touched.
 - Pads aim with our own right-stick model (P2..P4, and P1 with "Player 1 uses: Gamepad"): look speed 320 / 200 deg/s, radial inner (15 %) and outer (95 %) deadzone, aim curve (Linear / Standard / Dynamic / Custom), turn boost 1.5x over 250 ms at full stick, zoom sensitivity, optional smoothing. UT's weapon wheel / comms / drop menus still get the right stick. Old profiles: look sensitivity becomes yaw 320x / pitch 200x it.

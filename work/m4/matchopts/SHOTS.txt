@@ -1,0 +1,43 @@
+m4-matchopts (0.0.0.10-mo, branch m4-matchopts), 2026-11-13. Windowed 1280x720, -playoffline -utsplit_p1=pad (pad 0 = P1,
+pad 1 = P2), one-shot schtasks /it via launch.ps1, driven by runone.sh (stops after the last command or 235 s, collects logs
+and screenshots). Generator: mkrun.py. PNGs/logs stay local (gitignored). Each run <= 4 min (Austin at the PC).
+
+run1 (16:53, crash0) and the first re-run (17:04, crash1): two plugin crashes, both fixed before runA:
+  crash0: ReadLive read AUTGameMode fields from the main menu's AUTMenuGameMode (-utsplit_quick at the menu) -> LiveGM()
+          now only returns a UT match game mode. crash1: the extras log line lacked its first argument (%s) -> fixed.
+  Also from run1: the UBoolProperty byte dump that fixed the layout (Offset_Internal +0x50, bool bytes +0x78).
+runA-kbm / runA-partial: runs aborted by test-harness issues (P1 was keyboard/mouse; completion counter); kept for reference.
+
+runA (17:24-17:28, -utsplit_quick=1, no -utsplit_map)
+  "-utsplit_quick: quick match from the main menu" -> "quick match: DM-Chill picked from 32 small maps of Deathmatch
+  (prefer small 1)" -> one travel -> "after travel: new match UTDMGameMode on DM-Chill". (Earlier launches picked
+  DM-Diesel-v11, DM-Haunted, DM-Mountain_Outpost: random each time.) Map table: "map categories: small 35 medium 24
+  large 2 other 68" + 17 "map sizes:" lines (all 129 maps with both counts) in UTSplit.log.
+  shot01 2 views after P2 joined; shot02 P1 pause page; shot03 Match options top: "Quick match (random map)" first row
+  selected, help "A random small map of this game type ..."; shot04 Change map list opened on the current map;
+  shot05 list with the "- Medium maps (13) -" header; shot06 middle rows (Weapons Default, Player weapons at spawn,
+  Infinite ammo, Player health Default (100), Self-damage, Falling damage); shot07 lower rows.
+  (runA-partial/shot04-05 show the same list on DM-Mountain_Outpost.)
+runB (17:29-17:33, DM-ASDF 4 bots, P1 + P2): every new row through `utsplit.mo set` (= a page edit + leave):
+  health 50 -> "health: pawn ... spawned: Health = HealthMax = 50" for all 5 pawns and every later spawn; pawns dump
+    "P1 ... Health 50 HealthMax 50"; P2 Suicide -> new pawn Health 50 (HUD shows 50 in shot04).
+  godmode 2 -> "god mode ON for P1 (pawn ... bDamageHurtsHealth = 0)", P2 stays 1; re-applied after each travel.
+  gravity 2 -> "gravity -2154.0 -> -1077.0 (Medium)"; gravity 0 -> back to -2154.0.
+  spawnprotection 5 -> SpawnProtectionTime 2.00 -> 5.00. infiniteammo 1 -> bAmmoIsLimited 1 -> 0.
+  playerspeed 150 -> MaxSpeedPctModifier 1.50 on P1 and P2. weaponstay 0 -> bWeaponStay 1 -> 0. overtime 0 -> 1 -> 0.
+  spawnweapons 1 -> "All weapons (9 added, DefaultInventory 0 -> 9)" (Sniper .. Grenade launcher).
+  selfdamage 0 -> "self damage 62 / 27 / 28 / 21 / 60 to pawn ... zeroed" (bots' own splash). falldamage 0: set, no
+    fall happened in the run (not observed).
+  set: "saved set "MO Test" -> ...\matchsets\mo_test.txt"; health 0 + gravity 0; "loaded set" -> gravity Medium again,
+    pawns Health 50 again.
+  powerups 0 -> one travel; on the next map loads "power-ups off: pickup ... (BP_UDamage_C) removed"; extras
+    re-applied on every new match world ("extras (new match world): ...").
+  shot04 P1 pause page with Quick match (random map) selected; A -> "Quick match (pause menu, options from the running
+    game)" -> "DM-Mythic picked from 31 small maps" (current DM-ASDF excluded) -> travel, extras re-applied (shot05).
+runC (17:33:41-17:37:30, 3.8 min, -utsplit_map=last): "-utsplit_map=last -> DM-Mythic ..." with the saved extras in
+  force (UDamage removed, gravity, spawn weapons). game CTF -> one travel to CTF-Pistola (MercyScore=5 in the URL);
+  mercy 3 -> "now: MercyScore 3"; overtime 1; shot01 CTF map list "- Medium maps (3) -", "- Other maps (no size set)
+  (7) -"; console `utsplit.quick` -> "CTF-TitanPass picked from 9 (any size) maps" (1 local player) -> travel with
+  MercyScore=3, bAllowOvertime 1, two UDamage pickups removed. Idle to the end.
+No crash, fatal or assertion in runA, runB, runC (3 travels in runB and runC each). Saved\UTSplit: matchopts.txt and
+matchsets\mo_test.txt created by these runs were deleted afterwards (Austin had neither).

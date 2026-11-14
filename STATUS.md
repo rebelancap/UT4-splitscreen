@@ -19,6 +19,34 @@ player cap is kept >= 10. Both halves run in one build since this round (net mod
 **Known problem:** "GameThread timed out waiting for RenderThread after 30 s" (engine fatal) seen in M2 runs; not seen
 in any M3 run (M3A five runs, LAN four, this round three). Next steps 3.
 
+## Last round (m4-matchopts)
+
+Match options round 0.0.0.10-mo (2026-11-13, executor, branch `m4-matchopts` in `build/wt-mo`; not merged). Austin's
+request after his first test: all Quake 3 / AQtion match options UT can do, a quick match on a random map, small maps easy
+to find.
+
+- **Quick match (random map):** first row of P1's pause page (the menu still opens on the row below) and of Match options;
+  console `utsplit.quick`; `-utsplit_quick=1` (from the main menu: a random small DM map). Random map of the current game
+  type, Small maps first when 2+ players are in (or from the menu), never the current map; current options kept.
+- **New rows** (DESIGN §6.6 has the levers and the parity table): Weapons (Default / Random / one weapon only), Player
+  weapons at spawn (All weapons), Infinite ammo, Player health, Self-damage, Falling damage, God mode, Spawn protection,
+  Power-ups, Weapon stay, Low gravity, Player speed, Mercy rule (team), Overtime. They have no URL option: the plugin keeps
+  them in force on every match world once the page / a quick match / `-utsplit_map=last` applied them; saved in
+  matchopts.txt and the sets.
+- **Map sizes:** maps grouped Small / Medium / Large / Other by the level summary's player counts (asset registry tags read
+  header-free); 6 / 10 = UT's defaults = "Other (no size set)" for 68 of Austin's 129 maps (Epic's Duel maps count as
+  Small).
+- **Verified** (`work/m4/matchopts/SHOTS.txt`, runA-C): quick match from the menu, the pause page and the console (random
+  small maps, current excluded); the map list with headers; every new row applied with log proof (health 50 on every
+  spawn, god mode P1, gravity -2154 -> -1077, spawn protection 5, infinite ammo, speed 1.5, weapon stay off, overtime,
+  9 spawn weapons, self damage zeroed, UDamage removed, mercy 3); saved set + reload; `-utsplit_map=last` with the extras;
+  two ~4 min runs with 3 travels each, no crash. Two crashes found and fixed on the way (menu game mode read; a log
+  format bug).
+- **Not verified:** falling damage (no fall happened), real pads, LAN host with the new rows, Overtime / Mercy actually
+  ending a match.
+- Merge notes: overlay.cpp (+include, `A_Quick`, first pause row for P1, Start opens on row 1) and UTSplit.cpp (one line
+  `MatchOpts_PrepareHooks(gHooks)` after `MatchOpts_Init()`) are the only edits outside matchopts.*.
+
 ## Last round
 
 M3 integration (2026-10-31, Opus executor, on `main`): merged `m3-lan` into `main` as **0.0.0.9** (merge commit
@@ -105,6 +133,14 @@ M3 integration (2026-10-31, Opus executor, on `main`): merged `m3-lan` into `mai
    - [ ] 10-minute DM with 2-3 players: no crash, no stuck buttons; **watch for the render-thread timeout** (freeze
      ~30 s then close): note the time and keep `Saved\Logs\UnrealTournament.log` + `UTSplit.log`.
    - [ ] P1's own UT settings (Esc menu) are unchanged after the session.
+1b. **Austin, match options 0.0.0.10-mo (about 20 min, after the merge).**
+   - [ ] Start -> first row "Quick match (random map)" (the menu opens on Resume) -> A: a different small map, same options, everyone stays.
+   - [ ] Match options -> Change map: the list is grouped "Small / Medium / Large / Other maps"; are the Small ones really small to you? (Name any map in the wrong group.)
+   - [ ] Weapons: Random / Rocket launcher only; Player weapons at spawn: All weapons; Infinite ammo On.
+   - [ ] Player health 50 (HUD 50 after a respawn); God mode: Player 2 (P2 takes no damage); Self-damage Off (rocket jump, no health lost); Falling damage Off.
+   - [ ] Low gravity Medium / High; Player speed 150 %; Spawn protection 5 s; Weapon stay Off; Power-ups Off (no UDamage on the next map).
+   - [ ] TDM/CTF: Mercy rule 3 ends the match at a 3 lead; Overtime Off: a tie at the time limit ends as a draw.
+   - [ ] Save a set, change rows, Select the set: all rows come back. Relaunch plain: vanilla until you open Match options (by design).
 2. **Austin, LAN check with a second PC (0.0.0.9, ~30 min).** Both PCs need UT4 with UTSplit 0.0.0.9 in
    `Plugins\UTSplit` for the full test; then repeat the join/leave items with PC B on stock UT (no UTSplit) to see the
    stock-host behaviour. Allow UT4 through Windows Firewall (UDP 7777) on PC B.
@@ -146,6 +182,14 @@ M3 integration (2026-10-31, Opus executor, on `main`): merged `m3-lan` into `mai
   without `-Lan` cannot refuse them. Side effect on the host: they share P1's id. *Default: keep P1's id;
   `-utsplit_splitid=own` restores the stock id.*
 - **LAN host player cap:** a listen host with UTSplit raises UT's BotFill-based cap to at least 10. *Default: keep.*
+- **Extras on a plain launch** (0.0.0.10-mo): the new rows (health, god mode, gravity, ...) stay off in a fresh process until
+  the page, a quick match or `-utsplit_map=last` applies them. *Default: keep (a plain launch stays vanilla).*
+- **Player speed vs. UT's speed boosts:** while Player speed is not 100 % it overrides UT's own speed boosts. *Default: keep.*
+- **Map size groups:** most community maps never set their player counts, so they are "Other". *Default: keep; Austin may
+  name maps to move into Small.*
+- **settings.txt changed outside this round:** Austin's `Saved\UTSplit\settings.txt` now says `p1_uses "kbm"` (written
+  17:16, not by this round's runs; the earlier copy with "pad" is in `work/m4/matchopts/austin-saved-backup/`). *Default:
+  left as is.*
 - **Online servers:** nothing changed for Epic/online/hub play; split-join to an internet server is untested and not
   intended. *Default: LAN/listen only; Austin decides before any online use.*
 - **Keep UT4UU installed?** *Default: keep it.* No conflict so far.
