@@ -492,11 +492,100 @@ reflected `TimeLimit`/`GoalScore`), Bots (`AUTGameMode::SetBotCount`, BotFillCou
 pending game type is the running one. Everything else is on exit. Last used options:
 `Saved\UTSplit\matchopts.txt`; `-utsplit_map=last` opens them. Saved sets: `Saved\UTSplit\matchsets\<key>.txt`.
 
-### 6.5 Map list (verified)
+### 6.5 Map list and map sizes (0.0.0.10-mo, verified run1)
 `GetAllAssetData(UWorld::StaticClass(), Arr, false)` works header-free; FAssetData (4.15 shipping) is 0x58 bytes: six
 FNames (ObjectPath, PackageName, PackagePath, GroupNames, AssetName, AssetClass), TSharedMapView (16), ChunkIDs
 TArray, PackageFlags. One scan per process (the array is leaked on purpose: no FAssetData destructor header-free).
-Austin's install lists 129 maps (stock + community), so the list page shows at most 63 per mode; <> cycling covers all.
+Austin's install lists 129 maps (stock + community).
+
+**Size tags.** `UUTLevelSummary` (UTLevelSummary.h) has `AssetRegistrySearchable` `OptimalPlayerCount` (default 6) and
+`OptimalTeamPlayerCount` (default 10); UT itself reads them from the world asset's tags (`UTGameState.cpp`
+`NAME_MapInfo_OptimalPlayerCount` = "OptimalPlayerCount"). There is no Min/MaxPlayers tag. Header-free read of
+`FAssetData::TagsAndValues`: `TagsObj` (+0x30, the TSharedRef's object pointer) is the `TMap<FName, FString>`: +0x00
+element data, +0x08 Num, +0x0C Max, +0x10 inline allocation bits (uint32[4]), +0x20 heap bits pointer (used when not
+null), +0x28 NumBits; element stride 0x20 = FName key +0x00 (8 bytes, compared with `FName(L"...", FNAME_Find)`),
+FString value +0x08 (data, num, max). Elements whose allocation bit is clear are skipped. Source: 4.15 SparseArray.h,
+BitArray.h, Set.h, ContainerAllocationPolicies.h; verified by the logged table (every map has both tags).
+
+**Categories** (one per map, the same in every mode; `MapCat` in matchopts.cpp): most maps carry exactly the default
+pair 6 / 10, i.e. the author never set them (no information), so 6 / 10 -> **Other** - except Epic's Duel playlist maps
+(DefaultGame.ini `Playlist` "Duel": DM-ASDF, DM-Solo, DM-Lea, DM-DeckTest) -> Small. Rated maps: **Small** = FFA <= 4, or
+FFA <= 6 with team <= 8; **Large** = FFA >= 12, or FFA >= 10 with team >= 16; else **Medium**. Austin's 129: small 35,
+medium 24, large 2 (FR-Ashes01, FR-MeltDown2025a), other 68; the full table is logged at the first scan as
+`matchopts: map sizes: <map>(<ffa>/<team> S|M|L|O)` (run1 `UTSplit.log`).
+**List page:** grouped under non-selectable text rows "- Small maps (n) -", "- Medium maps (n) -", "- Large maps (n) -",
+"- Other maps (no size set) (n) -" (alphabetical inside), current map "(now)", pending "(next)"; the list opens on the
+pending map. A page holds 64 rows: when a mode has more maps than fit, a "<n> more: <> on Change map" line ends it (<>
+on the Change map row cycles every map in the same grouped order).
+
+### 6.6 Parity rows (0.0.0.10-mo) and the plugin-held "extras"
+Rows UT has no URL option for are held by the plugin (`gForce`) and applied to **every** match world once something
+put them in force (a travel from the page, a quick match, `-utsplit_map=last`, or a "now" edit); a fresh process plays
+vanilla until then. Each world remembers the original value on first change, so Default / Off puts the game's value
+back. Authority only (standalone or listen host); a LAN client never applies them. They are saved in matchopts.txt and
+the sets (`mercy`, `spawnweapons`, `infiniteammo`, `selfdamage`, `falldamage`, `godmode`, `health`, `gravity`, `powerups`,
+`playerspeed`, `spawnprotection`, `weaponstay`, `overtime`; `arena "random"`).
+
+| Row | Values (default) | Lever (verified offset at runtime, `matchopts: reflected (0.0.0.10)` line) | Applies |
+|---|---|---|---|
+| Quick match (random map) | action | random map of the pending/current game type; Small maps when 2+ local players or from the menu; never the current map | now (one travel) |
+| Weapons | Default, Random, "<X> only" x12 | `Mutator=WeaponArena?ArenaWeaponPath=` (built M2); Random = a new X (not hammer / redeemer) at each of our travels | on exit |
+| Player weapons at spawn | Default, All weapons | append 9 weapon classes (`StaticLoadClass`) to `AUTGameMode::DefaultInventory` (TArray, grown with `FMemory::Realloc`); Default = original count; greyed with Instagib / a Weapons choice | next spawn |
+| Infinite ammo | Off | `AUTGameMode::bAmmoIsLimited` = false (UTWeapon.cpp: no ammo cost when false and Ammo > 9) | now |
+| Player health | Default (100), 10, 25, 50, 75, 125, 150, 199 | `AUTCharacter::Health` = `HealthMax` = N on each new pawn (PlayerArray -> PS Owner -> `AController::GetPawn`), players and bots | each spawn (current pawns on change) |
+| Self-damage | On | hook `AUTGameMode::ModifyDamage_Implementation`: damage 0 when InstigatedBy == the injured pawn's Controller (momentum kept) | now |
+| Falling damage | On | same hook: damage 0 when DamageType == `UUTDmgType_Fell` | now |
+| God mode | Off, All players, Player 1..4 | `AUTCharacter::bDamageHurtsHealth` = false on that local player's pawn (UT's own `God` cheat field) every tick; true again when off | now |
+| Spawn protection | Default, Off, 1..5, 10 s | `AUTGameState::SpawnProtectionTime` | now |
+| Power-ups | On, Off | hook `AUTGameMode::CheckRelevance_Implementation`: false for `AUTPickupInventory` whose `InventoryType` is a `AUTTimedPowerup` (UDamage, Berserk, Invisibility) or `AUTJumpBoots` (destroyed at BeginPlay) | on exit (map load) |
+| Weapon stay | Default, Off, On | `AUTGameState::bWeaponStay` (bitfield; UTPickupWeapon.cpp reads it at pickup) | now |
+| Low gravity | Off, Low 75 %, Medium 50 %, High 25 % of the map's gravity | exported `AUTGameMode::SetWorldGravity(float)`, original from `AWorldSettings::GetGravityZ` | now |
+| Player speed | 50..200 % by 10 (100) | `AUTCharacter::MaxSpeedPctModifier` on every pawn every tick (overrides UT's speed boosts while not 100 %) | now |
+| Mercy rule (team) | Off, 3, 5, 8, 10, 15, 20, 25, 50 (mode default: CTF 5, else 0) | `?MercyScore=` + `AUTTeamGameMode::MercyScore` write; read back from the running game | now (same game type) / on exit |
+| Overtime | Default, Off, On | `AUTGameMode::bAllowOvertime` (bitfield; UTGameMode.cpp: a tie at the time limit goes to overtime) | now |
+
+Bitfield / native bools header-free: `UBoolProperty` has FieldSize, ByteOffset, ByteMask, FieldMask (uint8 each) at
+**+0x78**, and the shipping `Offset_Internal` is at **+0x50** (not the header's +0x4C; run1 dump); a native bool reads
+`01 00 01 ff`, a bitfield `01 00 01 01`. The plugin finds Offset_Internal by value and checks the four bytes before
+using a bool (`matchopts: bool <name>: offset ... mask ...`), else the row is greyed "not available".
+
+**Parity audit** (reference §4.2 = Quake3e; AQtion = `aqtion-splitscreen/docs/SPLITSCREEN-DESIGN.md` server options):
+
+| Reference / AQtion row | UT4 | Status |
+|---|---|---|
+| Q3 1 Restart round | Restart match | built (M2) |
+| Q3 2 Change map / AQ Next map | Change map, grouped by size | built (sizes new) |
+| Q3 3 Game type | 7 C++ modes | built (M2) |
+| Q3 4 Time limit, 5 Frag / Capture limit | Time limit, Goal score | built (M2; now in DM/TDM/Duel) |
+| Q3 6 Instagib | Instagib mutator | built (M2) |
+| Q3 7 Weapons Default / Random / X only; AQ Weapons presets | Weapons | built (Random new) |
+| Q3 8 Player weapons at spawn; AQ All weapons | Default / All weapons | built (new). "Gauntlet only" ~ Weapons "Impact hammer only" |
+| Q3 9 / AQ Infinite ammo | Infinite ammo | built (new) |
+| Q3 10 / AQ Bots | Bots Auto / Off / 1..15 | built (M2) |
+| Q3 11 / AQ Bot difficulty | Bot skill (8 levels) | built; "Random per bot": no lever (one GameDifficulty) |
+| Q3 12 / AQ Friendly fire | Team damage | built (M2) |
+| Q3 13 Self-damage | Self-damage | built (new, hook) |
+| AQ Falling damage | Falling damage | built (new, hook) |
+| Q3 14 God mode | God mode | built (new) |
+| Q3 15 Player health | Player health | built (new) |
+| Q3 16 Low gravity | Low gravity | built (new) |
+| Q3 17 Power-ups, 18 Quad damage | Power-ups (UDamage is UT's quad) | built (new); no separate UDamage row |
+| Q3 19 Player speed | Player speed (+ Game speed mutator) | built (new) |
+| Q3 20 Weapon respawn; AQ Item / Weapon respawn | Weapon stay | built (new). Respawn *time* is per pickup actor (`AUTPickup::RespawnTime`): no game-wide lever |
+| Q3 21 Respawn time; AQ Respawn delay | Respawn wait, Force respawn | built (M2) |
+| Q3 22 Wave respawns | - | no lever (UT has none outside Blitz's own rounds) |
+| Q3 23 Round time, 24 Max rounds | Time limit (per round in Showdown), Rounds to win | built (M2) via the Time / Goal rows |
+| Q3 25 Sudden death | Overtime | built (new) |
+| Q3 26 Swap roles | - | not applicable (Blitz swaps sides itself) |
+| Q3 27 / AQ Spawn protection | Spawn protection | built (new) |
+| Q3 28 Warmup | - | not built: UT's warmup is the online ready-up (`bRequireReady` / `?ForceWarmup`); a local match has nothing to shorten (`-utsplit_start` readies everyone) |
+| Q3 29 Game volume | - | not built: UT's own Esc > Settings > Audio; the lever (`UUTGameUserSettings::SetSoundClassVolume`) would change P1's saved UT audio settings |
+| Q3 30-33 Reset, Select / Save / Delete settings; AQ Saved settings | same | built (M2; new rows included) |
+| AQ Quick Local Match | Quick match: pause page, Match options, `utsplit.quick`, `-utsplit_quick=1` | built (new) |
+| AQ Weapon bans / Item bans | - | no lever built: per-weapon removal needs `AUTMutator_WeaponReplacement`'s config array (not a URL option); Weapons "X only" and Power-ups Off cover the common cases |
+| AQ Bot chat, joke / humor sounds, announcements, time / frag warnings | - | no verified lever (UT's announcer / taunts are per-player UT settings) |
+| AQ Weapon choice in DM, Weapons / Items carried, Team grenades, Darkmatch, Spectating dead players | - | not applicable (Action Quake rules) |
+| Aim assist | per-player Controls row + host switch (M3) | built, not duplicated here |
 
 ---------------------------------------------------------------------------
 ## 7. Splitscreen settings page (P1; also Start at the main menu if a HUD exists there — §2.2)
