@@ -201,6 +201,6 @@ M3 integration (2026-10-31, Opus executor, on `main`): merged `m3-lan` into `mai
 
 ## Live claims
 
-- `Plugins\UTSplit` = **0.0.0.9** from `main`, built from merge commit 18c21d2 (the later commits only change STATUS
-  and `work/`). Check `Plugins\UTSplit\BUILD-INFO.txt`.
-- No game, SteamVR or scheduled task is running; `build/wt-lan` worktree removed (branch `m3-lan` kept).
+- `build/wt-mo` worktree (branch `m4-matchopts`, 0.0.0.10-mo) waits for the lead's merge; do not remove it before.
+- `Plugins\UTSplit` = main's build again after this round (reinstalled from the main tree; check `BUILD-INFO.txt`).
+- No game or scheduled task left running by this round.
