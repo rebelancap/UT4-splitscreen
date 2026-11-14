@@ -37,3 +37,25 @@ run1 (16:55:34 - 17:03:34, 8 min, killed by the agent; DM-ASDF; NO settings.txt,
       Esc in a standalone match = UT's interactive scoreboard (shot02), not a UT menu: AreMenusOpen stayed 0. The game
       window was never the foreground window (Austin at the desktop), so nothing could be emitted anyway.
   (6) 8 min alive; match in progress until the scoreboard pause (second Esc) at 16:58:32, paused after that.
+
+run3-discarded (17:05): ran the m4-matchopts agent's 0.0.0.10-mo DLL (installed into the same Plugins folder):
+  "unknown command utsplit.cursor"; logs deleted. launch.ps1 now checks BUILD-INFO == VERSION before launching.
+Note: at 17:08 two UT instances started at once; the agent killed pid 16656 believing it was its own run2 - it was the
+  m4-matchopts agent's run (the agent's own run2, pid 35456, ran to its end). run2 was then not repeated (menu detection is covered by run3's start in UT-Entry; Austin at the PC: no synthetic cursor input).
+
+run3 (17:11:07 - 17:14:07, 3 min, killed by the agent; -utsplit_cursor=log = detect only, never emits; TimeLimit 1)
+  UT-Entry main menu at launch: "cursor: idle (UT menu open, but the game window is not the foreground window: nothing
+  is emitted)" -> AreMenusOpen = 1 in UT's main menu. In the match: "no UT menu open" (menus open 0, every 6 s).
+  End of match: InProgress -> WaitingPostMatch (17:12:38) -> MapVoteHappening (17:13:14) and at the same tick
+  "UT menu open, but ... not the foreground window" -> the map vote dialog counts as a UT menu. 0 moves / 0 button
+  events (window never in front; Austin was using the desktop: cursor position changed between status lines).
+  shot02 = post-match screen (engine screenshot has no Slate UI).
+  => Not verified by an agent: the cursor movement and clicks themselves (SendInput reaching Slate). Austin's checklist.
+
+run4 (17:14:28 - 17:16:28, 2 min, killed by the agent; Austin's 0.0.0.9 settings.txt copy; -utsplit_p1=kbm; detect-only)
+  "settings: migrated a pre-0.0.0.10 file: p1_uses "kbm" (the old default) -> "pad"", then the switch wins:
+  "P1 uses keyboard+mouse (pad 0 -> Player 2) (-utsplit_p1 switch)". Pad 0 hold A -> "P2 JOINED: pad 0, ControllerId 1".
+  (5) P2's Start menu: rows "Splitscreen settings (host)" and "Match options (host)" (enabled, selectable), shot02.
+  Austin's settings.txt restored afterwards (sha256 fa363491... = his original).
+
+No Fatal / assertion / render-thread timeout in run1, run3, run4. Longest run: run1 8 min (alive until killed).

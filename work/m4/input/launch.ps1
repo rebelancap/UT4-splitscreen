@@ -9,6 +9,11 @@ $Cmd = Join-Path $Dir 'run.cmd'
 $Saved = Join-Path $env:USERPROFILE 'Documents\UnrealTournament\Saved'
 $Shots = Join-Path $Saved 'Screenshots\WindowsNoEditor'
 if (Get-Process UE4-Win64-Shipping -ErrorAction SilentlyContinue) { throw 'UE4-Win64-Shipping.exe is already running (not ours): wait' }
+# 2026-11-13: another agent's branch build can be installed in the same Plugins dir: refuse to test anything but ours
+$Info = 'C:\Users\austi\Applications\PC\UnrealTournament4\UnrealTournament\UnrealTournament\Plugins\UTSplit\BUILD-INFO.txt'
+$Want = (Get-Content (Join-Path $Here '..\..\..\VERSION') -Raw).Trim()
+$Have = (Get-Content $Info -TotalCount 1).Trim()
+if ($Have -ne "UTSplit $Want") { throw "installed plugin is '$Have', not UTSplit ${Want}: reinstall first" }
 $Before = @{}
 if (Test-Path $Shots) { Get-ChildItem $Shots -Filter *.png | ForEach-Object { $Before[$_.Name] = 1 } }
 $Start = Get-Date
