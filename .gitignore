@@ -8,3 +8,6 @@ work/ghidra/
 *.rep/
 work/ut4-src/
 work/m4/input/austin-saved-backup/
+work/m4/integration/austin-saved-backup/
+work/m4/integration/austin-settings-before.txt
+work/m4/matchopts/austin-saved-backup/

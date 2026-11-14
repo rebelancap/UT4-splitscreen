@@ -1,0 +1,25 @@
+0.0.0.11 integration (main 12b0fbf, merge of m4-matchopts + cursor/matchopts review fixes), 2026-11-13. One windowed
+run (1280x720, -playoffline, -utsplit_cursor=log, -utsplit_quick=1, no -utsplit_p1, no Escape injection), one-shot
+schtasks /it via launch.ps1 (refuses unless the installed BUILD-INFO = VERSION; stops after the last command or 4 min).
+Driver: mkrun.py. Austin's own Saved\UTSplit (backup austin-saved-backup/, gitignored) was used and restored afterwards.
+PNGs/logs stay local (gitignored).
+
+run1 (17:47:58-17:52:02, pid 1036, stopped at 244 s; 35/36 commands ran, the last one is held in the menu by design)
+  startup: "settings: loaded ... (settings_version 0)" -> "migrated a pre-0.0.0.10 file: p1_uses "kbm" -> "pad"" ->
+    "P1 uses pad (pad 0 = Player 1 ...)"; "net: ready; offsets ok"; "matchopts: hooks prepared: ModifyDamage 1,
+    CheckRelevance 1"; cursor ready, detect-only.
+  -utsplit_quick: "DM-Chiller picked from 32 small maps of Deathmatch" -> one travel -> "after travel: new match".
+  shot01 P1 pause page (pad 0 Start): "Quick match (random map)" first row, Resume selected (DM: no Switch team row).
+  shot02 Match options page top ("On leaving: nothing changes", Quick match, Restart, Change map DM-Chiller (now) ...).
+  P2 joins (hold A on pad 1, Guest). utsplit.binds: P2 GameActions NextWeapon=RB PrevWeapon=LB; P1 live mappings
+    "NextWeapon LB -> RB" (pad P1 check).
+  P2 pitch: stick +0.5 for 400 ms -> pitch +15.31; -0.5 -> -15.31 (twice).
+  utsplit.mo set health 50 -> "extras (now): ... health 50"; utsplit.quick (our travel) -> DM-Biohazard-v15, extras
+    re-applied "new match world ... health 50"; every spawn "Health = HealthMax = 50" (12 pawns incl. bots);
+    "pawns: P1 Health 50 HealthMax 50", "P2 Health 50 HealthMax 50". shot04: both views, HUD 50 (P1) and 8 (P2 hit).
+    shot03 = the first map after health 50 was set (existing pawns keep their health until they respawn).
+  disconnect -> main menu: "matchopts: main menu: extras no longer in force (a match from UT's own menu is vanilla)".
+  No fatal / assert / crash in UnrealTournament.log; no render-thread timeout.
+  Cursor: only idle/detect states (never in front: Austin's desktop); no move or button emitted.
+Not run: a match started from UT's own menu after that (vanilla extras), Mercy "Default" in a team mode, the cursor
+fixes' emit paths (need the game window in front).
