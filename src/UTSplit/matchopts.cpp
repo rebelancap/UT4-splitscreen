@@ -321,7 +321,8 @@ bool BoolProp(void* Cls, const wchar_t* Name, int& OutOff, uint8_t& OutMask)
     {
         int Base = Bases[bi];
         uint8_t FS = P[Base], BO = P[Base + 1], BM = P[Base + 2], FM = P[Base + 3];
-        bool Ok = FS >= 1 && FS <= 8 && FS == ES && BO < FS && BM == FM && FM && (FM == 0xFF ? FS == 1 : !(FM & (FM - 1)));
+        // native bool: FieldSize 1, ByteMask 1, FieldMask 0xFF; bitfield: ByteMask == FieldMask = one bit (run1 dump)
+        bool Ok = FS >= 1 && FS <= 8 && FS == ES && BO < FS && FM && (FM == 0xFF ? (FS == 1 && BM == 1) : (BM == FM && !(FM & (FM - 1))));
         if (!Ok) continue;
         if (O_.BoolBase && O_.BoolBase != Base) continue;
         O_.BoolBase = Base;
@@ -946,7 +947,7 @@ void LogWorldExtras(const wchar_t* Why)
     int Mercy = -1; if (pIsChildOf(ClassOf(GM), pClsTeamGM())) Get(GM, O_.Mercy, Mercy);
     UTSplit_Log(L"matchopts: extras (%s): bAmmoIsLimited %d, gravity %.1f, SpawnProtectionTime %.2f, bWeaponStay %d, bAllowOvertime %d, "
                 L"MercyScore %d, DefaultInventory %d: %s; self damage %d, fall damage %d, power-ups %d, god %d, health %d, speed %d%%",
-                Ammo, G, SP, GetBit(GS, O_.WStayOff, O_.WStayMask) ? 1 : 0, GetBit(GM, O_.OvertimeOff, O_.OvertimeMask) ? 1 : 0,
+                Why, Ammo, G, SP, GetBit(GS, O_.WStayOff, O_.WStayMask) ? 1 : 0, GetBit(GM, O_.OvertimeOff, O_.OvertimeMask) ? 1 : 0,
                 Mercy, Inv.Num, InvN, gForce.SelfDmg, gForce.FallDmg, gForce.Powerups, gForce.God, gForce.Health, gForce.PSpeed);
 }
 
