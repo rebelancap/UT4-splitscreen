@@ -1,4 +1,4 @@
-// UTSplit 0.0.0.10 — pad cursor for UT's own menus. See cursor.h and docs/DESIGN.md §2.1.
+// UTSplit 0.0.0.10 (fixes 0.0.0.11) — pad cursor for UT's own menus. See cursor.h and docs/DESIGN.md §2.1.
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -133,11 +133,37 @@ void SendEscape(HWND W)
 
 void ReleaseAll(HWND W)
 {
-    // only while the window is still ours in front; otherwise just forget (never emit into another app)
-    bool Fg = Foreground(W);
-    if (gDownL && Fg) SendButton(W, false, false);
-    if (gDownR && Fg) SendButton(W, true, false);
+    // 0.0.0.11: always send the up for a button we put down, in front or not. A synthetic SendInput LEFTDOWN is
+    // system-wide: skipping its up after a focus loss left the button latched for whatever window was active.
+    if (gDownL) SendButton(W, false, false);
+    if (gDownR) SendButton(W, true, false);
     gDownL = gDownR = false;
+}
+
+// 0.0.0.11: a press is emitted only while the Windows cursor is inside the game window's client area and that point
+// belongs to the game window (not the title bar / close button, another monitor or a window on top).
+bool CursorInGame(HWND W, POINT* At)
+{
+    POINT P = {}; GetCursorPos(&P);
+    if (At) *At = P;
+    if (!W) return false;
+    RECT CR; GetClientRect(W, &CR);
+    POINT C = P; ScreenToClient(W, &C);
+    if (!PtInRect(&CR, C)) return false;
+    HWND H = WindowFromPoint(P);
+    return H && (H == W || GetAncestor(H, GA_ROOT) == W);
+}
+
+void PressButton(HWND W, bool Right)
+{
+    POINT P;
+    if (!CursorInGame(W, &P))
+    {
+        UTSplit_Log(L"cursor: %s click skipped: the cursor (%ld,%ld) is outside the game window's client area",
+                    Right ? L"right" : L"left", P.x, P.y);
+        return;   // no down sent -> no up owed (gDown stays false)
+    }
+    SendButton(W, Right, true);
 }
 
 // 0 active; else why not (logged on change)
@@ -278,8 +304,16 @@ void Cursor_Tick(void* World, float Dt)
             ++gMoves;
         }
     }
-    if ((A || RT) != (gPrevA || gPrevRT)) SendButton(W, false, A || RT);
-    if (LT != gPrevLT) SendButton(W, true, LT);
+    if ((A || RT) != (gPrevA || gPrevRT))
+    {
+        if (A || RT) PressButton(W, false);
+        else if (gDownL) SendButton(W, false, false);   // only release what we pressed (a skipped click owes no up)
+    }
+    if (LT != gPrevLT)
+    {
+        if (LT) PressButton(W, true);
+        else if (gDownR) SendButton(W, true, false);
+    }
     if (B && !gPrevB) SendEscape(W);
     gPrevA = A; gPrevB = B; gPrevRT = RT; gPrevLT = LT;
     if (Ms - gLastPosLogMs >= 500)

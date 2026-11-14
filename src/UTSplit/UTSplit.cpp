@@ -980,6 +980,7 @@ public:
         int R10 = Overlay_Prepare(gHooks, OvHost);   // overlay is optional: a failure only disables it
         Players_WireOverlay();   // M1: overlay <-> players (slot map, leave, hint)
         if (gWantPlayers >= 1) MatchOpts_Init();  // M2 match options page (registers its overlay pages)
+        if (gWantPlayers >= 1) MatchOpts_PrepareHooks(gHooks);   // 0.0.0.10: self/falling damage, power-ups (non-fatal)
         int R12 = gWantPlayers >= 1 ? Settings_PrepareHooks(gHooks) : -1;   // M2: layout hook (UpdateActiveSplitscreenType)
         int R13 = gWantPlayers >= 1 ? Net_PrepareHooks(gHooks) : -1;        // M3: split-join id, child PC binding, leave, logs
         if (gWantPlayers >= 1) { Settings_InitPages(); Controls_Init(); }    // M2: Splitscreen settings, Controls, Buttons pages

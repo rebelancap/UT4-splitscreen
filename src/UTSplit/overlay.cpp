@@ -27,6 +27,7 @@
 #include "players.h"
 #include "profiles.h"
 #include "settings.h"
+#include "matchopts.h"
 
 namespace
 {
@@ -114,7 +115,8 @@ enum EAction { A_None, A_Resume, A_SwitchTeam, A_Suicide, A_LeaveAsk, A_LeaveYes
                A_PickGuest, A_PickProfile, A_PickNew, A_ProfPage, A_ProfSwitch, A_ProfSaveAs, A_ProfDelList,
                A_ProfDelAsk, A_ProfDelYes, A_ProfField,
                // M2 external pages (rows of a provider's page; rows that open one, Arg = page id)
-               A_Ext, A_ExtOpen };
+               A_Ext, A_ExtOpen,
+               A_Quick };   // 0.0.0.10: P1 quick match (matchopts.cpp)
 enum EPage { P_Pause, P_LeaveConfirm, P_EndConfirm, P_Test, P_Picker, P_Keyboard, P_Profile, P_DelList, P_DelConfirm };
 enum EKbPurpose { KB_NewJoin, KB_NewSwitch, KB_SaveAs, KB_Ext };
 
@@ -250,6 +252,15 @@ void BuildPage(int Slot, int PageId, FPage& P)
         _snwprintf_s(P.Title, _countof(P.Title), _TRUNCATE, L"Player %d", Slot);
         void* PC = PCForSlot(Slot);
         bool Team = PC && GetTeamNum(PC) != 255;
+        // 0.0.0.10: with a keyboard+mouse P1 (no pad menu) the lowest joined pad player gets the host pages, labelled "(host)".
+        const bool Host = Slot == Players_HostSlot();
+        const bool SubHost = Host && Slot != 1;
+        if (Host && FindProv(UTS_PAGE_MATCH))   // 0.0.0.11: host's first row; the menu opens on the row after it
+        {
+            const wchar_t* QR = MatchOpts_QuickReason(1);   // asked for P1 on the host's behalf (as Match options below)
+            Add(MakeRow(QR ? RK_Disabled : RK_Action, L"Quick match (random map)", A_Quick,
+                        L"A random map of this game type, same options; restarts now.", QR));
+        }
         if (Team)
         {
             Add(MakeRow(pSwitchTeam ? RK_Action : RK_Disabled, L"Switch team", A_SwitchTeam,
@@ -273,9 +284,6 @@ void BuildPage(int Slot, int PageId, FPage& P)
         else
             Add(MakeRow(RK_Submenu, P.Use(L"Profile: %s", Profiles_SlotName(Slot)), A_ProfPage,
                         L"Switch, save or delete profiles; look and weapon settings."));
-        // 0.0.0.10: with a keyboard+mouse P1 (no pad menu) the lowest joined pad player gets the host pages, labelled "(host)".
-        const bool Host = Slot == Players_HostSlot();
-        const bool SubHost = Host && Slot != 1;
         if (Host)
         {
             if (FindProv(UTS_PAGE_SETTINGS))
@@ -696,6 +704,7 @@ void DoAction(int Slot, const FRow& R)
         break;
     }
     case A_ExtOpen: PushPage(Slot, R.Arg); break;
+    case A_Quick: MatchOpts_Quick(Slot); break;
     case A_Ext:
         if (const FUTSExtProvider* Pv = FindProv(TopPage(Slot)))
             if (Pv->Accept) Pv->Accept(Slot, TopPage(Slot), R.Arg);
@@ -1210,7 +1219,7 @@ bool UTSplit_OverlayKey(int Slot, const wchar_t* Key, bool Pressed)
                 // PostRender hook never draws there, so an opened menu would be invisible and eat the pad. Let UT have it.
                 if (Players_InMenuWorld()) { Log(L"overlay: slot %d Start at the main menu passed to UT (no AUTHUD there)", Slot); return false; }
                 U.Depth = 0;
-                PushPage(Slot, P_Pause);
+                PushPage(Slot, P_Pause, (Slot == Players_HostSlot() && FindProv(UTS_PAGE_MATCH)) ? 1 : 0);   // skip Quick match (host)
                 Log(L"overlay: slot %d menu opened (Start)", Slot);
             }
             U.StartDown = true;
