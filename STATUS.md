@@ -58,8 +58,9 @@ seen since (M3, 0.0.0.10, 0.0.0.10-mo, 0.0.0.11 runs). Next steps 2.
 1. **Austin, pad pass for 0.0.0.11 (about 60 min), ordered by what your first test hit.** Launch with your shortcut
    (`-playoffline`), no other switches. Your settings.txt (still `p1_uses "kbm"` without a version) switches to
    "Player 1 uses: Gamepad" on this first launch, once. If you turned **Invert** on in 0.0.0.9, turn it **off**.
-   - [ ] **Login:** if UT's login / "account expired" dialog appears, use Play Offline; if UT4UU's login or menu items
-     are missing, re-add UT4UU and tell us what you saw.
+   - [ ] **Login:** UT4UU "account expired / Renew" = a stale token for the community master server
+     (master-ut4.timiimit.com): in the login dialog remove the account and re-add it with a fresh code from
+     ut4.timiimit.com ("Get Code"). Editing Engine.ini does not help. `-playoffline` skips the login for local play.
    - [ ] **Pad cursor in UT's menus** (P1's right stick moves the mouse cursor, A or RT = click, LT = right click, B =
      Esc): main menu -> start a game with the pad alone; pre-match lobby "Start"; end-of-match map vote / next-map
      screen; "Play again". Cursor speed row (Splitscreen settings) 50 % / 200 %.
