@@ -368,7 +368,9 @@ static void HookSetPlayerName(void* PS, const FString* Name)
     const wchar_t* N = FStr(*Name);
     int Slot = -1;   // gNames index, -1 = not one of ours
     // URL options lose spaces ("Player 2" arrives as "Player2"): compare without spaces.
-    for (int i = 0; i <= 3; ++i) if (gNames[i][0] && SameIgnoringSpaces(gNames[i], N)) Slot = i;
+    // 0.0.0.19: [0] (Player 1) only for P1's own PlayerState: a LAN guest may well be called "Player 1" too.
+    for (int i = 0; i <= 3; ++i)
+        if (gNames[i][0] && SameIgnoringSpaces(gNames[i], N) && (i > 0 || PS == Profiles_SlotPS(1))) Slot = i;
     int Idx = NameFixFind(PS);
     if (Slot >= 0)
     {
