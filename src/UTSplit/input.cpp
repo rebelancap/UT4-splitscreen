@@ -233,6 +233,10 @@ static int HandleAxis(int Pad, int Key, float Delta, bool Synthetic)
     }
     int Owner = Players_OwnerSlot(Pad);
     if (Owner >= 1 && UTSplit_OverlayAxis(Owner, kNames[Key], Delta)) return 2;
+    // 0.0.0.12 review: at the main menu a pad without a player drives player 1's Splitscreen page (same pads as
+    // HandleKey); its stick goes to the page and not to UT's menu behind it.
+    if (!Owner && !Players_ReservedSlot(Pad) && Players_InMenuWorld() && Players_Enabled() && UTSplit_OverlayIsOpen(1)
+        && UTSplit_OverlayAxis(1, kNames[Key], Delta)) return 2;
     // M3: the right stick of a pad player is ours (aim.cpp turns the PC each frame); UT gets a centred stick, except while
     // UT's own radial menu (weapon wheel / comms / drop) is open: then UT gets the raw value and we do not turn.
     if (Owner >= 1 && (Key == PK_RightX || Key == PK_RightY))

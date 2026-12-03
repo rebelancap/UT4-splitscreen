@@ -1230,6 +1230,7 @@ void HookVPPostRender(void* VC, void* Canvas)
         UTSplit_OverlayOpenMain(L"-utsplit_menu=1");
     }
     if (!gHudCDO && pClsUTHUD && pGetCDO) gHudCDO = pGetCDO(pClsUTHUD(), true);
+    if (!gHudCDO) return;   // no AUTHUD default object for the font: the stand-in block is smaller than an AUTHUD
     *(void**)(gFakeHUD + gOffCanvas) = Canvas;
     gHudFontObj = gHudCDO;
     TickRepeat(1);

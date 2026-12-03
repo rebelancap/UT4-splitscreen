@@ -1,3 +1,6 @@
+## 0.0.0.13
+- Review fixes for 0.0.0.12 (no new features): the left stick of a pad without a player moves the main-menu Splitscreen page (and no longer also UT's menu behind it); the main-menu page is not drawn if UT's HUD defaults are missing (was a memory read past our stand-in); the "Start match" row at the main menu no longer uses a finished match's options.
+
 ## 0.0.0.12
 - **Splitscreen menu at UT's main menu:** Start (or Back+Start) on pad 0 opens a "Splitscreen" page over UT's menu: Quick match (random map), Start match (shows the map / game type it will use), Match options (edits the options of the next match: "Not in a game: they apply to the next one."), Splitscreen settings, Player 1 controls, Profiles (create / delete names before friends join), Close. B closes. With P1 on keyboard + mouse any pad opens it. A pad touched at the main menu shows "Player N: joins in the match (hold A when the game starts)".
 - **Back+Start = your menu** (like our other games): opens that player's menu at once; Player 2-4 still leave by holding it 2 s (a "Keep holding Back+Start to leave" note shows). UT's own pause menu no longer opens from a pad (0.0.0.11 swallowed Start's press but passed its release, and UT opens its menu on the release). Back alone still shows the scoreboard; it closes when Start joins it. Keyboard Esc still opens UT's menu.

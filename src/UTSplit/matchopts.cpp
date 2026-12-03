@@ -1933,6 +1933,7 @@ void MatchOpts_Tick(void* GameInstance, void* World)
     if (World != gMenuSeenWorld && Players_InMenuWorld() && !LiveGM())
     {
         gMenuSeenWorld = World;
+        gLiveOk = false;   // 0.0.0.12 review: no live match here; the main-menu page uses the next match's options
         if (gForceKeepMenu) gForceKeepMenu = false;
         else if (gForceOn && !gTravelNow && !gPostTravel)
         {
