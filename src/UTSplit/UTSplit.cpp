@@ -786,7 +786,7 @@ static bool HookExec(void* This, void* World, const wchar_t* Cmd, void* Ar)
                 if (swscanf_s(Rest + 8, L"%63s %f", K, (unsigned)_countof(K), &V) == 2) Input_InjectKbm(K, V, StartsWithI(Rest, L"minject"));
                 else Log(L"usage: utsplit.kinject <Key> <0|1> | utsplit.minject <MouseX|MouseY> <value>");
             }
-            else if (Net_Exec(Rest) || Input_Exec(Rest) || Players_Exec(Rest) || Overlay_Exec(Rest) || MatchOpts_Exec(Rest) || Settings_Exec(Rest) || Controls_Exec(Rest) || Aim_Exec(Rest) || Cursor_Exec(Rest))
+            else if (Net_Exec(Rest) || Input_Exec(Rest) || Players_Exec(Rest) || Overlay_Exec(Rest) || MatchOpts_Exec(Rest) || Settings_Exec(Rest) || Controls_Exec(Rest) || Aim_Exec(Rest) || Cursor_Exec(Rest) || Profiles_Exec(Rest))
             {
             }
             else

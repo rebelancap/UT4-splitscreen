@@ -727,6 +727,18 @@ static void HookSaveLocalProfile(void* LP)
     P1SaveSwap(LP, false);
 }
 
+// Test driver: utsplit.p1save -> UT's SaveProfileSettings on P1's local player, entered at the export (= through our hook).
+bool Profiles_Exec(const wchar_t* Rest)
+{
+    if (_wcsicmp(Rest, L"p1save") != 0) return false;
+    HMODULE UT = GetModuleHandleW(L"UE4-UnrealTournament-Win64-Shipping.dll");
+    LPVoid_t Entry = UT ? (LPVoid_t)GetProcAddress(UT, "?SaveProfileSettings@UUTLocalPlayer@@UEAAXXZ") : nullptr;
+    void* LP = Players_SlotLP(1);
+    UTSplit_Log(L"profiles: utsplit.p1save: SaveProfileSettings(LP %p)%s", LP, Entry && LP ? L"" : L" not possible");
+    if (Entry && LP) Entry(LP);
+    return true;
+}
+
 int Profiles_PrepareHooks(funchook* Hooks)
 {
     const wchar_t* Core = L"UE4-Core-Win64-Shipping.dll";

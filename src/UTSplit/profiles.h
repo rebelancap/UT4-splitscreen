@@ -88,3 +88,6 @@ int  Profiles_PrepareHooks(funchook* Hooks);       // SaveProfileSettings / Save
 // UT's own restores UT's values.
 void Profiles_Watch(int Slot, void* LP, void* LP0, bool Force);
 void* Profiles_SlotLP(int Slot);                   // M2: the LP last applied to (slots 1..4 since 0.0.0.19), else null
+// Test driver (after "utsplit."): p1save = call UT's exported UUTLocalPlayer::SaveProfileSettings on Player 1's
+// local player (through our hook, as UT's own settings dialog would): writes UT's user_profile_2.local.
+bool Profiles_Exec(const wchar_t* Rest);

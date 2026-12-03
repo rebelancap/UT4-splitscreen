@@ -39,6 +39,42 @@ elif run == "run4":   # fallback path: -utsplit_slatefocus=0 (no proactive focus
     C += ["utsplit.slatekey 1 A 1", "utsplit.slatekey 1 A 0", "utsplit.players"]
     C += ["utsplit.slatekey 3 B 1", "utsplit.slatekey 3 B 0"]   # id 3: its first event takes the fallback too
     extra = "-utsplit_start=1 -utsplit_slatefocus=0"
+elif run == "run5":   # integration (merged 0.0.0.19): P1 Guest profile (migration, name, full Player Settings, FOV, auto switch,
+                      # rebind on live mappings, UT save swap), name marker; regression: census, Slate focus, hint, join, P2 menu.
+                      # P1 = slot 2; no start switch (auto-start countdown).
+    K = lambda k, n=1: X(2, k, n)
+    M += K("Start") + K("A")
+    C += ["utsplit.players", "utsplit.binds", "utsplit.shot"]                 # 01 match, P1 Guest
+    C += K("Start") + ["utsplit.shot"]                                         # 02 P1 menu: Player Settings, Profile: Player 1
+    C += K("Down") + K("A") + ["utsplit.shot"]                                 # 03 full Player Settings page (top)
+    C += K("Up", 4) + K("Left", 2) + ["utsplit.shot"]                          # FOV 100 -> 90; 04 page bottom
+    C += K("Down") + K("Right")                                                # Auto weapon switch flipped
+    C += K("Down") + K("A") + ["utsplit.shot"]                                 # 05 Buttons page
+    C += K("A") + K("Y") + ["utsplit.binds"]                                   # Jump -> Y (live mappings; GameActions unchanged)
+    C += K("B") + K("B") + K("B") + ["utsplit.players"]                        # menus closed
+    C += ["utsplit.p1save"]                                                    # UT save: our auto switch must not leak
+    C += ["utsplit.aimset 1 aim_assist 2", "utsplit.players", "utsplit.shot"]  # 06 name "Player 1 +", no corner glyph
+    C += ["utsplit.slateaxis 1 LX 0.8", "utsplit.slateaxis 1 LX 0", "utsplit.shot"]   # 07 hint "Player 2: hold A to join"
+    C += ["utsplit.slatekey 1 A 1", "utsplit.slatekey 1 A 0", "utsplit.slatekey 1 A 1", "utsplit.slatekey 1 A 0", "utsplit.players"]
+    C += ["utsplit.aimset 2 aim_assist 2", "utsplit.players"]
+    C += ["utsplit.slatekey 1 Start 1", "utsplit.slatekey 1 Start 0", "utsplit.shot"]   # 08 P2 menu: Player Settings, no host rows
+    C += ["utsplit.slatekey 1 B 1", "utsplit.slatekey 1 B 0", "utsplit.shot"]          # 09 split view
+    C += ["utsplit.players", "utsplit.aim"] * 20 + ["utsplit.players"]               # keep running (3+ min)
+elif run == "run6":   # integration: P1 Guest -> UT's own -> Guest; aim-only page on UT's own; corner glyph; P2 suffix
+    K = lambda k, n=1: X(2, k, n)
+    M += K("Start") + K("A")
+    C += ["utsplit.players", "utsplit.binds"]
+    C += K("Start") + K("Down", 2) + K("A") + K("A") + ["utsplit.shot"]       # 01 picker: Guest (you) / UT's own (<name>)
+    C += K("Down") + K("A") + ["utsplit.shot", "utsplit.players", "utsplit.binds"]   # 02 UT's own picked (profile page)
+    C += K("B") + ["utsplit.shot"]                                             # 03 pause: Profile: UT's own
+    C += K("Up") + K("A") + ["utsplit.shot"]                                   # 04 aim-only Player Settings
+    C += K("B") + K("B")
+    C += ["utsplit.aimset 1 aim_assist 2", "utsplit.players", "utsplit.shot"]  # 05 corner glyph (UT's own)
+    C += ["utsplit.slateaxis 1 LX 0.8", "utsplit.slateaxis 1 LX 0"]
+    C += ["utsplit.slatekey 1 A 1", "utsplit.slatekey 1 A 0", "utsplit.slatekey 1 A 1", "utsplit.slatekey 1 A 0"]
+    C += ["utsplit.aimset 2 aim_assist 2", "utsplit.players", "utsplit.shot"]  # 06 P2 joined, assist on: name suffix only
+    C += K("Start") + K("Down", 2) + K("A") + K("A") + K("Up") + K("A")        # back to Guest
+    C += ["utsplit.players", "utsplit.binds"] + K("B") + K("B") + ["utsplit.shot", "utsplit.players"]   # 07 P1 Guest again
 assert all(',' not in c for c in M + C)
 exe = r"C:\Users\austi\Applications\PC\UnrealTournament4\UnrealTournament\Engine\Binaries\Win64"
 line = ("cd /d " + exe + "\r\nstart \"\" UE4-Win64-Shipping.exe UnrealTournament -epicapp=UnrealTournamentDev -epicenv=Prod "
