@@ -2,21 +2,42 @@
 
 ## Current state
 
-**Build 0.0.0.18 on `main`, installed in `Plugins\UTSplit`** (0.0.0.17 + three review fixes, see Last round). New in 0.0.0.17, agent-verified with synthetic input
-(`work/m6/SHOTS.txt`): (1) **main-menu pad input by XInput polling** (UT's Slate menu eats pad events before the viewport
-hooks): Start on any pad opens the Splitscreen page, d-pad / stick / A / B drive it, and a **Slate gate** keeps those
-events from UT's own menu while our page is open; (2) **dynamic Player 1 pad**: the first pad to press Start or A is
-Player 1 whatever its XInput slot (slot 2 -> engine ControllerId 0 via a slot map; P1's pawn walks on slot 2's stick,
-slot 0 joins as P2 with id 2; slot-0-first still behaves as before); (3) non-host menus hide the host rows; the "Player 1
-uses Esc" row is gone; (4) **auto-start**: every match this PC hosts starts by itself after a 5 s "Match starts in N..."
-countdown (Splitscreen settings "Auto-start match: 5 s / 10 s / Off"). Real pads, Steam Input and the Slate gate with a
-real pad are **not** verified (agent windows are never in front; no hands on pads). 0.0.0.16 Game volume and earlier
-features as before.
+**Build 0.0.0.19 on `main`, installed in `Plugins\UTSplit`** (BUILD-INFO "from commit a7503b5"). Round 7 fixes from
+Austin's 0.0.0.18 pad test, agent-verified with Slate-level synthetic input (`work/m7/SHOTS.txt`): (1) **pads 2-4 reach the
+game in a match** (Slate users 1-3 get focus on the game viewport at match start / when players change; any dropped Slate
+pad event of ids 1-3 is refocused and resent), so the join hint, hold-A picker and the joined player's own input work
+through the same path UE's XInput reader uses; a `pads: census` log line at each match start (slot / player / VID:PID /
+Steam); (2) **aim assist reaches real fight distances** (range 3000 UU, bubble radius 100 UU, Standard x0.40 / follow 0.75)
+and `utsplit.aimlog 1` says why there is no target. Everything from 0.0.0.18 as before. Real pads are still not verified
+by an agent (agent windows are never in front; no hands on pads).
 
 **Known problems:** "GameThread timed out waiting for RenderThread" (M2 runs only); run3 of 0.0.0.16 hung right after
 "Current Audio Device ... was removed" (Next steps 3).
 
 ## Last round
+
+2026-12-02 (6), **0.0.0.19** (code baea135, f6d6fd2, 40565f3; runs/SHOTS a7503b5; this STATUS), from Austin's 0.0.0.18 test
+(logs `work/m7/austin-test-0.0.0.18/`): P2 could not join and no join hint showed (zero `input: pad 1` lines); aim assist
+Standard did nothing.
+
+- **Join root cause:** in a match a pad reaches `UGameViewportClient::InputKey` only through Slate:
+  `FSlateApplication::OnControllerButtonPressed(key, id)` routes to the focus path of Slate *user* `id`; UT only puts user 0
+  on the game viewport, so ids 1-3 were dropped inside Slate. Every earlier "P2 joins" proof used `utsplit.hold`/`inject`
+  (straight into InputKey). run1 on 0.0.0.18 reproduced it (`slatekey 1 A` -> no `input: pad 1`; `slatekey 0 X` reaches).
+  Fix (input.cpp): exported `FSlateApplication::SetUserFocusToGameViewport(user, SetDirectly)` for users 1-3 on match up and
+  when the local-player set changes (`Input_XTick`, new `Players_MatchUp()`); the Slate hooks (`HookSlateDown/Up/Axis` ->
+  `SlateInMatch`) detect an id 1-3 event that neither reached our viewport hooks nor was handled by a widget, set that
+  user's focus and resend it, last resort straight into InputKey/InputAxis. run2: hint, picker, P2 JOINED, P2 Start menu,
+  P2 walks, all via Slate; run4 (`-utsplit_slatefocus=0`): the per-event fallback alone also works (pads 1 and 3).
+- **Pad census** (`Input_PadCensus`, `XInputGetCapabilitiesEx` ordinal 108): one line per match start; Valve VID 28DE =
+  Steam virtual pad. This box: four 8BitDo receivers (2DC8:310B/310A), slot 0 has a live, drifting pad.
+- **Aim root cause:** no bug in target search / LoS / slot mapping (P1's model ran on the right pad; run1 showed w 1.00
+  factor 0.45 on an 824 UU bot), but targets beyond 1500 UU were ignored and the bubble was atan(72/d) (2.7 deg at 1500),
+  so most fights never qualified. Now 3000 UU / atan(100/d), Standard x0.40 / follow 0.75 (Low unchanged); aimlog reasons
+  (out of range, deg off vs bubble, no LoS, flick, no pawn, menu, off). run3: assisted frames at 2754-2846 UU.
+- Not exercised: the last-resort direct InputKey path (focus + retry always delivered); real pads.
+
+Previous round (0.0.0.18):
 
 2026-12-02 (5), **0.0.0.18** (code 49fbdbf; run6 driver 062a9fc; this STATUS), three fixes from a Sonnet review of
 8a96719..061b5e1:
@@ -63,6 +84,20 @@ must start without P1 pressing Enter.
   session 0) about 40 min in total.
 
 ## Next steps
+
+0. **Austin, 2-pad pass for 0.0.0.19 (about 20 min).** Launch as you did tonight (Steam or plain shortcut both fine; the
+   log now says which). Keep `Saved\Logs\UTSplit.log` + `UnrealTournament.log` afterwards either way.
+   - [ ] Pad A: Start at the main menu -> Player 1, Quick match, match auto-starts.
+   - [ ] **Pad B (second pad): move its stick or press a button in the match -> "Player 2: hold A to join" at the bottom;
+     hold A ~1 s -> "Player 2 - who's playing?" picker; A -> Player 2 joins (split screen).** Then pad B moves/aims P2, its
+     Start opens the "Player 2" menu, Back+Start held 2 s leaves.
+   - [ ] If pad B does nothing: send the logs. Look for `pads: census (match start)` (how many slots, VID 28DE = Steam's
+     virtual pad) and `slate: pad 1 ...` lines.
+   - [ ] **Aim assist:** P1 Controls -> Aim assist Standard (green "+" top right of your view). Fight bots at normal range
+     with small right-stick movements: the view should slow over an enemy and drag along with a strafing enemy. Too strong /
+     too weak? Say which. Optional: console `utsplit.aimlog 1` logs the assist per frame and "no target: <why>"
+     (`utsplit.aimlog 0` turns it off; it is chatty).
+   - [ ] Carried over: item 1 below where not yet done.
 
 1. **Austin, pad pass for 0.0.0.17 (about 45 min).** Prefer a plain shortcut: `UE4-Win64-Shipping.exe UnrealTournament
    -epicapp=UnrealTournamentDev -epicenv=Prod -EpicPortal` (optional `-playoffline`), not Steam with Steam Input: Steam's
@@ -150,15 +185,12 @@ must start without P1 pressing Enter.
 
 ## Live claims
 
-- **Round 7 in flight (2026-12-02 late):** Opus executor A on `main` (P2 join routing + aim assist, builds/installs 0.0.0.19,
-  launches runs under `work/m7`, task `utsplit-m7`); Opus executor B in a git worktree (P1 profile / "Player Settings"
-  rename / name marker, compile only). Austin's 0.0.0.18 test logs: `work/m7/austin-test-0.0.0.18/` (gitignored copies).
-
-- `Plugins\UTSplit` = **0.0.0.18** (BUILD-INFO "from commit 49fbdbf"; later commits are run driver / STATUS only).
-- Nothing running: run6 instance stopped by launch.ps1 (ours only), scheduled task `utsplit-m6` deleted (query: not
-  found); no SteamVR. `totk.exe` (another agent's) was never touched.
-- `Documents\UnrealTournament\Saved\UTSplit` = Austin's files, unchanged (settings.txt / profiles/_guest.txt hash-equal
-  to `work/m6/austin-saved-backup/`; our matchopts.txt deleted). `Saved\Logs\UTSplit.log` / `UnrealTournament.log` are
-  from run6 (copies in `work/m6/run6/`, gitignored).
-- **Agent coordination rule:** only one agent may install or launch the game at a time; `work/m6/launch.ps1` refuses
+- `Plugins\UTSplit` = **0.0.0.19** (BUILD-INFO "from commit a7503b5"; later commits are STATUS only).
+- Nothing running: run1-run4 instances stopped by `work/m7/launch.ps1` (ours only); scheduled task `utsplit-m7` deleted
+  (query: not found); no SteamVR.
+- `Documents\UnrealTournament\Saved\UTSplit` = Austin's files: settings.txt, profiles/_guest.txt, profiles/_p1.txt,
+  matchopts.txt hash-equal to `work/m7/austin-saved-backup/` (restored after the runs). `Saved\Logs` are from run3 (copies in
+  `work/m7/run3/`, gitignored); Austin's 0.0.0.18 logs are in `work/m7/austin-test-0.0.0.18/`.
+- Another agent works in a separate worktree (overlay / profiles / Controls naming); it adds its own 0.0.0.19 CHANGELOG lines.
+- **Agent coordination rule:** only one agent may install or launch the game at a time; `work/m7/launch.ps1` refuses
   unless BUILD-INFO matches `VERSION` and while any UE4-Win64-Shipping.exe runs.
