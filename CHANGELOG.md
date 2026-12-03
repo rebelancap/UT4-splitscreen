@@ -1,3 +1,9 @@
+## 0.0.0.19
+- **A real second pad can join as Player 2:** in a match UE hands each pad to its own Slate "user", and UT only ever pointed user 0 (Player 1) at the game, so every button and stick of pads 2-4 was dropped before the plugin saw it (no "Player 2: hold A to join" hint, no join). Now users 1-3 are pointed at the game when a match starts and when players join/leave, and any pad event that still gets dropped is re-sent (logged as "slate: pad N ... did not reach the game").
+- The log now gets one "pads: census" line at every match start: per controller slot connected or not, which player it is, vendor/product id (a Steam virtual pad shows as Valve 28DE), and whether Steam / the Steam overlay is running.
+- **Aim assist is noticeable now:** it only worked on enemies within 1500 units and a very narrow cone, so most fights got nothing. Range 1500 -> 3000 units, target bubble 72 -> 100 units wide (about 1.4x wider at any distance), Standard slowdown x0.45 -> x0.40 and follow 0.60 -> 0.75 (Low unchanged). With `utsplit.aimlog 1` the log also says why there is no target ("nearest 3692 UU away", "12 deg off", "no line of sight", "flick", ...).
+- Test drivers: `utsplit.slateaxis`, `utsplit.padcensus`, `utsplit.slatefocus`, `-utsplit_slatefocus=0`.
+
 ## 0.0.0.18
 - Auto-start only on the pre-match screen: a match that was already running when first seen no longer gets a "Match starts in..." countdown or a forced ready-up on its end-of-match screen (one countdown per match, never after it ends).
 - A pad press that makes that pad Player 1 (first Start / A) now reaches the game and is released under the same player, so no button stays stuck down on the pad's old id.

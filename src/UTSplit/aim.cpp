@@ -98,7 +98,7 @@ struct FAimSlot
     int   GateLogged;
     bool  Wheel;
     float LastFactor, LastFollowYaw, LastFollowPitch, LastOff, LastBubble, LastDist;
-    ULONGLONG WhyMs; wchar_t LastWhy[160];   // 0.0.0.19: aimlog "no target" reason
+    ULONGLONG WhyMs; int LastWhyCat;         // 0.0.0.19: aimlog "no target" reason (logged on a new kind of reason, else once a second)
     FTest Test;
 };
 FAimSlot gS[UTS_MAX_SLOTS + 1];
@@ -188,17 +188,18 @@ const float kAssistRadius = 100.f;    // UU around the target's centre: bubble =
 // Best target for this player's view: alive non-teammate AUTCharacter within kAssistRange inside its bubble, line of sight.
 // Why (optional): when there is none, the reason (aimlog "no target: ...").
 void* FindTarget(int Slot, void* PC, const FVec& Cam, const FRot& View, float* OutOff, float* OutBubble, float* OutDist,
-                 float* OutYaw, float* OutPitch, bool NeedLos, bool AnyAngle, bool Dbg = false, wchar_t* Why = nullptr, size_t WhyLen = 0)
+                 float* OutYaw, float* OutPitch, bool NeedLos, bool AnyAngle, bool Dbg = false, wchar_t* Why = nullptr, size_t WhyLen = 0, int* WhyCat = nullptr)
 {
     FAimSlot& S = gS[Slot];
     if (Why && WhyLen) Why[0] = 0;
     void* GS = (gWorld && pGetGS) ? pGetGS(gWorld) : nullptr;
-    if (!GS || oPlayerArray < 0) { if (Why) wcscpy_s(Why, WhyLen, L"no game state"); return nullptr; }
+    if (!GS || oPlayerArray < 0) { if (Why) wcscpy_s(Why, WhyLen, L"no game state"); if (WhyCat) *WhyCat = 1; return nullptr; }
     FArray* PA = (FArray*)((uint8_t*)GS + oPlayerArray);
     if (!PA->Data || PA->Num <= 0 || PA->Num > 128)
     {
         if (Dbg) UTSplit_Log(L"aim: target scan: PlayerArray %d entries", PA->Num);
         if (Why) _snwprintf_s(Why, WhyLen, _TRUNCATE, L"PlayerArray has %d entries", PA->Num);
+        if (WhyCat) *WhyCat = 2;
         return nullptr;
     }
     int NEnemy = 0, NRange = 0, NBubble = 0, NNoLos = 0;
@@ -256,6 +257,7 @@ void* FindTarget(int Slot, void* PC, const FVec& Cam, const FRot& View, float* O
         *OutYaw = Deg(atan2f(D.Y, D.X));
         *OutPitch = Deg(atan2f(D.Z, sqrtf(D.X * D.X + D.Y * D.Y)));
     }
+    if (!Best && WhyCat) *WhyCat = !NEnemy ? 3 : !NRange ? 4 : !NBubble ? 5 : 6;
     if (!Best && Why)
     {
         if (!NEnemy) _snwprintf_s(Why, WhyLen, _TRUNCATE, L"no live enemy pawn (%d player states)", PA->Num);
@@ -333,6 +335,7 @@ void TickSlot(int Slot, float Dt)
     if (fabsf(YawRate) > 300.f || fabsf(PitchRate) > 300.f) S.FlickUntil = Now + 150;
     bool Pawned = pGetPawn(PC) != nullptr;
     wchar_t Why[160] = L"";
+    int WhyCat = !Eff ? 10 : !Pawned ? 11 : Menu ? 12 : Now < S.FlickUntil ? 13 : 0;
     if (!Eff) wcscpy_s(Why, Level ? (Gate == 1 ? L"assist off: not a local game" : Gate == 2 ? L"assist off: host switch" : L"assist not ready")
                                   : L"assist off for this player (Aim assist: Off)");
     else if (!Pawned) wcscpy_s(Why, L"no pawn (dead / spectating)");
@@ -342,7 +345,7 @@ void TickSlot(int Slot, float Dt)
     {
         FVec CL; FRot CR; pViewPoint(PC, &CL, &CR);
         float OffD = 0, Bub = 1, Dist = 0, TY = 0, TP = 0;
-        void* T = FindTarget(Slot, PC, CL, CR, &OffD, &Bub, &Dist, &TY, &TP, true, false, false, gLogMode ? Why : nullptr, _countof(Why));
+        void* T = FindTarget(Slot, PC, CL, CR, &OffD, &Bub, &Dist, &TY, &TP, true, false, false, gLogMode ? Why : nullptr, _countof(Why), &WhyCat);
         float W = 0.f;
         if (T)
         {
@@ -397,10 +400,10 @@ void TickSlot(int Slot, float Dt)
                     Turned ? L"" : L" (no turn)");
     }
     // 0.0.0.19: with aimlog on, say why there is no target (on change, else once a second), so a field log is diagnosable
-    if (gLogMode && !S.Target && Why[0] && (Now - S.WhyMs >= 1000 || wcscmp(Why, S.LastWhy) != 0))
+    if (gLogMode && !S.Target && Why[0] && (Now - S.WhyMs >= 1000 || WhyCat != S.LastWhyCat))
     {
         S.WhyMs = Now;
-        wcscpy_s(S.LastWhy, Why);
+        S.LastWhyCat = WhyCat;
         UTSplit_Log(L"aim: P%d assist lvl %d: no target: %s", Slot, Eff, Why);
     }
 }

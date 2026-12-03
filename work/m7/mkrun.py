@@ -13,7 +13,7 @@ if run == "run1":   # 0.0.0.18 diagnosis: does a Slate pad event for id 1 (no lo
     C += ["utsplit.slatekey 0 X 1", "utsplit.slatekey 0 X 0"]                 # P1's id: expect "input: pad 0 X ..."
     C += ["utsplit.slatekey 1 A 1", "utsplit.slatekey 1 A 0", "utsplit.players"]   # no player on id 1: expect "input: pad 1 A" + picker
     C += ["utsplit.aimset 1 aim_assist 2", "utsplit.aimlog 1", "utsplit.aim"]
-    C += ["utsplit.aimface 1 0.25 1500", "utsplit.aim"] * 12
+    C += ["utsplit.aimface 1 0.25 1500", "utsplit.aim"] * 16
     extra = "-utsplit_start=1"
 elif run == "run2":   # 0.0.0.19: Slate-delivered pad 1 joins (hint, picker, P2), pad census, P2's own id through Slate; analog
     M += P1
@@ -29,8 +29,8 @@ elif run == "run2":   # 0.0.0.19: Slate-delivered pad 1 joins (hint, picker, P2)
 elif run == "run3":   # 0.0.0.19 aim assist on bots: per-frame model with reasons. P1 = slot 2 (this box's slot 0 has a real,
                       # drifting stick that overrides the synthetic right stick of a slot-0 P1, see run1)
     M += X(2, "Start") + X(2, "A")
-    C += ["utsplit.aimset 1 aim_assist 2", "utsplit.aimlog 1", "utsplit.aim"]
-    C += ["utsplit.aimface 1 0.25 1500", "utsplit.aim"] * 14
+    C += ["utsplit.mo set bots 6", "utsplit.hold 2 200 RT", "utsplit.aimset 1 aim_assist 2", "utsplit.aimlog 1", "utsplit.aim"]
+    C += ["utsplit.hold 2 200 RT", "utsplit.aimface 1 0.25 1500", "utsplit.aim"] * 16
     C += ["utsplit.aimlog 0"]
     extra = "-utsplit_start=1"
 elif run == "run4":   # fallback path: -utsplit_slatefocus=0 (no proactive focus): a dropped Slate event of id 1 gets focus + retry
