@@ -1,0 +1,41 @@
+0.0.0.19 runs, 2026-12-02 (round 7: real second pad cannot join; aim assist does nothing). Austin's 0.0.0.18 field logs:
+work/m7/austin-test-0.0.0.18/ (zero "input: pad 1" lines in the whole log; aim assist Standard ON, aimlog off).
+All runs: Austin's Saved\UTSplit (backed up in work/m7/austin-saved-backup/, restored after), -playoffline -nosound
+-utsplit_cursor=log, windowed 1280x720 via work/m7/launch.ps1 (task utsplit-m7), drivers from work/m7/mkrun.py.
+This box: XInput slots 0-3 are 8BitDo receivers (VID 2DC8 PID 310B/310A, census in run2); slot 0 has a real pad whose
+sticks drift/move (LS/RS events on pad 0 in run1 with no command), and the receivers drop to "empty" after a while idle.
+
+run1 (23:30, 0.0.0.18 = Austin's build, diagnosis, log only):
+  utsplit.slatekey 0 X 1/0 (P1's id, FSlateApplication::OnControllerButtonPressed like UE's XInput reader) ->
+    "input: pad 0 Gamepad_FaceButton_Left (X) pressed -> ControllerId 0, owner P1" (reaches InputKey).
+  utsplit.slatekey 1 A 1 (held 3 s) / 0 -> "slate: synthetic ... (id 1) -> 0" and NO "input: pad 1" line, no join, no
+    picker, players unchanged = Austin's bug reproduced: Slate user 1 has no focus path, the event is dropped in Slate.
+  Aim (P1 = slot 0, assist 2, aimlog 1): model works when a bot is close: "assist lvl 2 w 1.00 factor 0.45 follow -9.1,0.0
+    (off 1.9 bubble 5.0 dist 824)"; but aimface scans show bots at 1480 UU (no LoS) and 3692 UU = outside the 1500 UU range,
+    and the bubble at 824 UU was only 5.0 deg (atan(72/d)) -> nothing for typical UT4 fight distances.
+
+run2 (23:38, 0.0.0.19, P1 = slot 0, 4 shots, log): "players: match up" -> "slate: Slate users 1-3 focused on the game
+  viewport (match up)" + "pads: census (match start): slot 0 connected, P1 (engine id 0), type 1 subtype 1 flags 0x10
+  VID 2DC8 PID 310B | slot 1 connected, no player (engine id 1) ... ; Steam running, Steam overlay not loaded in UT".
+  shot01 match, no hint. slateaxis 1 LX 0.8 -> "input: pad 1 Gamepad_LeftX active (0.80) -> ControllerId 1" and
+  "hint[pad 1]: Player 2: hold A to join" (shot02 shows it). slatekey 1 A held -> "join: pad 1 held A 700 ms -> P2
+  reserved; picker open" (shot03 "Player 2 - who's playing?"); A again -> "P2 JOINED: pad 1, ControllerId 1", then
+  "slate: Slate users 1-3 focused ... (local players changed)". slatekey 1 Start (joined id, engine routing) -> P2's menu
+  (shot04: Resume / Controls / Profile: Player 2 / Suicide / Leave game); B closed it. slateaxis 1 LY 1 -> P2 pawn
+  -5481,1150 -> -5090,1150 (walks on Slate analog). slatekey 0 X still reaches P1. No fatal.
+run4 (23:41, -utsplit_slatefocus=0 = no proactive focus, fallback path): slateaxis 1 LX 0.8 -> "slate: pad 1
+  Gamepad_LeftX axis did not reach the game (Slate user 1 has no focus on the game viewport): Slate user focus set to the
+  game viewport -> delivered", hint "Player 2: hold A to join"; slatekey 1 A -> picker; slatekey 3 B -> same fallback line
+  for pad 3 + "hint[pad 3]: Player 3: hold A to join". The last-resort direct InputKey path was never needed (not exercised).
+run3a (23:42, aim, 1 bot on DM-Aerowalk, inconclusive): bot never visible; first no-target logging was per frame on
+  text change (fixed: per reason kind, else 1/s). Example: "aim: P1 assist lvl 2: no target: 1 in range, closest to the
+  crosshair 99.9 deg off (bubble 6.9)".
+run3 (23:47, 0.0.0.19, P1 = slot 2, mo set bots 6, assist Standard, aimlog 1, log only): no-target reasons once a second
+  or on a new kind: "no target: 3 in range, closest to the crosshair 20.7 deg off (bubble 2.4)", "no pawn (dead /
+  spectating)", "aimface: P1 no visible enemy within 3000" (LoS). With a target: 126 frames at w >= 0.5 beyond the old
+  1500 UU range, e.g. "assist lvl 2 w 1.00 factor 0.40 follow 6.6,5.3 (off 0.6 bubble 2.0 dist 2833)" (stick 0.25 = 4.4
+  deg/s base). aimtest ends: 2754 UU target, 1.5 s at stick 0.25: applied yaw 7.11 pitch 1.60 deg (follow dragged the view
+  with the strafing bot incl. pitch, with no pitch input); 2123 UU: yaw 8.30. Austin's own run ("does nothing") matches the
+  old 1500 UU / atan(72/d) limits: no target-search bug, no pad-slot bug (P1's slot 2 pad drove the model). No fatal.
+After the runs: Saved\UTSplit settings.txt, profiles/, matchopts.txt restored from austin-saved-backup (hash-equal);
+  scheduled task utsplit-m7 gone; no UE4-Win64-Shipping.exe running.
