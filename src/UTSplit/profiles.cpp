@@ -724,7 +724,11 @@ static void HookSaveProfile(void* LP)
         return;
     }
     P1SaveSwap(LP, true);
+    if (UTSplit_SlotNameOurs(1) && gBlockedLogs < 40)
+    { ++gBlockedLogs; UTSplit_Log(L"profiles: P1 save: UT's own name \"%s\" goes into UT's profile (not ours)", UTSplit_P1UTName()); }
+    UTSplit_P1Saving(true);   // UT sets PlayerName = GetNickname() first
     pOrigSaveProfile(LP);
+    UTSplit_P1Saving(false);
     P1SaveSwap(LP, false);
 }
 static void HookSaveLocalProfile(void* LP)
@@ -735,7 +739,9 @@ static void HookSaveLocalProfile(void* LP)
         return;
     }
     P1SaveSwap(LP, true);
+    UTSplit_P1Saving(true);
     pOrigSaveLocalProfile(LP);
+    UTSplit_P1Saving(false);
     P1SaveSwap(LP, false);
 }
 

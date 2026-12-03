@@ -323,11 +323,16 @@ static void ApplyPadMode(const wchar_t* When)
 // Names: extra local players get gNames[ControllerId]
 // ---------------------------------------------------------------------------
 // UUTLocalPlayer::GetNickname() const -> FString (feeds ?Name= in ULocalPlayer::SpawnPlayActor)
+// Integration fix: UUTLocalPlayer::SaveProfileSettings does `CurrentProfileSettings->PlayerName = GetNickname()` before it
+// writes user_profile_2.local (and the Epic cloud copy when logged in): while Player 1 saves, GetNickname is UT's own.
+static int gP1Saving = 0;
+void UTSplit_P1Saving(bool Enter) { gP1Saving += Enter ? 1 : -1; if (gP1Saving < 0) gP1Saving = 0; }
+
 static FString* HookGetNickname(const void* This, FString* Ret)
 {
     int Id = (gWantPlayers >= 1 && pGetControllerId) ? pGetControllerId((void*)This) : 0;
     // 0.0.0.19: Player 1 (ControllerId 0) on a Guest / named profile logs in with that name (never on a LAN client)
-    if (gWantPlayers >= 1 && pGetControllerId && Id == 0 && gNames[0][0] && !Net_IsClient())
+    if (gWantPlayers >= 1 && pGetControllerId && Id == 0 && gNames[0][0] && !Net_IsClient() && !gP1Saving)
     {
         SetFString(*Ret, gNames[0]);
         return Ret;

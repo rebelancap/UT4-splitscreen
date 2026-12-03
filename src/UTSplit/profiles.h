@@ -47,6 +47,7 @@ void UTSplit_SetSlotName(int Slot, const wchar_t* Name, void* PlayerState);
 void UTSplit_SetSlotMark(int Slot, bool On, void* PlayerState);
 // 0.0.0.19: slot 1 = Player 1: a name sets P1's shown name (standalone / listen host only); null = back to UT's own name.
 const wchar_t* UTSplit_P1UTName();                 // UT's own login name of Player 1 (original GetNickname), "" = none yet
+void           UTSplit_P1Saving(bool Enter);      // around Player 1's UT profile save: GetNickname gives UT's own name
 bool           UTSplit_SlotNameOurs(int Slot);     // we set that slot's shown name (P2..P4; P1 on Guest / named, not a LAN client)
 
 // ---- Store ----
