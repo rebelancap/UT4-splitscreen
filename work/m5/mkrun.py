@@ -6,7 +6,7 @@ P1 = lambda k, n=1: tap(0, k, n)
 P2 = lambda k, n=1: tap(1, k, n)
 run = sys.argv[1]
 M, C, extra = [], [], ""
-if run == "run1":   # main-menu page, Match options footer, Profiles create/delete, Start match with a changed map; in-match chord
+if run in ("run1", "run1b"):   # run1b: every main-menu shot with showui (a plain Shot is black at the main menu)   # main-menu page, Match options footer, Profiles create/delete, Start match with a changed map; in-match chord
     M += ["utsplit.players", "utsplit.shot", "utsplit.shot showui"]           # 01/02 page opened by -utsplit_menu=1
     M += P1("B") + ["utsplit.cursormenus"] + P1("Start") + ["utsplit.shot"]  # 03 B closed, Start reopened
     M += P1("Down", 2) + P1("A") + P1("Down", 2) + P1("Right") + ["utsplit.shot"]   # 04 Match options, map changed, footer
@@ -24,9 +24,14 @@ if run == "run1":   # main-menu page, Match options footer, Profiles create/dele
     C += ["utsplit.hold 1 300 Back+Start", "utsplit.shot"] + P2("Start")    # 10 P2 menu by chord (Start hints seen meanwhile)
     C += ["utsplit.hold 1 2600 Back+Start", "utsplit.players", "utsplit.cursormenus", "utsplit.shot"]   # P2 leaves; 11
     extra = "-utsplit_menu=1 -utsplit_start=1"
-elif run == "run2":   # Quick match from the main-menu page
-    M += P1("A") 
-    C += ["utsplit.players", "utsplit.shot"]
+    if run == "run1b": M = [c + " showui" if c == "utsplit.shot" else c for c in M]
+elif run == "run2":   # Quick match from the main-menu page; 0.0.0.14 Game volume (multiplier across the travel, row, 100 % = stock)
+    M += ["utsplit.volume"] + P1("A")
+    C += ["utsplit.players", "utsplit.volume", "utsplit.shot"]
+    C += P1("Start") + P1("Down", 4) + P1("A") + ["utsplit.shot"]           # Splitscreen settings: Game volume row (50 %)
+    C += P1("Right") + ["utsplit.volume"] + P1("Left") + ["utsplit.volume"]  # 60 % then back to 50 % (saved)
+    C += P1("B") + P1("Start")
+    C += ["utsplit.volume 100", "utsplit.volume 0", "utsplit.volume 50"]   # 100 % = the engine value untouched
     extra = "-utsplit_menu=1 -utsplit_start=1"
 assert all(',' not in c for c in M + C)
 exe = r"C:\Users\austi\Applications\PC\UnrealTournament4\UnrealTournament\Engine\Binaries\Win64"

@@ -22,9 +22,18 @@ typedef void (*VCVoid_t)(void* VC);
 
 VCVoid_t pOrigUpdateType;   // UUTGameViewportClient::UpdateActiveSplitscreenType (trampoline)
 VCVoid_t pLayoutPlayers;    // UGameViewportClient::LayoutPlayers (UT does not override it)
+// 0.0.0.14 "Game volume": FWindowsPlatformMisc::PumpMessages (Core) sets FApp::VolumeMultiplier every frame (focused 1.0,
+// else FApp::UnfocusedVolumeMultiplier; capstone 2026-12-02, work/rea-m5.md section 4); FActiveSound::UpdateWaveInstances
+// (Engine) and XAudio2 read it. Hook PumpMessages, run it, then scale the value it wrote: UT's saved audio settings are not
+// touched and the engine's unfocused behaviour stays.
+typedef void (*PumpMessages_t)(bool bFromMainLoop);
+PumpMessages_t pOrigPump;
+float* pAppVolume;          // &FApp::VolumeMultiplier (Core data export)
+float gEngineVolume = -1.f; // what the engine wrote last (before our scale)
+float gLoggedVolume = -1.f;
 const size_t OFF_UGVC_ActiveSplitscreenType = 0x78;   // shipped Engine 0x1805673a0 and UT 0x1802b7910 both write [this+0x78]
 
-struct FVals { int TwoSide; int WideBottom; int JoinKey; int HoldMs; int Hint; int Max; int P1Pad; int MenuSize; int AimAllow; int Enabled; int Cursor; };
+struct FVals { int TwoSide; int WideBottom; int JoinKey; int HoldMs; int Hint; int Max; int P1Pad; int MenuSize; int AimAllow; int Enabled; int Cursor; int Volume; };
 FVals gFile, gLive;   // MenuSize = index into kMenuSizes; Enabled = "Splitscreen" (next launch, file only)
 struct FOver { bool TwoSide, WideBottom, JoinKey, HoldMs, Hint, Max, P1Pad, AimAllow; } gOver;
 bool gEnabled = false, gHookOk = false, gMigrated = false;
@@ -47,15 +56,18 @@ const wchar_t* const kOffOnS[] = { L"Off", L"On" };
 const wchar_t* const kEnabled[] = { L"Disabled (next launch)", L"Enabled" };
 const int kCursorPct[] = { 50, 75, 100, 125, 150, 175, 200 };
 const wchar_t* const kCursorNames[] = { L"50 %", L"75 %", L"100 %", L"125 %", L"150 %", L"175 %", L"200 %" };
+const int kNumVol = 16;   // 0.0.0.14 Game volume 0..150 % in steps of 10 (index * 10), default 50 %
+const wchar_t* const kVolNames[kNumVol] = { L"0 %", L"10 %", L"20 %", L"30 %", L"40 %", L"50 %", L"60 %", L"70 %", L"80 %",
+                                            L"90 %", L"100 % (UT's own)", L"110 %", L"120 %", L"130 %", L"140 %", L"150 %" };
 
 // Choice indices shown on the page (rebuilt from gLive each frame)
-int cTwo, cThree, cKey, cHold, cHint, cMax, cP1, cSize, cAim, cEnabled, cCursor;
+int cTwo, cThree, cKey, cHold, cHint, cMax, cP1, cSize, cAim, cEnabled, cCursor, cVolume;
 
 void Defaults(FVals& V)
 {
     // 0.0.0.10: Player 1 uses a gamepad by default (reference §1.3); keyboard + mouse still drive P1 at the same time.
     V.TwoSide = 0; V.WideBottom = 1; V.JoinKey = PK_A; V.HoldMs = 700; V.Hint = 1; V.Max = 4; V.P1Pad = 1;
-    V.MenuSize = 2; V.AimAllow = 1; V.Enabled = 1; V.Cursor = 2;
+    V.MenuSize = 2; V.AimAllow = 1; V.Enabled = 1; V.Cursor = 2; V.Volume = 5;
 }
 int SizeIndex(const wchar_t* Val)
 {
@@ -121,6 +133,7 @@ void Load()
         else if (!_wcsicmp(Kw, L"max_players")) { int V = _wtoi(Val); if (V >= 2 && V <= 4) gFile.Max = V; else Ok = false; }
         else if (!_wcsicmp(Kw, L"p1_uses")) { if (!_wcsicmp(Val, L"pad")) gFile.P1Pad = 1; else if (!_wcsicmp(Val, L"kbm")) { gFile.P1Pad = 0; SawKbm = true; } else Ok = false; }
         else if (!_wcsicmp(Kw, L"cursor_speed")) { int I = CursorIndex(_wtoi(Val)); if (I >= 0) gFile.Cursor = I; else Ok = false; }
+        else if (!_wcsicmp(Kw, L"game_volume")) { int V = _wtoi(Val); if (V >= 0 && V <= 150) gFile.Volume = (V + 5) / 10; else Ok = false; }
         else if (!_wcsicmp(Kw, L"settings_version")) gFileVersion = _wtoi(Val);
         else if (!_wcsicmp(Kw, L"menu_size")) { int I = SizeIndex(Val); if (I >= 0) gFile.MenuSize = I; else Ok = false; }
         else if (!_wcsicmp(Kw, L"aim_assist_allowed")) { if (!_wcsicmp(Val, L"on")) gFile.AimAllow = 1; else if (!_wcsicmp(Val, L"off")) gFile.AimAllow = 0; else Ok = false; }
@@ -148,11 +161,12 @@ void Save()
                  L"// UTSplit splitscreen settings (host). One `keyword \"value\"` per line; command-line switches override them.\r\n"
                  L"two_players \"%s\"\r\nthree_players \"%s\"\r\njoin_button \"%s\"\r\njoin_hold_ms \"%d\"\r\njoin_hint \"%s\"\r\n"
                  L"max_players \"%d\"\r\np1_uses \"%s\"\r\nmenu_size \"%.2f\"\r\naim_assist_allowed \"%s\"\r\nsplitscreen \"%s\"\r\n"
-                 L"cursor_speed \"%d\"\r\nsettings_version \"2\"\r\n",
+                 L"cursor_speed \"%d\"\r\ngame_volume \"%d\"\r\nsettings_version \"2\"\r\n",
                  gFile.TwoSide ? L"side_by_side" : L"top_bottom", gFile.WideBottom ? L"wide_bottom" : L"wide_top",
                  Input_KeyLabel(gFile.JoinKey), gFile.HoldMs, HintW[gFile.Hint < 0 || gFile.Hint > 2 ? 1 : gFile.Hint], gFile.Max,
                  gFile.P1Pad ? L"pad" : L"kbm", kMenuSizes[gFile.MenuSize], gFile.AimAllow ? L"on" : L"off",
-                 gFile.Enabled ? L"enabled" : L"disabled", kCursorPct[(gFile.Cursor >= 0 && gFile.Cursor < 7) ? gFile.Cursor : 2]);
+                 gFile.Enabled ? L"enabled" : L"disabled", kCursorPct[(gFile.Cursor >= 0 && gFile.Cursor < 7) ? gFile.Cursor : 2],
+                 (gFile.Volume >= 0 && gFile.Volume < kNumVol ? gFile.Volume : 5) * 10);
     char Raw[4096];
     int N = WideCharToMultiByte(CP_UTF8, 0, T, (int)wcslen(T), Raw, sizeof(Raw), nullptr, nullptr);
     wchar_t Tmp[MAX_PATH * 2 + 8];
@@ -199,6 +213,23 @@ void HookUpdateType(void* VC)
     }
 }
 
+float VolumeScale() { return (gLive.Volume >= 0 && gLive.Volume < kNumVol ? gLive.Volume : 5) / 10.f; }
+
+// FWindowsPlatformMisc::PumpMessages(bool): the engine writes FApp::VolumeMultiplier in it every frame; scale it after.
+void HookPump(bool bFromMainLoop)
+{
+    pOrigPump(bFromMainLoop);
+    if (!pAppVolume || !gEnabled) return;
+    const float Engine = *pAppVolume;
+    const float Scale = VolumeScale();
+    if (Scale != 1.f) *pAppVolume = Engine * Scale;
+    if (Engine != gEngineVolume || *pAppVolume != gLoggedVolume)
+    {
+        UTSplit_Log(L"volume: engine FApp::VolumeMultiplier %.3f x Game volume %d %% -> %.3f", Engine, (int)(Scale * 100.f + 0.5f), *pAppVolume);
+        gEngineVolume = Engine; gLoggedVolume = *pAppVolume;
+    }
+}
+
 // ---- page ----
 enum { SA_Field = 1, SA_Guest, SA_P1Profile };
 
@@ -210,8 +241,11 @@ void Build(int Slot, int Page, FUTSExtPage& O)
     if (Slot != 1) wcscpy_s(O.Title, L"Splitscreen settings (host)");   // 0.0.0.10: a keyboard+mouse P1 has no pad menu
     cTwo = gLive.TwoSide; cThree = gLive.WideBottom; cKey = KeyIndex(gLive.JoinKey); cHold = HoldIndex(gLive.HoldMs);
     cHint = gLive.Hint; cMax = gLive.Max - 2; cP1 = gFile.P1Pad; cSize = gLive.MenuSize; cAim = gLive.AimAllow; cEnabled = gFile.Enabled;
-    cCursor = gLive.Cursor;
-    FUTSExtRow* R = &UTSplit_ExtAdd(O, UTS_EXT_CHOICE, SA_Field, L"Two players", L"How two views share the screen.");
+    cCursor = gLive.Cursor; cVolume = gLive.Volume;
+    FUTSExtRow* R = &UTSplit_ExtAdd(O, UTS_EXT_CHOICE, SA_Field, L"Game volume",
+                                    pAppVolume ? L"Loudness of the whole game; 100 % = UT's own volume settings." : L"Not available in this build.");
+    R->Choices = kVolNames; R->NumChoices = kNumVol; R->ChoiceVal = &cVolume;
+    R = &UTSplit_ExtAdd(O, UTS_EXT_CHOICE, SA_Field, L"Two players", L"How two views share the screen.");
     R->Choices = kTwo; R->NumChoices = 2; R->ChoiceVal = &cTwo;
     R = &UTSplit_ExtAdd(O, UTS_EXT_CHOICE, SA_Field, L"Three players", L"Which row holds the full-width view (top: player 1).");
     R->Choices = kThree; R->NumChoices = 2; R->ChoiceVal = &cThree;
@@ -262,7 +296,7 @@ void Change(int Slot, int Page, int RowId, int Dir)
     if (Slot != Players_HostSlot()) return;
     FVals Old = gLive;
     gLive.TwoSide = cTwo; gLive.WideBottom = cThree; gLive.JoinKey = kJoinKeys[cKey]; gLive.HoldMs = kHolds[cHold];
-    gLive.Hint = cHint; gLive.Max = cMax + 2; gLive.MenuSize = cSize; gLive.AimAllow = cAim; gLive.Cursor = cCursor;
+    gLive.Hint = cHint; gLive.Max = cMax + 2; gLive.MenuSize = cSize; gLive.AimAllow = cAim; gLive.Cursor = cCursor; gLive.Volume = cVolume;
     // an edited value is saved and no longer overridden by the command line
     if (Old.TwoSide != gLive.TwoSide) { gFile.TwoSide = gLive.TwoSide; gOver.TwoSide = false; }
     if (Old.WideBottom != gLive.WideBottom) { gFile.WideBottom = gLive.WideBottom; gOver.WideBottom = false; }
@@ -272,6 +306,7 @@ void Change(int Slot, int Page, int RowId, int Dir)
     if (Old.Max != gLive.Max) { gFile.Max = gLive.Max; gOver.Max = false; }
     if (Old.MenuSize != gLive.MenuSize) gFile.MenuSize = gLive.MenuSize;
     if (Old.Cursor != gLive.Cursor) gFile.Cursor = gLive.Cursor;
+    if (Old.Volume != gLive.Volume) { gFile.Volume = gLive.Volume; UTSplit_Log(L"settings: Game volume -> %d %%", gLive.Volume * 10); }
     if (Old.AimAllow != gLive.AimAllow) { gFile.AimAllow = gLive.AimAllow; gOver.AimAllow = false; }
     if (gFile.Enabled != cEnabled)
     {
@@ -352,6 +387,15 @@ int Settings_PrepareHooks(funchook* Hooks)
     HMODULE Eng = GetModuleHandleW(L"UE4-Engine-Win64-Shipping.dll");
     pOrigUpdateType = UT ? (VCVoid_t)GetProcAddress(UT, "?UpdateActiveSplitscreenType@UUTGameViewportClient@@UEAAXXZ") : nullptr;
     pLayoutPlayers = Eng ? (VCVoid_t)GetProcAddress(Eng, "?LayoutPlayers@UGameViewportClient@@UEAAXXZ") : nullptr;
+    {
+        HMODULE Core = GetModuleHandleW(L"UE4-Core-Win64-Shipping.dll");
+        pOrigPump = Core ? (PumpMessages_t)GetProcAddress(Core, "?PumpMessages@FWindowsPlatformMisc@@SAX_N@Z") : nullptr;
+        float* Vol = Core ? (float*)GetProcAddress(Core, "?VolumeMultiplier@FApp@@0MA") : nullptr;
+        int RP = (pOrigPump && Vol) ? funchook_prepare(Hooks, (void**)&pOrigPump, (void*)&HookPump) : -1;
+        pAppVolume = RP == 0 ? Vol : nullptr;
+        UTSplit_Log(L"settings: Game volume: PumpMessages hook %d, FApp::VolumeMultiplier %p (now %.3f) -> %s; game volume %d %%", RP, Vol,
+                    Vol ? *Vol : -1.f, pAppVolume ? L"ready" : L"OFF", gLive.Volume * 10);
+    }
     if (!pOrigUpdateType || !pLayoutPlayers) { UTSplit_Log(L"settings: MISSING UpdateActiveSplitscreenType %p / LayoutPlayers %p; layout rows off", pOrigUpdateType, pLayoutPlayers); return -1; }
     int R = funchook_prepare(Hooks, (void**)&pOrigUpdateType, (void*)&HookUpdateType);
     gHookOk = R == 0;
@@ -376,6 +420,13 @@ bool Settings_TwoPlayerSideBySide() { return gEnabled && gLive.TwoSide != 0; }
 
 bool Settings_Exec(const wchar_t* Rest)
 {
+    if (!_wcsnicmp(Rest, L"volume", 6))   // 0.0.0.14 test driver: utsplit.volume [0..150] (live only, not saved)
+    {
+        if (Rest[6] == L' ') { int V = _wtoi(Rest + 7); if (V >= 0 && V <= 150) gLive.Volume = (V + 5) / 10; }
+        UTSplit_Log(L"volume: Game volume %d %% (file %d %%); FApp::VolumeMultiplier now %.3f (engine wrote %.3f)", gLive.Volume * 10,
+                    gFile.Volume * 10, pAppVolume ? *pAppVolume : -1.f, gEngineVolume);
+        return true;
+    }
     if (_wcsnicmp(Rest, L"settings", 8) != 0) return false;
     void* VC = UTSplit_ViewportClient();
     UTSplit_Log(L"settings: two %s, three %s, join %s %d ms, hint %d, max %d, P1 next launch %s; ActiveSplitscreenType %d",
