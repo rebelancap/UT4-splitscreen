@@ -860,6 +860,7 @@ void UTSplit_SetSlotMark(int Slot, bool On, void* PlayerState)
 {
     if (Slot < 1 || Slot > 4 || gNameMark[Slot - 1] == On) return;
     if (Slot == 1 && On && !UTSplit_SlotNameOurs(1)) return;   // UT's own / LAN client: the overlay draws the corner "+" instead
+    if (Slot == 1 && !PlayerState) return;   // no PlayerState yet (travel): not recorded; the per-frame call applies it once one exists
     gNameMark[Slot - 1] = On;
     Log(L"name: P%d aim assist marker %s", Slot, On ? L"on (\" +\")" : L"off");
     if (Slot == 1 && !gBaseNames[0][0]) return;
