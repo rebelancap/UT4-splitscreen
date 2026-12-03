@@ -52,6 +52,7 @@ need it), Slate/UMG widgets, rebuilding UT with its source.
 | `?InputKey@UGameViewportClient@@UEAA_NPEAVFViewport@@HUFKey@@W4EInputEvent@@M_N@Z` | every key with ControllerId before routing: join gesture, leave gesture, menu navigation, swallow while a player's menu is open | engine class; UT does not override it (export table has no `InputKey@UUTGameViewportClient`) |
 | `?InputAxis@UGameViewportClient@@UEAA_NPEAVFViewport@@HUFKey@@MMH_N@Z` | stick axes per ControllerId: aim-feel rewrite (M3), menu cursor/repeat, phantom-pad detection | same |
 | `?PostRender@AUTHUD@@UEAAXXZ` | draw our overlay on that player's canvas after UT's HUD | UT4UU hooks `DrawHUD`, not `PostRender`; `AHUD::PostRender` sets up `Canvas` then calls `DrawHUD` — our hook runs the original first, then draws on `this->Canvas` (field offset, §1.5) |
+| `?PostRender@UUTGameViewportClient@@UEAAXPEAVUCanvas@@@Z` | 0.0.0.12: draw player 1's overlay at UT's main menu (no AUTHUD there) | after the original; menu world only, and only when AUTHUD::PostRender did not draw slot 1 that frame (§4.6) |
 | `?UpdateActiveSplitscreenType@UUTGameViewportClient@@UEAAXXZ` | "Two players: top/bottom vs side by side"; 3-player favour top/bottom | after original, overwrite `ActiveSplitscreenType` (§8) |
 | `?PlayerAdded@UUTLocalPlayer@@UEAAXPEAVUGameViewportClient@@H@Z` | give P2..P4 a profile object before anything reads it (§3.3) | UNVERIFIED that this is exported; else hook `?PlayerAdded@ULocalPlayer@@` in Engine and test `IsA(UUTLocalPlayer)` |
 | `?GetProfileSettings@UUTLocalPlayer@@UEAAPEAVUUTProfileSettings@@XZ` | fallback only: return P1's profile when ours is null | virtual, exported; use only if §3.3 fails |
@@ -109,6 +110,9 @@ struct SplitState { SplitPlayer P[5]; SplitSettings Host; MatchOptions Srv; }
 | `UProperty::Offset_Internal` (shipping) / `UBoolProperty` FieldSize, ByteOffset, ByteMask, FieldMask (uint8 x4) | +0x50 / +0x78..+0x7B | 0.0.0.10-mo run1 dump (header says +0x4C); native bool `01 00 01 ff`, bitfield `01 00 01 01`; checked at startup per bool (`matchopts: bool ...`) |
 | `FAssetData::TagsAndValues` TMap: data / Num / inline bits / heap bits / NumBits; element stride 0x20 (FName +0, FString +8) | +0x00 / +0x08 / +0x10 / +0x20 / +0x28 | 0.0.0.10-mo: 4.15 SparseArray/BitArray/Set.h; run1 table of 129 maps (§6.5) |
 | 0.0.0.10 reflected (logged): AUTGameMode bAmmoIsLimited / DefaultInventory / bAllowOvertime (bit 0x01), AUTTeamGameMode MercyScore, AUTGameState SpawnProtectionTime / bWeaponStay (bit 0x01) / PlayerArray, AUTCharacter Owner / Controller / Health / HealthMax / bDamageHurtsHealth / MaxSpeedPctModifier, AUTPickupInventory InventoryType | 0x699 / 0x688 / 0x5c4, 0x95c, 0x460 / 0x450 / 0x3a0, 0x98 / 0x3c0 / 0x914 / 0x91c / 0x924 / 0xf08, 0x588 | FindPropertyByName at runtime (not hard-coded); runB applies each (§6.6) |
+
+| 0.0.0.12: `AHUD::Canvas` is the only field `AHUD::DrawRect/DrawText/DrawLine/GetTextSize` read | +0x3d0 (`__PPO__Canvas`) | capstone over the exports @0x180587dd0 / 0x180587e80 / 0x180587800 / 0x18059eae0 + `IsCanvasValid_WarnIfNot` @0x1805a7770 (`work/rea-m5.md` §2): the main-menu path draws through a zeroed stand-in block with only +0x3d0 set |
+| 0.0.0.12: `AUTHUD` font fields (read by `GetFontFromSizeIndex` @0x1802daa40, e.g. +0x508 = size 3) | called on the AUTHUD class default object | fonts set in AUTHUD's constructor (UTHUD.cpp:56-59) |
 
 Rule: prefer an exported getter; where only a field exists, prefer the
 `__PPO__<Field>` export (UT builds export these for reflected properties);
@@ -197,6 +201,13 @@ Ghidra last.
   first-launch hint (log a line instead).
 
 ### 2.3 Leaving
+- **0.0.0.12 chord:** Back+Start (Start pressed while Back is held) opens that player's menu at once (an open menu stays
+  open, no toggle) — P1 too (P1 cannot leave, so for P1 it is only the menu). P2..P4 keep holding it 2 s to leave; the
+  menu shows the note "Keep holding Back+Start to leave (2 s)" (cleared on an early release). Logged as `chord: pad N (PN)
+  Back+Start -> PN's menu ...`. **A release follows its press** (input.cpp): UT binds ShowMenu on IE_Released, so a
+  swallowed Start press has its release swallowed too (0.0.0.11 passed it and UT's pause menu opened); a press that
+  reached UT gets its release. Back alone = UT's ShowScores (passed); when Start joins it, UTSplit hands UT a Back
+  release at once (`Input_ReleaseToGame`, the original InputKey) and swallows the real one. Keyboard Esc is never ours.
 - Hold Back+Start (`Gamepad_Special_Left` + `Gamepad_Special_Right`) 2000 ms
   or pause row "Leave game" → confirm page → `RemoveLocalPlayer(LP)`
   (exported). The engine destroys the PC (the game mode sees a Logout) and
@@ -395,6 +406,17 @@ Everything draws in the owning player's canvas (per-viewport canvas is
 set by the engine before `PostRender`), so cell maths are only needed for
 the reserved-slot picker and the join hint (both drawn by P1's HUD).
 
+### 4.6 Second draw path: the main menu (0.0.0.12)
+UT-Entry runs `AUTMenuGameMode` with the engine AHUD, so the AUTHUD hook never draws there. `UGameViewportClient::Draw`
+calls the virtual `PostRender(DebugCanvasObject)` once per frame after the HUD loop (GameViewportClient.cpp:1293), with
+the whole-window canvas; UT overrides it (`UUTGameViewportClient::PostRender`, exported). UTSplit hooks that override,
+runs the original, and in the menu world (and only if AUTHUD did not draw slot 1 that frame) draws player 1's overlay
+(`DrawSlot(…, 1)`: menu, notes, join hint) with the same AHUD primitives through a zeroed stand-in "HUD" block whose
+Canvas slot (+0x3d0) is set to that canvas for the call (§1.5: those four functions read nothing else) and UT's
+SmallFont from the AUTHUD class default object. Our drawing goes into the game viewport, so UT's Slate menus are drawn
+on top of it where they overlap. `-utsplit_menu=1` opens the page ~2 s after the menu is up (test driver);
+`utsplit.menu` opens it from the console.
+
 ---------------------------------------------------------------------------
 ## 5. Pause menu (reference §3, pruned)
 
@@ -422,6 +444,19 @@ keeps UT's own menu. Page "Player N" rows, in order:
    runs per player).
 9. P1: **End game >** (confirm → `open UT-Entry`); others: **Leave game >**
    (confirm → `RemoveLocalPlayer`).
+
+### 5.2 Main-menu "Splitscreen" page (0.0.0.12, reference §3.4 "Start at the main menu", §4, §5)
+Start (or Back+Start) on pad 0 at UT's main menu (pad mode; with a keyboard+mouse P1 any pad, since no pad has a player
+there) opens player 1's page in a centred panel (Menu size applies); Start / B / "Close" close it; while it is open the
+pad is swallowed (press and release) and the pad cursor is off (cursor.cpp: our P1 overlay open). Rows:
+Quick match (random map) (`MatchOpts_Quick`, small maps), Start match (value = the pending "<map>, <game type>"; one travel
+with the pending options: the Match options page's pending set, else `matchopts.txt`, else defaults; a map that does not
+fit the game type falls back to its first map), Match options > (the §6 page in "next match" mode: first line and an
+extra footer "Not in a game: they apply to the next one.", Restart becomes "Start match", nothing applies now, leaving it
+saves matchopts.txt; the extras go into force with the travel), Splitscreen settings >, Player 1 controls > (pad P1 only),
+Profiles > (list + New profile… (keyboard; from the Guest defaults) + Delete a profile…), Close. The page closes itself
+when the world leaves the main menu. Join at the main menu stays impossible (§2.2): a pad touched there gets the hint
+"Player N: joins in the match (hold A when the game starts)" (join hint mode != Off).
 
 ### 5.3 Controls / Buttons pages (M2)
 Rows per reference §3.2 with the feel settings from §9; Buttons page: one
@@ -630,7 +665,7 @@ using a bool (`matchopts: bool <name>: offset ... mask ...`), else the row is gr
 | Aim assist | per-player Controls row + host switch (M3) | built, not duplicated here |
 
 ---------------------------------------------------------------------------
-## 7. Splitscreen settings page (P1; also Start at the main menu if a HUD exists there — §2.2)
+## 7. Splitscreen settings page (P1; at the main menu from the Splitscreen page, §5.2)
 
 | Row | Values | Default | Mechanism |
 |---|---|---|---|

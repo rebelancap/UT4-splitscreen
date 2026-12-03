@@ -357,6 +357,13 @@ bool Cursor_Exec(const wchar_t* Rest)
         UTSplit_Log(L"cursorbtn: %s at %ld,%ld; %s", B, P.x, P.y, WhyText(gWhyLogged));
         return true;
     }
+    if (!_wcsicmp(A, L"menus"))   // 0.0.0.12: utsplit.cursormenus = UUTLocalPlayer::AreMenusOpen on P1 now (test evidence)
+    {
+        void* LP = Players_SlotLP(1);
+        bool Open = LP && pAreMenusOpen && pAreMenusOpen(LP);
+        UTSplit_Log(L"menus: UT AreMenusOpen(P1) = %d; our P1 overlay open %d", Open ? 1 : 0, UTSplit_OverlayIsOpen(1) ? 1 : 0);
+        return true;
+    }
     if (!_wcsnicmp(A, L"to ", 3))
     {
         float FX = 0, FY = 0;

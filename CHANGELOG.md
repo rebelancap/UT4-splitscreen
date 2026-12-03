@@ -1,3 +1,10 @@
+## 0.0.0.12
+- **Splitscreen menu at UT's main menu:** Start (or Back+Start) on pad 0 opens a "Splitscreen" page over UT's menu: Quick match (random map), Start match (shows the map / game type it will use), Match options (edits the options of the next match: "Not in a game: they apply to the next one."), Splitscreen settings, Player 1 controls, Profiles (create / delete names before friends join), Close. B closes. With P1 on keyboard + mouse any pad opens it. A pad touched at the main menu shows "Player N: joins in the match (hold A when the game starts)".
+- **Back+Start = your menu** (like our other games): opens that player's menu at once; Player 2-4 still leave by holding it 2 s (a "Keep holding Back+Start to leave" note shows). UT's own pause menu no longer opens from a pad (0.0.0.11 swallowed Start's press but passed its release, and UT opens its menu on the release). Back alone still shows the scoreboard; it closes when Start joins it. Keyboard Esc still opens UT's menu.
+- Start hint: the first time each pad player spawns, a 5 s note "Start: your menu | Back+Start: your menu (hold 2 s to leave)" (off with Join hint Off).
+- UT4UU login: no code change; use UT4UU's own "Toggle Default" in its login dialog (STATUS).
+- Test drivers: `-utsplit_menu=1` (opens the main-menu page), `utsplit.menu`, `utsplit.shot showui`, `utsplit.cursormenus`.
+
 ## 0.0.0.11
 - Pad look up/down was inverted with Invert off (the engine hands the right stick's Y to the game negated; 0.0.0.9 did not undo that). Fixed: stick up looks up. **If you turned Invert on to fix 0.0.0.9, turn it off again** (Controls or Profile page; Guest defaults too).
 - Shoulder buttons: RB = next weapon, LB = previous weapon for pad players (UT's own pad layout has them the other way round). Applies to players without their own button table, to "Reset buttons", and to P1 on a pad (live only; your UT profile is not changed). A saved custom table is kept.
