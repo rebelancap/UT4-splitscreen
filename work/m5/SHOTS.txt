@@ -23,3 +23,19 @@ run2 (18:13, build 0.0.0.14): INVALID as a Quick-match test: a real pad 0 (a per
 vol-nullrhi (18:20, 0.0.0.15, -nullrhi -nosound, session 0, log only): hook ready; startup 1.000 x 50 % -> 0.500; engine
   wrote once at startup (unfocused: 0.000) and never again in 30 s at the menu (no per-frame overwrite, no compounding);
   utsplit.volume 100/0/150/50 accepted.
+
+0.0.0.16 runs, 2026-12-02 (Game volume rework: never read back; Game volume x (in front ? 1.0 : unfocused) every frame).
+run3 (18:28, plain, sound on): DISTURBED / incomplete. Agent-launched windows are never the foreground window (all runs
+  since run1 log "not the foreground window"), so the lever correctly wrote 50 % x unfocused 0.000 = 0.000 (= stock:
+  the engine writes 0 in the background too). Quick match from the main-menu page: "DM-Unsaved picked from 32 small maps
+  of Deathmatch" -> open DM-Unsaved?Game=...UTDMGameMode... -> match up, P1 spawned. At 18:29:09 UT logged
+  "LogAudio:Warning: Current Audio Device ... was removed. Shutting down audio device." (totk.exe restarted at the same
+  time) and the game hung (log stops; killed at 244 s). No in-match commands ran. No non-synthetic pad events.
+run3b (19:22, -utsplit_volfront=1 -nosound: treat the window as in front; silent for whoever is at the PC):
+  startup "Game volume 50 % x in front 1.000 -> FApp::VolumeMultiplier 0.500" (plugin load, before the first map/sound);
+  Quick match from the page: "DM-Chiller picked from 32 small maps of Deathmatch" -> open DM-Chiller...; in the match
+  0.500; utsplit.volume 100 -> 1.000, utsplit.volume 50 -> 0.500; utsplit.quick (match -> match travel) ->
+  DM-EraseV2_ELIM_VERSION (any size: 1 player); 34 samples over 19:24:25-19:25:46 all 0.500. Only 3 "volume (" change
+  lines in the whole run (startup, 100, 50): no decay, no drift, across 2 travels and ~2.8 min of matches.
+  shot01 in DM-Chiller; shot02 scoreboard after an accidental Suicide ("Down 4" on P1's page lands on Suicide: disabled
+  rows are skipped). No non-synthetic pad events.
