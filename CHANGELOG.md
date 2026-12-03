@@ -1,3 +1,9 @@
+## 0.0.0.15
+- Game volume fix: 0.0.0.14 scaled the volume again on every engine message pump that had not reset it, so the game went silent within a second of starting. Now it scales only after the engine has written its own value (startup, loading) and applies a menu change at once.
+
+## 0.0.0.14
+- **Game volume** (Splitscreen settings, first row): 0-150 % in steps of 10, **default 50 %** (UT4 was too loud). Changes the loudness of the whole game at once and is saved in `settings.txt` (`game_volume`); 100 % = UT's own volume. UT's own audio settings are not changed; the game still goes quiet in the background as before. Console: `utsplit.volume [0..150]` (this run only).
+
 ## 0.0.0.13
 - Review fixes for 0.0.0.12 (no new features): the left stick of a pad without a player moves the main-menu Splitscreen page (and no longer also UT's menu behind it); the main-menu page is not drawn if UT's HUD defaults are missing (was a memory read past our stand-in); the "Start match" row at the main menu no longer uses a finished match's options.
 

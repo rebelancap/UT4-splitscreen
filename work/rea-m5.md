@@ -51,3 +51,17 @@ quicker than a fresh Ghidra import of the 28 MB engine DLL, same evidence: exact
 - Decision: **no plugin auto-login** (calling the exported `LoginOnline` with an Engine.ini token would bypass UT4UU's
   account store, could race its dialog and rotate a refresh token it relies on). Austin's fix = UT4UU's own
   "Toggle Default" (STATUS checklist).
+
+## 4. Game volume lever (0.0.0.14, capstone over the shipped DLLs, read-only)
+
+- `FApp::VolumeMultiplier` is a Core data export (`?VolumeMultiplier@FApp@@0MA`, Core RVA 0x2d9f94); also exported:
+  `Get/SetVolumeMultiplier`, `Get/SetUnfocusedVolumeMultiplier`.
+- Readers (import of the data symbol): Engine `FActiveSound::UpdateWaveInstances` +0x1e5 (`movss xmm6,[VolumeMultiplier]` ...
+  `mulss` into the wave volume) and UE4-XAudio2 @0x18000f677 (compares it to 0). No module other than Core writes it;
+  nothing imports `SetVolumeMultiplier`.
+- Writer: Core `FWindowsPlatformMisc::PumpMessages(bool)` @0x1801c60f0, main-loop branch: after the message pump,
+  `VolumeMultiplier = <app has focus> ? 1.0 : GetUnfocusedVolumeMultiplier()` - **every frame**. So a one-time
+  `SetVolumeMultiplier` would be overwritten at once.
+- UTSplit hooks `?PumpMessages@FWindowsPlatformMisc@@SAX_N@Z`, runs it, then multiplies the value it wrote by the
+  "Game volume" scale. The engine's unfocused behaviour stays (scaled too); UT's audio settings (GameUserSettings /
+  sound class volumes) are not touched. 100 % leaves the value untouched.

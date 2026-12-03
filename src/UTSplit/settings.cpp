@@ -215,19 +215,34 @@ void HookUpdateType(void* VC)
 
 float VolumeScale() { return (gLive.Volume >= 0 && gLive.Volume < kNumVol ? gLive.Volume : 5) / 10.f; }
 
-// FWindowsPlatformMisc::PumpMessages(bool): the engine writes FApp::VolumeMultiplier in it every frame; scale it after.
+// The multiplier the engine wants (its last write: 1.0 focused / UnfocusedVolumeMultiplier) x Game volume.
+void ApplyVolume(const wchar_t* Why)
+{
+    if (!pAppVolume || !gEnabled) return;
+    if (gEngineVolume < 0.f) gEngineVolume = *pAppVolume;   // first call: the value before any scaling (1.0)
+    const float Scale = VolumeScale();
+    *pAppVolume = gEngineVolume * Scale;
+    if (*pAppVolume != gLoggedVolume)
+    {
+        UTSplit_Log(L"volume (%s): engine FApp::VolumeMultiplier %.3f x Game volume %d %% -> %.3f", Why, gEngineVolume,
+                    (int)(Scale * 100.f + 0.5f), *pAppVolume);
+        gLoggedVolume = *pAppVolume;
+    }
+}
+
+// FWindowsPlatformMisc::PumpMessages(bool): only its bFromMainLoop branch writes FApp::VolumeMultiplier (focused 1.0, else
+// UnfocusedVolumeMultiplier). In this build that runs at startup and while loading, not every frame, so a menu change is
+// applied at once by ApplyVolume and kept until the engine writes again; after each engine write the value is rescaled.
 void HookPump(bool bFromMainLoop)
 {
+    static int Depth = 0;   // only the outermost call (a nested pump must not rescale)
+    ++Depth;
     pOrigPump(bFromMainLoop);
-    if (!pAppVolume || !gEnabled) return;
-    const float Engine = *pAppVolume;
-    const float Scale = VolumeScale();
-    if (Scale != 1.f) *pAppVolume = Engine * Scale;
-    if (Engine != gEngineVolume || *pAppVolume != gLoggedVolume)
-    {
-        UTSplit_Log(L"volume: engine FApp::VolumeMultiplier %.3f x Game volume %d %% -> %.3f", Engine, (int)(Scale * 100.f + 0.5f), *pAppVolume);
-        gEngineVolume = Engine; gLoggedVolume = *pAppVolume;
-    }
+    --Depth;
+    // 0.0.0.14 run2: scaling after calls that did not write compounded (1.0 -> 0.5 -> 0.25 ... -> 0 at startup).
+    if (!pAppVolume || !gEnabled || !bFromMainLoop || Depth) return;
+    gEngineVolume = *pAppVolume;
+    ApplyVolume(L"engine wrote");
 }
 
 // ---- page ----
@@ -306,7 +321,7 @@ void Change(int Slot, int Page, int RowId, int Dir)
     if (Old.Max != gLive.Max) { gFile.Max = gLive.Max; gOver.Max = false; }
     if (Old.MenuSize != gLive.MenuSize) gFile.MenuSize = gLive.MenuSize;
     if (Old.Cursor != gLive.Cursor) gFile.Cursor = gLive.Cursor;
-    if (Old.Volume != gLive.Volume) { gFile.Volume = gLive.Volume; UTSplit_Log(L"settings: Game volume -> %d %%", gLive.Volume * 10); }
+    if (Old.Volume != gLive.Volume) { gFile.Volume = gLive.Volume; UTSplit_Log(L"settings: Game volume -> %d %%", gLive.Volume * 10); ApplyVolume(L"settings page"); }
     if (Old.AimAllow != gLive.AimAllow) { gFile.AimAllow = gLive.AimAllow; gOver.AimAllow = false; }
     if (gFile.Enabled != cEnabled)
     {
@@ -395,6 +410,7 @@ int Settings_PrepareHooks(funchook* Hooks)
         pAppVolume = RP == 0 ? Vol : nullptr;
         UTSplit_Log(L"settings: Game volume: PumpMessages hook %d, FApp::VolumeMultiplier %p (now %.3f) -> %s; game volume %d %%", RP, Vol,
                     Vol ? *Vol : -1.f, pAppVolume ? L"ready" : L"OFF", gLive.Volume * 10);
+        ApplyVolume(L"startup");
     }
     if (!pOrigUpdateType || !pLayoutPlayers) { UTSplit_Log(L"settings: MISSING UpdateActiveSplitscreenType %p / LayoutPlayers %p; layout rows off", pOrigUpdateType, pLayoutPlayers); return -1; }
     int R = funchook_prepare(Hooks, (void**)&pOrigUpdateType, (void*)&HookUpdateType);
@@ -422,7 +438,7 @@ bool Settings_Exec(const wchar_t* Rest)
 {
     if (!_wcsnicmp(Rest, L"volume", 6))   // 0.0.0.14 test driver: utsplit.volume [0..150] (live only, not saved)
     {
-        if (Rest[6] == L' ') { int V = _wtoi(Rest + 7); if (V >= 0 && V <= 150) gLive.Volume = (V + 5) / 10; }
+        if (Rest[6] == L' ') { int V = _wtoi(Rest + 7); if (V >= 0 && V <= 150) { gLive.Volume = (V + 5) / 10; ApplyVolume(L"utsplit.volume"); } }
         UTSplit_Log(L"volume: Game volume %d %% (file %d %%); FApp::VolumeMultiplier now %.3f (engine wrote %.3f)", gLive.Volume * 10,
                     gFile.Volume * 10, pAppVolume ? *pAppVolume : -1.f, gEngineVolume);
         return true;

@@ -669,6 +669,7 @@ using a bool (`matchopts: bool <name>: offset ... mask ...`), else the row is gr
 
 | Row | Values | Default | Mechanism |
 |---|---|---|---|
+| Game volume | 0..150 % in steps of 10 (100 % = UT's own) | **50 %** | ours (0.0.0.14, `game_volume`): `FWindowsPlatformMisc::PumpMessages` (Core) writes `FApp::VolumeMultiplier` every frame (focused 1.0, else UnfocusedVolumeMultiplier); a hook scales the value it wrote. Engine (`FActiveSound::UpdateWaveInstances`) and XAudio2 read it, so every sound follows; UT's saved audio settings are not touched (`work/rea-m5.md` §4). Off with Splitscreen Disabled |
 | Two players | Top / bottom, Side by side | Top / bottom | §8 |
 | Three players | Wide view on top / on bottom | bottom (engine FavorTop = 2 up, 1 wide below) | §8 |
 | Menu size | 0.50x, 0.75x, 1.00x, 1.25x, 1.50x | 1.00x | ours (M3: scales every overlay page, notes and the hint; it is the overlay's layout unit) |
