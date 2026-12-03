@@ -39,3 +39,48 @@ run3 (23:47, 0.0.0.19, P1 = slot 2, mo set bots 6, assist Standard, aimlog 1, lo
   old 1500 UU / atan(72/d) limits: no target-search bug, no pad-slot bug (P1's slot 2 pad drove the model). No fatal.
 After the runs: Saved\UTSplit settings.txt, profiles/, matchopts.txt restored from austin-saved-backup (hash-equal);
   scheduled task utsplit-m7 gone; no UE4-Win64-Shipping.exe running.
+
+Integration runs, 2026-12-02/03 (merged round 7: Slate focus / census / aim range + P1 profile / Player Settings / name
+marker). Austin's Saved\UTSplit + user_profile_2.local + Config backed up in work/m7/austin-saved-backup-int/ (gitignored),
+restored before run6, before run7 and at the end (diff -r / cmp identical, sha256 of settings.txt, matchopts.txt,
+profiles/_guest.txt, profiles/_p1.txt = pre-run; no _p1guest.txt / _padlast.txt left behind). P1 = XInput slot 2.
+
+run5 (build 2da88e1 = c0ee33f + utsplit.p1save driver; 5.5 min, no fatal; 9 shots):
+  startup: "profiles: MIGRATED _p1.txt -> _p1guest.txt (... yaw 320 pitch 200 curve 1 assist 2 deadzone 0.15/1.00)",
+    "profiles: player 1 plays as Guest ("Player 1")", "profiles: bAutoWeaponSwitch storage +0x130 mask 0x08 (probed)",
+    "name: P1 "(UT's own)" -> "Player 1"", "SetPlayerName(PS=..., "Player 1") [player 1 profile]", "profiles: P1 applied
+    (profile switch) ...", "controls: P1 applied (profile switch): live mappings only (ApplyInputSettings with the table,
+    then UT's 20 GameActions keys put back)". Austin's migrated assist 2 -> "name: P1 "Player 1" -> "Player 1 +"" at once.
+  regression: "Match starts in 5..1" + "autostart: countdown over", "slate: Slate users 1-3 focused on the game viewport
+    (match up)", "pads: census (match start): slot 0 empty | ... (receivers idle)", slateaxis 1 LX 0.8 -> "hint[pad 1]:
+    Player 2: hold A to join", hold A -> picker -> "P2 JOINED: pad 1, ControllerId 1", "slate: Slate users 1-3 focused
+    (local players changed)"; aimset 2 aim_assist 2 -> "name: P2 "Player 2" -> "Player 2 +"".
+  shot02 P1 menu: Quick match / Resume / Player Settings / Profile: Player 1 / Splitscreen settings / Match options /
+    Suicide / End game. shot03/04 full Player Settings (aim rows, deadzones, Crouch, Field of view 90, Auto weapon switch,
+    Button bindings, Reset). FOV Left x2 -> "profiles: P1 applied (edit): ... FOV 90 (ConfigDefaultFOV set, camera set)".
+    Auto switch -> "... auto weapon switch 0". shot05 Buttons; A + Y -> "controls: P1 bind Jump A -> Y; moved to the old
+    button: RequestRally", applied table Jump=Y RequestRally=A; "[bind] P1 GameActions (... UT's own, never saved with
+    ours): Jump=A ... RequestRally=Y" = unchanged. (The binds line's "live" list only prints the weapon pair.)
+  shot06 scoreboard "Player 1 +", no corner glyph. shot07 hint. shot08 P2 menu: Resume / Player Settings / Profile:
+    Player 2 / Suicide / Leave game (no host rows), scoreboard "Player 2 +" / "Player 1 +". shot09 split view.
+  utsplit.p1save -> "profiles: P1 save: UT's own auto weapon switch 1 put back for the save (ours 0)" (x2: Save + the
+    nested SaveLocal). BUG: user_profile_2.local then held PlayerName "Player 1 +" (bytes 194-203, was "rebelancap"):
+    UUTLocalPlayer::SaveProfileSettings does PlayerName = GetNickname() (our hook) -> fixed in 7a7b2b1.
+  NOTE: launch.ps1's "schtasks /sc once /st 23:59" fired a SECOND instance of run5 at 23:59:00 (it could not open
+    UTSplit.log; its shots were removed from run5/, its UnrealTournament_2.log kept as UnrealTournament_2-stray-instance.log;
+    killed at 00:03). Fixed in 3e5c663 (trigger 2099). Older work/m*/launch.ps1 copies have the same trigger.
+run6 (build 3e5c663 = all fixes; 3.5 min, no fatal; 7 shots): "profiles: no player 1 choice saved yet: default guest
+  (Player 1 uses a pad)", MIGRATED, Guest. p1save -> "P1 save: UT's own name "rebelancap" goes into UT's profile (not
+  ours)"; user_profile_2.local afterwards: "rebelancap" x1, "Player 1" x0, 6 bytes differ from the backup (save time).
+  shot01 picker: Guest (you) / UT's own (rebelancap) / New profile... Pick UT's own -> "profiles: player 1 choice saved:
+  p1 "ut"", "name: P1 back to UT's own name "rebelancap"", "controls: P1 back to UT's own binds (ApplyInputSettings with
+  UT's GameActions, 0 ToggleCrouch restored) and deadzone 0.25", "profiles: P1 back to UT's own (profile switch): FOV 100
+  (UT profile), auto weapon switch 1, name "rebelancap", UT's binds". shot03 pause "Profile: UT's own"; shot04 aim-only
+  Player Settings; shot05 scoreboard "rebelancap" + corner "+" glyph (assist 2 on UT's own). P2 joined + assist ->
+  "Player 2 +", no glyph in P2's view (shot06). Back to Guest -> p1 "guest", "name: P1 "(UT's own)" -> "Player 1"", P1
+  applied (profile switch), then "Player 1 +" (shot07).
+run7 (same build, -utsplit_p1=kbm, Austin's store as-is, 1 min): "profiles: no player 1 choice saved yet: default ut
+  (Player 1 uses keyboard + mouse)", "player 1 plays as UT's own profile", players "profile=rebelancap"; no _padlast.txt
+  written. (Migration to _p1guest.txt still happens; harmless.)
+Not verified: auto switch flip through UT's OWN Esc settings dialog (the save was triggered with utsplit.p1save, i.e.
+  UT's exported SaveProfileSettings through our hook); the "live" Jump mapping by pressing Y in game; real pads.
