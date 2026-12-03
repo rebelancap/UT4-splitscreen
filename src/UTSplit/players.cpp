@@ -214,6 +214,7 @@ int Players_SlotPad(int Slot)
     return -1;
 }
 bool Players_InMenuWorld() { return gMenuWorld; }
+bool Players_MatchUp() { return gMatchUp; }
 bool Players_P1PadMode() { return gPadOffset == 0; }
 int  Players_P1PadSlot() { return (!gPadOffset && gP1Assigned) ? gP1Slot : -1; }
 int  Players_EngineControllerId(int Pad)

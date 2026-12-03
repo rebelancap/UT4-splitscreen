@@ -55,4 +55,5 @@ void             Input_InjectPadAxis(int Pad, int Key, float Value);   // 0.0.0.
 struct FUTSXPad { bool Connected; uint16_t Buttons; uint8_t LT, RT; int16_t LX, LY, RX, RY; };
 void             Input_XTick(bool MenuWorld);
 bool             Input_XPad(int Slot, FUTSXPad* Out);   // last polled state (real pad merged with utsplit.xkey/xaxis); false = none
-bool             Input_Exec(const wchar_t* Rest);        // utsplit.xkey / xaxis / xstate / injectaxis / slatekey
+bool             Input_Exec(const wchar_t* Rest);        // utsplit.xkey / xaxis / xstate / injectaxis / slatekey / slateaxis / padcensus
+void             Input_PadCensus(const wchar_t* Why);     // 0.0.0.19: one log line: XInput slots (VID/PID), local players, Steam

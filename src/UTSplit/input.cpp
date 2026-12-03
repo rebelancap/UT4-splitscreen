@@ -17,6 +17,7 @@
 #include <wchar.h>
 #include <math.h>
 #include <stdlib.h>
+#include <tlhelp32.h>
 
 #include "input.h"
 #include "players.h"
@@ -302,10 +303,14 @@ static void NotePass(bool Axis, int ControllerId, bool bGamepad)
 
 static uint64_t gPolledDown[UTS_MAX_PADS];   // 0.0.0.17: keys the XInput poll pressed into HandleKey (main menu)
 static unsigned  gMenuHookSeen = 0;
+// 0.0.0.19: the Slate pad event in flight (FSlateApplication::OnController*, raw id) and whether it reached our viewport hooks
+static int       gSlateCall = -1;
+static bool      gSlateReached = false;
 
 // UGameViewportClient::InputKey
 static bool HookInputKey(void* This, void* Viewport, int ControllerId, FKeyAbi* Key, int Event, float Amount, bool bGamepad)
 {
+    if (gSlateCall >= 0) gSlateReached = true;
     int EngineId = ControllerId;
     if (gReady && Key && Players_Enabled())
     {
@@ -359,6 +364,7 @@ static bool HookInputKey(void* This, void* Viewport, int ControllerId, FKeyAbi* 
 // UGameViewportClient::InputAxis
 static bool HookInputAxis(void* This, void* Viewport, int ControllerId, FKeyAbi* Key, float Delta, float DeltaTime, int NumSamples, bool bGamepad)
 {
+    if (gSlateCall >= 0) gSlateReached = true;
     int EngineId = ControllerId;
     if (gReady && Key && Players_Enabled())
     {
@@ -475,6 +481,12 @@ struct FXGamepad { WORD wButtons; BYTE bLeftTrigger, bRightTrigger; SHORT sThumb
 struct FXState { DWORD dwPacketNumber; FXGamepad Gamepad; };
 typedef DWORD (WINAPI* XGetState_t)(DWORD Index, FXState* State);
 XGetState_t pXGetState;
+// 0.0.0.19 pad census: XINPUT_CAPABILITIES (20 bytes) + the XInputGetCapabilitiesEx tail (VID / PID / version)
+struct FXCapsEx { BYTE Type, SubType; WORD Flags; FXGamepad Gamepad; WORD LeftMotor, RightMotor; WORD VendorId, ProductId, Version, Unk1; DWORD Unk2; };
+typedef DWORD (WINAPI* XGetCaps_t)(DWORD Index, DWORD Flags, FXCapsEx* Caps);
+typedef DWORD (WINAPI* XGetCapsEx_t)(DWORD One, DWORD Index, DWORD Flags, FXCapsEx* Caps);
+XGetCaps_t pXGetCaps;
+XGetCapsEx_t pXGetCapsEx;
 struct FXBit { WORD Mask; int Key; };
 const FXBit kXBits[] = {
     { 0x0001, PK_DPadUp }, { 0x0002, PK_DPadDown }, { 0x0004, PK_DPadLeft }, { 0x0008, PK_DPadRight }, { 0x0010, PK_Start },
@@ -501,6 +513,9 @@ uint64_t KeysOf(WORD Buttons, BYTE LT, BYTE RT)
 float StickOf(SHORT V) { float F = V / 32767.f; if (F < -1.f) F = -1.f; return fabsf(F) < 0.24f ? 0.f : F; }   // ~XInput left deadzone
 } // namespace
 
+static bool FocusUserToViewport(int User);   // Slate section below
+static unsigned gFocusSig = 0;                // 0.0.0.19: match up + which slots have a local player, when users 1-3 were last focused
+
 bool Input_XPad(int Slot, FUTSXPad* Out)
 {
     if (Slot < 0 || Slot >= 4 || !Out) return false;
@@ -512,6 +527,25 @@ void Input_XTick(bool MenuWorld)
 {
     if (!pXGetState || !gReady) return;
     ULONGLONG Now = GetTickCount64();
+    // 0.0.0.19: in a match, Slate users 1-3 get focus on the game viewport (so pads 1-3 reach InputKey: join, hint); again when
+    // the local players change. A pad census goes to the log once per match start.
+    {
+        unsigned Sig = 0;
+        if (!MenuWorld && Players_MatchUp())
+        {
+            Sig = 1;
+            for (int s = 1; s <= 4; ++s) if (Players_SlotLP(s)) Sig |= 1u << s;
+        }
+        if (Sig && Sig != gFocusSig)
+        {
+            bool Ok = true;
+            for (int u = 1; u < 4; ++u) Ok &= FocusUserToViewport(u);
+            UTSplit_Log(L"slate: Slate users 1-3 %s (%s)", Ok ? L"focused on the game viewport" : L"NOT focused (no Slate app / export)",
+                        gFocusSig ? L"local players changed" : L"match up");
+            if (!gFocusSig) Input_PadCensus(L"match start");
+        }
+        gFocusSig = Sig;
+    }
     const int Fg = Cursor_GameWindowForeground();
     const bool Front = Fg != 0;   // -1 (no game window found): do not lock Austin out
     if (Fg != gXFrontLogged)
@@ -611,7 +645,10 @@ void Input_XTick(bool MenuWorld)
 typedef bool (*SlateBtn_t)(void* This, uint64_t KeyName, int ControllerId, bool IsRepeat);
 typedef bool (*SlateAxis_t)(void* This, uint64_t KeyName, int ControllerId, float Value);
 static SlateBtn_t  pOrigSlateDown, pOrigSlateUp, pSlateDownEntry, pSlateUpEntry;
-static SlateAxis_t pOrigSlateAxis;
+static SlateAxis_t pOrigSlateAxis, pSlateAxisEntry;
+// 0.0.0.19: FSlateApplication::SetUserFocusToGameViewport(uint32 UserIndex, EFocusCause); 'this' = the application object
+typedef void (*SlateFocusGV_t)(void* App, uint32_t UserIndex, int Cause);
+static SlateFocusGV_t pSlateFocusGV;
 static void**      pSlateApp;            // &FSlateApplication::CurrentApplication (TSharedPtr: object pointer first)
 static const size_t OFF_SlateApp_MsgHandler = 0xB8;
 static uint64_t    gSlateSwallowed[UTS_MAX_PADS];
@@ -619,6 +656,70 @@ static unsigned    gSlateLogged = 0;
 
 static int SlateKey(uint64_t KeyName) { FNameRaw N; memcpy(&N, &KeyName, sizeof(N)); return KeyIndex(N); }
 static bool SlateGate(int Cid) { return gReady && Players_Enabled() && Players_InMenuWorld() && Cid >= 0 && Cid < 4; }
+
+// ---------------------------------------------------------------------------
+// 0.0.0.19: pads 1..3 in a match. Slate routes a pad event to the focus path of Slate user <ControllerId>; UT only ever puts
+// user 0 on the game viewport, so a second pad's events (user 1, no local player yet) went nowhere and never reached
+// UGameViewportClient::InputKey: no join, no hint (Austin's 0.0.0.18 test; reproduced with utsplit.slatekey 1 in run1).
+// Fix: users 1..3 get focus on the game viewport when a match is up (and when the local players change); and every Slate pad
+// event of ids 1..3 in a match that did not reach the viewport hooks (and no widget handled) gets that focus and is retried,
+// and as a last resort goes straight to the viewport client like FSceneViewport would hand it.
+static const int kFocusSetDirectly = 2;   // EFocusCause::SetDirectly
+static unsigned  gSlateDropLogged = 0;
+static bool SlateMatchRoute(int Cid) { return gReady && Players_Enabled() && !Players_InMenuWorld() && Cid >= 1 && Cid < 4; }
+static bool FocusUserToViewport(int User)
+{
+    void* App = pSlateApp ? *pSlateApp : nullptr;
+    if (!App || !pSlateFocusGV) return false;
+    pSlateFocusGV(App, (uint32_t)User, kFocusSetDirectly);
+    return true;
+}
+static bool DirectKey(int Cid, int Idx, int Event)
+{
+    void* VP = GetFViewport();
+    if (!VP || !pInputKeyEntry || !gVC || Idx < PK_NUM_AXES) return false;
+    FKeyAbi K = { gKeyFNames[Idx], nullptr, nullptr };   // callee destroys K
+    return pInputKeyEntry((uint8_t*)gVC + OFF_UGVC_FViewportClient, VP, Cid, &K, Event, Event == 1 ? 0.f : 1.f, true);
+}
+static bool DirectAxis(int Cid, int Idx, float V)
+{
+    void* VP = GetFViewport();
+    if (!VP || !pInputAxisEntry || !gVC || Idx < 0 || Idx >= PK_NUM_AXES) return false;
+    FKeyAbi K = { gKeyFNames[Idx], nullptr, nullptr };
+    // FSceneViewport::OnAnalogValueChanged hands Gamepad_RightY on negated (DESIGN 9 / aim.cpp): do the same
+    return pInputAxisEntry((uint8_t*)gVC + OFF_UGVC_FViewportClient, VP, Cid, &K, Idx == PK_RightY ? -V : V, 0.016f, 1, true);
+}
+// Event: 0 pressed, 1 released, 2 repeat, -1 axis (Value). Orig = the trampoline call of this Slate event.
+template <typename F>
+static bool SlateInMatch(int Cid, int Idx, int Event, float Value, F Orig)
+{
+    const int PrevCall = gSlateCall; const bool PrevReached = gSlateReached;
+    gSlateCall = Cid; gSlateReached = false;
+    bool R = Orig();
+    if (!gSlateReached && !R)
+    {
+        const wchar_t* How = L"no Slate app / focus export";
+        if (FocusUserToViewport(Cid))
+        {
+            gSlateReached = false;
+            R = Orig();
+            How = gSlateReached ? L"Slate user focus set to the game viewport -> delivered" : L"focus set, still not delivered";
+        }
+        if (!gSlateReached)
+        {
+            R = Event >= 0 ? DirectKey(Cid, Idx, Event) : DirectAxis(Cid, Idx, Value);
+            How = gSlateReached ? L"delivered straight to the viewport client" : L"NOT delivered (no viewport)";
+        }
+        if (Event != 2 && (gSlateDropLogged < 12 || LogAllowed()))
+        {
+            ++gSlateDropLogged;
+            UTSplit_Log(L"slate: pad %d %s %s did not reach the game (Slate user %d has no focus on the game viewport): %s", Cid, kNames[Idx],
+                        Event < 0 ? L"axis" : EventName(Event), Cid, How);
+        }
+    }
+    gSlateCall = PrevCall; gSlateReached = PrevReached;
+    return R;
+}
 
 static bool HookSlateDown(void* This, uint64_t KeyName, int Cid, bool IsRepeat)
 {
@@ -637,6 +738,8 @@ static bool HookSlateDown(void* This, uint64_t KeyName, int Cid, bool IsRepeat)
         }
         if (Sw) return true;
     }
+    if (Idx >= PK_NUM_AXES && SlateMatchRoute(Cid))
+        return SlateInMatch(Cid, Idx, IsRepeat ? 2 : 0, 0.f, [&] { return pOrigSlateDown(This, KeyName, Cid, IsRepeat); });
     return pOrigSlateDown(This, KeyName, Cid, IsRepeat);
 }
 
@@ -648,6 +751,8 @@ static bool HookSlateUp(void* This, uint64_t KeyName, int Cid, bool IsRepeat)
         gSlateSwallowed[Cid] &= ~(1ull << Idx);   // a release follows its press (also after leaving the main menu)
         return true;
     }
+    if (Idx >= PK_NUM_AXES && SlateMatchRoute(Cid))
+        return SlateInMatch(Cid, Idx, 1, 0.f, [&] { return pOrigSlateUp(This, KeyName, Cid, IsRepeat); });
     return pOrigSlateUp(This, KeyName, Cid, IsRepeat);
 }
 
@@ -655,11 +760,56 @@ static bool HookSlateAxis(void* This, uint64_t KeyName, int Cid, float Value)
 {
     int Idx = SlateKey(KeyName);
     if (Idx >= 0 && Idx < PK_NUM_AXES && SlateGate(Cid) && UTSplit_OverlayIsOpen(1)) return true;
+    if (Idx >= 0 && Idx < PK_NUM_AXES && SlateMatchRoute(Cid))
+        return SlateInMatch(Cid, Idx, -1, Value, [&] { return pOrigSlateAxis(This, KeyName, Cid, Value); });
     return pOrigSlateAxis(This, KeyName, Cid, Value);
 }
 
+// 0.0.0.19: one log line per call: what XInput reports per slot and whether a Steam virtual pad is likely (Austin's slot 1
+// in the 0.0.0.18 test never produced an event: a real second pad or Steam Input's virtual one?).
+void Input_PadCensus(const wchar_t* Why)
+{
+    wchar_t Line[1024]; size_t L = 0;
+    auto Add = [&](const wchar_t* Fmt, auto... A) { if (L < _countof(Line)) { int N = _snwprintf_s(Line + L, _countof(Line) - L, _TRUNCATE, Fmt, A...); L = N < 0 ? _countof(Line) : L + N; } };
+    bool SteamPad = false;
+    for (int s = 0; s < 4; ++s)
+    {
+        FXState St = {};
+        bool Conn = pXGetState && pXGetState((DWORD)s, &St) == 0;
+        Add(L"%sslot %d ", s ? L" | " : L"", s);
+        if (!Conn) { Add(L"empty"); continue; }
+        int Own = Players_OwnerSlot(s);
+        Add(L"connected, %s (engine id %d)", Own ? (Own == 1 ? L"P1" : Own == 2 ? L"P2" : Own == 3 ? L"P3" : L"P4") : L"no player", Players_EngineControllerId(s));
+        FXCapsEx C = {};
+        if (pXGetCapsEx && pXGetCapsEx(1, (DWORD)s, 0, &C) == 0)
+        {
+            Add(L", type %u subtype %u flags 0x%x VID %04X PID %04X", C.Type, C.SubType, C.Flags, C.VendorId, C.ProductId);
+            if (C.VendorId == 0x28DE) { Add(L" (Valve: Steam virtual pad)"); SteamPad = true; }
+            else if (!C.VendorId && !C.ProductId) Add(L" (no VID/PID: virtual?)");
+        }
+        else if (pXGetCaps && pXGetCaps((DWORD)s, 0, &C) == 0) Add(L", type %u subtype %u flags 0x%x", C.Type, C.SubType, C.Flags);
+        else Add(L", capabilities unavailable");
+        if (St.Gamepad.wButtons || St.Gamepad.sThumbLX > 8000 || St.Gamepad.sThumbLX < -8000 || St.Gamepad.sThumbLY > 8000 || St.Gamepad.sThumbLY < -8000)
+            Add(L", input held now (buttons %04x LX %d LY %d)", St.Gamepad.wButtons, St.Gamepad.sThumbLX, St.Gamepad.sThumbLY);
+    }
+    bool SteamRunning = false;
+    HANDLE Snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (Snap != INVALID_HANDLE_VALUE)
+    {
+        PROCESSENTRY32W E = { sizeof(E) };
+        for (BOOL Ok = Process32FirstW(Snap, &E); Ok; Ok = Process32NextW(Snap, &E))
+            if (!_wcsicmp(E.szExeFile, L"steam.exe")) { SteamRunning = true; break; }
+        CloseHandle(Snap);
+    }
+    bool Overlay = GetModuleHandleW(L"GameOverlayRenderer64.dll") != nullptr;
+    UTSplit_Log(L"pads: census (%s): %s; Steam %s, Steam overlay %s in UT%s", Why, Line, SteamRunning ? L"running" : L"not running",
+                Overlay ? L"loaded (launched through Steam)" : L"not loaded",
+                SteamPad ? L"; a Steam virtual pad (Steam Input) holds a slot" : (Overlay ? L"; Steam Input may add a virtual pad" : L""));
+}
+
 // Console (after "utsplit."): xkey <slot> <button> <0|1> | xaxis <slot> <LX|LY|RX|RY> <value> | xclear [slot] | xstate |
-//   injectaxis <pad> <axis> <value> (engine InputAxis) | slatekey <id> <button> <0|1> (FSlateApplication, as UE's XInput does)
+//   injectaxis <pad> <axis> <value> (engine InputAxis) | slatekey <id> <button> <0|1> (FSlateApplication, as UE's XInput does) |
+//   slateaxis <id> <LX|LY|RX|RY|LT|RT> <value> (FSlateApplication::OnControllerAnalog) | padcensus | slatefocus
 bool Input_Exec(const wchar_t* Rest)
 {
     auto Starts = [](const wchar_t* S, const wchar_t* P) { return _wcsnicmp(S, P, wcslen(P)) == 0; };
@@ -727,6 +877,22 @@ bool Input_Exec(const wchar_t* Rest)
         UTSplit_Log(L"slate: synthetic %s %s (id %d) -> %d", kNames[Key], V != 0.f ? L"pressed" : L"released", Slot, R ? 1 : 0);
         return true;
     }
+    if (Starts(Rest, L"slateaxis "))
+    {
+        int Key = -1;
+        if (swscanf_s(Rest + 10, L"%d %63s %f", &Slot, K, (unsigned)_countof(K), &V) == 3)
+        {
+            Key = !_wcsicmp(K, L"LT") ? PK_LeftTriggerAxis : !_wcsicmp(K, L"RT") ? PK_RightTriggerAxis : Input_KeyFromName(K);
+        }
+        void* App = pSlateApp ? *pSlateApp : nullptr;
+        if (Key < 0 || Key >= PK_NUM_AXES || !App || !pSlateAxisEntry) { UTSplit_Log(L"usage: utsplit.slateaxis <id> <LX|LY|RX|RY|LT|RT> <value> (XInput sign: + = up; Slate app %p)", App); return true; }
+        uint64_t N = 0; memcpy(&N, &gKeyFNames[Key], sizeof(N));
+        bool R = pSlateAxisEntry((uint8_t*)App + OFF_SlateApp_MsgHandler, N, Slot, V);
+        UTSplit_Log(L"slate: synthetic %s %.2f (id %d) -> %d", kNames[Key], V, Slot, R ? 1 : 0);
+        return true;
+    }
+    if (Starts(Rest, L"padcensus")) { Input_PadCensus(L"console"); return true; }
+    if (Starts(Rest, L"slatefocus")) { for (int u = 1; u < 4; ++u) FocusUserToViewport(u); UTSplit_Log(L"slate: users 1-3 focused on the game viewport (console)"); return true; }
     return false;
 }
 
@@ -774,7 +940,10 @@ int Input_PrepareHooks(funchook_t* Hooks)
     HMODULE Sl = GetModuleHandleW(L"UE4-Slate-Win64-Shipping.dll");
     pSlateDownEntry = pOrigSlateDown = Sl ? (SlateBtn_t)GetProcAddress(Sl, "?OnControllerButtonPressed@FSlateApplication@@UEAA_NVFName@@H_N@Z") : nullptr;
     pSlateUpEntry = pOrigSlateUp = Sl ? (SlateBtn_t)GetProcAddress(Sl, "?OnControllerButtonReleased@FSlateApplication@@UEAA_NVFName@@H_N@Z") : nullptr;
-    pOrigSlateAxis = Sl ? (SlateAxis_t)GetProcAddress(Sl, "?OnControllerAnalog@FSlateApplication@@UEAA_NVFName@@HM@Z") : nullptr;
+    pSlateAxisEntry = pOrigSlateAxis = Sl ? (SlateAxis_t)GetProcAddress(Sl, "?OnControllerAnalog@FSlateApplication@@UEAA_NVFName@@HM@Z") : nullptr;
+    pSlateFocusGV = Sl ? (SlateFocusGV_t)GetProcAddress(Sl, "?SetUserFocusToGameViewport@FSlateApplication@@QEAAXIW4EFocusCause@@@Z") : nullptr;
+    pXGetCaps = X ? (XGetCaps_t)GetProcAddress(X, "XInputGetCapabilities") : nullptr;
+    pXGetCapsEx = X ? (XGetCapsEx_t)GetProcAddress(X, (LPCSTR)108) : nullptr;   // XInputGetCapabilitiesEx (xinput1_4, by ordinal): VID/PID
     pSlateApp = Sl ? (void**)GetProcAddress(Sl, "?CurrentApplication@FSlateApplication@@0V?$TSharedPtr@VFSlateApplication@@$0A@@@A") : nullptr;
     int S1 = -1, S2 = -1, S3 = -1;
     if (pOrigSlateDown && pOrigSlateUp && pOrigSlateAxis)
@@ -783,7 +952,8 @@ int Input_PrepareHooks(funchook_t* Hooks)
         S2 = funchook_prepare(Hooks, (void**)&pOrigSlateUp, (void*)&HookSlateUp);
         S3 = funchook_prepare(Hooks, (void**)&pOrigSlateAxis, (void*)&HookSlateAxis);
     }
-    UTSplit_Log(L"input: XInputGetState %p (main-menu poll %s); Slate gate prepare pressed=%d released=%d analog=%d (app %p)", pXGetState,
-                pXGetState ? L"on" : L"OFF", S1, S2, S3, pSlateApp);
+    UTSplit_Log(L"input: XInputGetState %p (main-menu poll %s); Slate gate prepare pressed=%d released=%d analog=%d (app %p); "
+                L"SetUserFocusToGameViewport %p; XInputGetCapabilities %p Ex %p", pXGetState,
+                pXGetState ? L"on" : L"OFF", S1, S2, S3, pSlateApp, pSlateFocusGV, pXGetCaps, pXGetCapsEx);
     return (R1 == 0 && R2 == 0) ? 0 : -2;
 }

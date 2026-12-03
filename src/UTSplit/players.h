@@ -44,6 +44,7 @@ void Players_GetOptions(FUTSJoinOptions* Out);
 void Players_SetOptions(const FUTSJoinOptions& In);
 int  Players_HostSlot();                               // 0.0.0.10: 1, or the lowest joined pad player when P1 is keyboard+mouse
 bool Players_InMenuWorld();                              // UT-Entry (main menu) world
+bool Players_MatchUp();                                  // 0.0.0.19: a match world is up (joins allowed)
 void* Players_SlotLP(int Slot);                          // M3: that slot's ULocalPlayer (P1 = first player), null = none
 int   Players_SlotPad(int Slot);                         // M3: raw pad id of that slot (-1 = none, e.g. P1 on keyboard/mouse)
 

@@ -98,6 +98,7 @@ struct FAimSlot
     int   GateLogged;
     bool  Wheel;
     float LastFactor, LastFollowYaw, LastFollowPitch, LastOff, LastBubble, LastDist;
+    ULONGLONG WhyMs; wchar_t LastWhy[160];   // 0.0.0.19: aimlog "no target" reason
     FTest Test;
 };
 FAimSlot gS[UTS_MAX_SLOTS + 1];
@@ -177,18 +178,31 @@ float CurveOf(int C, float M, float E)
 
 FRot CtlRot(void* PC) { FRot R = {}; if (PC && oCtlRot > 0) memcpy(&R, (uint8_t*)PC + oCtlRot, sizeof(R)); return R; }
 
-const float kAssistSlow[3] = { 1.f, 0.64f, 0.45f };
-const float kAssistFollow[3] = { 0.f, 0.375f, 0.6f };
+// 0.0.0.19 (Austin: "Standard does nothing"): range 1500 -> 3000 UU and bubble radius 72 -> 100 UU (UT4 fights are mostly
+// 1000-3000 UU away; at 1500 UU the old bubble was 2.7 deg), Standard slowdown x0.45 -> x0.40 and follow 0.6 -> 0.75. Low unchanged.
+const float kAssistSlow[3] = { 1.f, 0.64f, 0.40f };
+const float kAssistFollow[3] = { 0.f, 0.375f, 0.75f };
+const float kAssistRange = 3000.f;    // UU from the camera
+const float kAssistRadius = 100.f;    // UU around the target's centre: bubble = atan(radius / dist), capped at 12 deg
 
-// Best target for this player's view: alive non-teammate AUTCharacter within 1500 UU inside its bubble, line of sight.
+// Best target for this player's view: alive non-teammate AUTCharacter within kAssistRange inside its bubble, line of sight.
+// Why (optional): when there is none, the reason (aimlog "no target: ...").
 void* FindTarget(int Slot, void* PC, const FVec& Cam, const FRot& View, float* OutOff, float* OutBubble, float* OutDist,
-                 float* OutYaw, float* OutPitch, bool NeedLos, bool AnyAngle, bool Dbg = false)
+                 float* OutYaw, float* OutPitch, bool NeedLos, bool AnyAngle, bool Dbg = false, wchar_t* Why = nullptr, size_t WhyLen = 0)
 {
     FAimSlot& S = gS[Slot];
+    if (Why && WhyLen) Why[0] = 0;
     void* GS = (gWorld && pGetGS) ? pGetGS(gWorld) : nullptr;
-    if (!GS || oPlayerArray < 0) return nullptr;
+    if (!GS || oPlayerArray < 0) { if (Why) wcscpy_s(Why, WhyLen, L"no game state"); return nullptr; }
     FArray* PA = (FArray*)((uint8_t*)GS + oPlayerArray);
-    if (!PA->Data || PA->Num <= 0 || PA->Num > 128) { if (Dbg) UTSplit_Log(L"aim: target scan: PlayerArray %d entries", PA->Num); return nullptr; }
+    if (!PA->Data || PA->Num <= 0 || PA->Num > 128)
+    {
+        if (Dbg) UTSplit_Log(L"aim: target scan: PlayerArray %d entries", PA->Num);
+        if (Why) _snwprintf_s(Why, WhyLen, _TRUNCATE, L"PlayerArray has %d entries", PA->Num);
+        return nullptr;
+    }
+    int NEnemy = 0, NRange = 0, NBubble = 0, NNoLos = 0;
+    float NearDist = 1e9f, NearRatio = 1e9f, NearOff = 0.f, NearBub = 0.f;
     if (Dbg) UTSplit_Log(L"aim: target scan: %d player states, camera %.0f %.0f %.0f", PA->Num, Cam.X, Cam.Y, Cam.Z);
     void* Own = pGetPawn(PC);
     int MyTeam = oCtlPS > 0 ? TeamOfPS(Fld<void*>(PC, oCtlPS)) : 255;
@@ -211,12 +225,17 @@ void* FindTarget(int Slot, void* PC, const FVec& Cam, const FRot& View, float* O
                              Dead ? L" dead" : L"", Pawn == Own ? L" (own)" : L"", T, MyTeam, Dist);
         if (!Char || Dead || Pawn == Own) continue;
         if (MyTeam != 255 && T == MyTeam) continue;
-        if (Dist < 1.f || Dist > 1500.f) continue;
+        ++NEnemy;
+        if (Dist < NearDist) NearDist = Dist;
+        if (Dist < 1.f || Dist > kAssistRange) continue;
+        ++NRange;
         float Dot = (D.X * F.X + D.Y * F.Y + D.Z * F.Z) / Dist;
         float OffDeg = Deg(acosf(Clamp(Dot, -1.f, 1.f)));
-        float Bubble = fminf(12.f, Deg(atan2f(72.f, Dist)));
+        float Bubble = fminf(12.f, Deg(atan2f(kAssistRadius, Dist)));
         float Score = AnyAngle ? Dist : OffDeg / Bubble;
+        if (OffDeg / Bubble < NearRatio) { NearRatio = OffDeg / Bubble; NearOff = OffDeg; NearBub = Bubble; }
         if (!AnyAngle && Score >= 1.f) continue;
+        ++NBubble;
         if (Score >= BestScore) continue;
         if (NeedLos)
         {
@@ -230,12 +249,19 @@ void* FindTarget(int Slot, void* PC, const FVec& Cam, const FRot& View, float* O
                 S.LosActor = Pawn; S.LosMs = Now; S.LosOk = Los;
             }
             if (Dbg) UTSplit_Log(L"aim:   -> line of sight %d", Los ? 1 : 0);
-            if (!Los) continue;
+            if (!Los) { ++NNoLos; continue; }
         }
         Best = Pawn; BestScore = Score;
         *OutOff = OffDeg; *OutBubble = Bubble; *OutDist = Dist;
         *OutYaw = Deg(atan2f(D.Y, D.X));
         *OutPitch = Deg(atan2f(D.Z, sqrtf(D.X * D.X + D.Y * D.Y)));
+    }
+    if (!Best && Why)
+    {
+        if (!NEnemy) _snwprintf_s(Why, WhyLen, _TRUNCATE, L"no live enemy pawn (%d player states)", PA->Num);
+        else if (!NRange) _snwprintf_s(Why, WhyLen, _TRUNCATE, L"%d enemies, nearest %.0f UU away (range %.0f)", NEnemy, NearDist, kAssistRange);
+        else if (!NBubble) _snwprintf_s(Why, WhyLen, _TRUNCATE, L"%d in range, closest to the crosshair %.1f deg off (bubble %.1f)", NRange, NearOff, NearBub);
+        else _snwprintf_s(Why, WhyLen, _TRUNCATE, L"%d in the bubble, no line of sight", NNoLos);
     }
     return Best;
 }
@@ -306,11 +332,17 @@ void TickSlot(int Slot, float Dt)
     float Factor = 1.f, FYaw = 0.f, FPitch = 0.f;
     if (fabsf(YawRate) > 300.f || fabsf(PitchRate) > 300.f) S.FlickUntil = Now + 150;
     bool Pawned = pGetPawn(PC) != nullptr;
+    wchar_t Why[160] = L"";
+    if (!Eff) wcscpy_s(Why, Level ? (Gate == 1 ? L"assist off: not a local game" : Gate == 2 ? L"assist off: host switch" : L"assist not ready")
+                                  : L"assist off for this player (Aim assist: Off)");
+    else if (!Pawned) wcscpy_s(Why, L"no pawn (dead / spectating)");
+    else if (Menu) wcscpy_s(Why, L"menu open");
+    else if (Now < S.FlickUntil) _snwprintf_s(Why, _countof(Why), _TRUNCATE, L"flick (look rate %.0f,%.0f deg/s > 300)", YawRate, PitchRate);
     if (Eff && Pawned && !Menu && Now >= S.FlickUntil)
     {
         FVec CL; FRot CR; pViewPoint(PC, &CL, &CR);
         float OffD = 0, Bub = 1, Dist = 0, TY = 0, TP = 0;
-        void* T = FindTarget(Slot, PC, CL, CR, &OffD, &Bub, &Dist, &TY, &TP, true, false);
+        void* T = FindTarget(Slot, PC, CL, CR, &OffD, &Bub, &Dist, &TY, &TP, true, false, false, gLogMode ? Why : nullptr, _countof(Why));
         float W = 0.f;
         if (T)
         {
@@ -363,6 +395,13 @@ void TickSlot(int Slot, float Dt)
                     YawRate, PitchRate, Eff, S.AssistW, Factor, FYaw, FPitch, S.LastOff, S.LastBubble, S.LastDist,
                     Now < S.FlickUntil ? L" FLICK" : L"", Dt, pWorldDelta ? pWorldDelta(gWorld) : -1.f, YS, PS, R.Yaw, R.Pitch,
                     Turned ? L"" : L" (no turn)");
+    }
+    // 0.0.0.19: with aimlog on, say why there is no target (on change, else once a second), so a field log is diagnosable
+    if (gLogMode && !S.Target && Why[0] && (Now - S.WhyMs >= 1000 || wcscmp(Why, S.LastWhy) != 0))
+    {
+        S.WhyMs = Now;
+        wcscpy_s(S.LastWhy, Why);
+        UTSplit_Log(L"aim: P%d assist lvl %d: no target: %s", Slot, Eff, Why);
     }
 }
 
@@ -510,7 +549,7 @@ void StartTest(int Slot, float RX, float RY, int Ms)
 //   aimlog <0|1>                         model log every 250 ms (100 ms during an assisted test) while a stick is active / assist acts
 //   aimset <slot> <keyword> <value>      set a profile field as in the profile file (yaw_speed, aim_curve, aim_assist, ...)
 //   aimtest <slot> <rx> <ry> <ms>        hold the right stick (synthetic; ry + = stick up) and log control rotation before/after
-//   aimface <slot> [<rx> <ms>]           turn that player to the nearest visible enemy within 1500, then optionally hold the stick (test)
+//   aimface <slot> [<rx> <ms>]           turn that player to the nearest visible enemy within 3000, then optionally hold the stick (test)
 //   aimfov <slot> <deg|0>                lock that player's camera FOV (0 = unlock): zoom factor test
 bool Aim_Exec(const wchar_t* Rest)
 {
@@ -550,7 +589,7 @@ bool Aim_Exec(const wchar_t* Rest)
         FVec CL; FRot CR; pViewPoint(PC, &CL, &CR);
         float OffD, Bub, Dist, TY, TP;
         void* T = FindTarget(Slot, PC, CL, CR, &OffD, &Bub, &Dist, &TY, &TP, true, true, true);
-        if (!T) { UTSplit_Log(L"aimface: P%d no visible enemy within 1500", Slot); return true; }
+        if (!T) { UTSplit_Log(L"aimface: P%d no visible enemy within %.0f", Slot, kAssistRange); return true; }
         FRot R = CtlRot(PC); R.Yaw = TY; R.Pitch = TP;
         pSetCtlRot(PC, &R);
         UTSplit_Log(L"aimface: P%d faces %p at %.0f UU (yaw %.1f pitch %.1f; was %.1f off-axis)", Slot, T, Dist, TY, TP, OffD);
