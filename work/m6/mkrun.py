@@ -46,6 +46,14 @@ elif run == "run5":   # keyboard W still moves P1 (slot 2 = P1): position right 
     for _ in range(3):
         C += ["utsplit.hold 2 200 RT", "utsplit.aim", "utsplit.kinject W 1", "utsplit.aim", "utsplit.kinject W 0"]
     extra = "-utsplit_start=1"
+elif run == "run6":   # 0.0.0.18: no -utsplit_start; P1 unassigned through the main-menu page (okey drives the page, no pad press);
+                      # in the match: slot 0 (id 0, no player) stick swallowed; slot 2 A claims P1 on the engine path (press and
+                      # release under the same id); 1-minute time limit -> match ends -> no countdown / ready-up after it
+    M += ["utsplit.players", "utsplit.okey 1 Gamepad_Special_Right 2", "utsplit.okey 1 Gamepad_FaceButton_Bottom 2"]
+    C += ["utsplit.players", "utsplit.injectaxis 0 LY 1", "utsplit.aim", "utsplit.injectaxis 0 LY 0"]
+    C += ["utsplit.hold 2 400 A", "utsplit.players", "utsplit.hold 2 100 A"]
+    C += ["utsplit.mo set timelimit 1", "utsplit.mo"] + ["utsplit.players"] * 30
+    extra = ""
 assert all(',' not in c for c in M + C)
 exe = r"C:\Users\austi\Applications\PC\UnrealTournament4\UnrealTournament\Engine\Binaries\Win64"
 line = ("cd /d " + exe + "\r\nstart \"\" UE4-Win64-Shipping.exe UnrealTournament -epicapp=UnrealTournamentDev -epicenv=Prod "
