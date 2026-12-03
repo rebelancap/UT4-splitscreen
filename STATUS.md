@@ -2,7 +2,7 @@
 
 ## Current state
 
-**Build 0.0.0.17 on `main`, installed in `Plugins\UTSplit`.** New this round, agent-verified with synthetic input
+**Build 0.0.0.18 on `main`, installed in `Plugins\UTSplit`** (0.0.0.17 + three review fixes, see Last round). New in 0.0.0.17, agent-verified with synthetic input
 (`work/m6/SHOTS.txt`): (1) **main-menu pad input by XInput polling** (UT's Slate menu eats pad events before the viewport
 hooks): Start on any pad opens the Splitscreen page, d-pad / stick / A / B drive it, and a **Slate gate** keeps those
 events from UT's own menu while our page is open; (2) **dynamic Player 1 pad**: the first pad to press Start or A is
@@ -17,6 +17,29 @@ features as before.
 "Current Audio Device ... was removed" (Next steps 3).
 
 ## Last round
+
+2026-12-02 (5), **0.0.0.18** (code 49fbdbf; run6 driver 062a9fc; this STATUS), three fixes from a Sonnet review of
+8a96719..061b5e1:
+
+- UTSplit.cpp `MonitorMatch`: the match state is read first; the countdown, the ready-up fallback (`ServerToggleWarmup`)
+  and the unpause/HideMenu path run only in a pre-match state (`EnteringMap` / `WaitingToStart`; without the state reader:
+  not in progress and not latched). Any other state (PlayerIntro, CountdownToBegin, InProgress, WaitingPostMatch,
+  MapVoteHappening, ...) latches `gCountDone` + `gWarmupFallbackDone` for that world, so a match already running at the
+  first sample never gets a countdown / ready-up on its post-match screen. One countdown per world.
+- input.cpp: per-pad-per-key record of the engine id a passed press went to (`gPressCid`); the id is computed after
+  `HandleKey` (a claiming Start/A swaps the slot map in `AssignP1`), and repeat / release (and `Input_ReleaseToGame`) use
+  the press's id.
+- input.cpp `HandleAxis`: an unowned pad that `Players_ShouldSwallowPad` covers (pad mode: the slot holding id 0 while no
+  pad is P1) is swallowed first and logged `[swallowed: no player]`. (The old final return already swallowed it in a
+  match, so the reviewer's "sticks still drive P1" did not hold in code; now explicit and logged.)
+- run6 (`work/m6/SHOTS.txt`, log only): Quick match from the main-menu page with P1 unassigned, no `-utsplit_start`:
+  countdown once, InProgress; slot 0 stick swallowed; slot 2 A claimed P1 with press and release both to engine id 0;
+  time limit 1 -> WaitingPostMatch -> MapVoteHappening with no countdown / warmup toggle / HideMenu afterwards. Not
+  covered: the "InProgress at the very first sample" path itself (needs a fast start / travel; the post-match state gate
+  is what protects it either way), and a claiming **Start** through the engine (it opens P1's menu and is swallowed, so
+  it never reaches UT; A is the claim that passes through). Waited ~15 min for `totk.exe` (another agent's) to exit.
+
+Previous round (0.0.0.17):
 
 2026-12-02 (4), **0.0.0.17** (commits e3f867d, 72709e3, 20801cf, 5b2965e + docs/runs d5b0af4 and this STATUS), from
 Austin's third test (0.0.0.16, 19:55): no pad event reached our hooks at the main menu; his pad was XInput slot 2 while
@@ -127,12 +150,11 @@ must start without P1 pressing Enter.
 
 ## Live claims
 
-- `Plugins\UTSplit` = **0.0.0.17** (BUILD-INFO "built 2026-12-02 20:59:31 from commit 5b2965e"; later commits are docs /
-  run drivers / STATUS only).
-- Nothing running from this round: run1-run5 instances stopped by launch.ps1 (ours only), scheduled task `utsplit-m6`
-  deleted (query: not found); no SteamVR. `totk.exe` (another agent's, session 0) never touched.
+- `Plugins\UTSplit` = **0.0.0.18** (BUILD-INFO "from commit 49fbdbf"; later commits are run driver / STATUS only).
+- Nothing running: run6 instance stopped by launch.ps1 (ours only), scheduled task `utsplit-m6` deleted (query: not
+  found); no SteamVR. `totk.exe` (another agent's) was never touched.
 - `Documents\UnrealTournament\Saved\UTSplit` = Austin's files, unchanged (settings.txt / profiles/_guest.txt hash-equal
   to `work/m6/austin-saved-backup/`; our matchopts.txt deleted). `Saved\Logs\UTSplit.log` / `UnrealTournament.log` are
-  from run4 (copies in `work/m6/run4/`); Austin's 19:55 test log was overwritten by run1 (excerpts in this round's brief).
+  from run6 (copies in `work/m6/run6/`, gitignored).
 - **Agent coordination rule:** only one agent may install or launch the game at a time; `work/m6/launch.ps1` refuses
   unless BUILD-INFO matches `VERSION` and while any UE4-Win64-Shipping.exe runs.
