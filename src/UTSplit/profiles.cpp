@@ -958,10 +958,23 @@ static void VerifyP1(void* LP)
     if (gAutoByte > 0 && Obj && (Obj != gP1AutoObj || ReadAuto(Obj) != (D->AutoSwitch ? 1 : 0))) Fix = true;
     if (Fix)
     {
-        if (gP1FovLogged != D->Fov) UTSplit_Log(L"profiles: P1: UT re-applied its own settings; ours again (FOV %.0f, auto switch %d)", D->Fov, D->AutoSwitch);
-        gP1FovLogged = D->Fov;
-        ApplyFields(1, LP, false, L"check");
-        return;
+        if (gP1FovLogged != D->Fov)   // first time for this value: the full apply (logged); after that silent writes only
+        {
+            UTSplit_Log(L"profiles: P1: UT re-applied its own settings; ours again (FOV %.0f, auto switch %d)", D->Fov, D->AutoSwitch);
+            gP1FovLogged = D->Fov;
+            ApplyFields(1, LP, false, L"check");
+            return;
+        }
+        if (IsA(PC, pClsUTPC) && oCfgFOV > 0) *(float*)((uint8_t*)PC + oCfgFOV) = D->Fov;
+        void* Cam = oCam > 0 ? *(void**)((uint8_t*)PC + oCam) : nullptr;
+        if (Cam && IsA(Cam, pClsCam) && oDefFOV > 0) *(float*)((uint8_t*)Cam + oDefFOV) = D->Fov;
+        if (gAutoByte > 0 && Obj && IsA(Obj, pClsProfile))
+        {
+            if (Obj != gP1AutoObj || gP1OurAuto < 0) { gP1AutoObj = Obj; gP1UTAuto = ReadAuto(Obj); }
+            else if (ReadAuto(Obj) != gP1OurAuto) gP1UTAuto = ReadAuto(Obj);
+            gP1OurAuto = D->AutoSwitch ? 1 : 0;
+            pBoolSet(propAutoSwitch, Obj, gP1OurAuto != 0, 0);
+        }
     }
     void* PI = oPI > 0 ? *(void**)((uint8_t*)PC + oPI) : nullptr;
     Controls_Apply(1, LP, (Obj && IsA(Obj, pClsProfile)) ? Obj : nullptr, PC, PI, L"check");

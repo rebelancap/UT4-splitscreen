@@ -1,3 +1,9 @@
+## 0.0.0.19
+- **Player 1 has a profile like everyone else.** Default is Guest ("Player 1"); pick one of your profiles, or "UT's own (<your UT name>)" for the old behaviour (UT's name and binds). Pause menu "Profile" row, or "Player 1 profile" on the main-menu Splitscreen page. The choice is remembered; your old Player 1 aim settings (aim assist etc.) carry over to the Guest.
+- On Guest or a profile, Player 1 gets the full **Player Settings** page (crouch, field of view, auto switch, deadzones) and the **Buttons** page, and the name shown in game is the profile's. UT's own saved profile is never changed by it.
+- "Controls" is now called **Player Settings** in every menu ("Player 1 settings" on the main-menu page).
+- Aim assist "+" now goes on the player's name (as in Quake3e) instead of the corner of the view; the corner "+" is only left for Player 1 on "UT's own" or on a LAN client.
+
 ## 0.0.0.18
 - Auto-start only on the pre-match screen: a match that was already running when first seen no longer gets a "Match starts in..." countdown or a forced ready-up on its end-of-match screen (one countdown per match, never after it ends).
 - A pad press that makes that pad Player 1 (first Start / A) now reaches the game and is released under the same player, so no button stays stuck down on the pad's old id.

@@ -371,6 +371,32 @@ scoreboard at once. S2 is testing this; fall back to `ServerChangeName`.
 Guest = "Player N". With no login every local player has an "invalid" net
 id — fine offline; LAN identity is an M3 problem (UT4UU's fix covers P1).
 
+### 3.6 Player 1's profile (0.0.0.19)
+Austin: P1 defaults to a Guest profile like the others, or picks a named one. P1's Profile row (pause menu, and "Player 1
+profile" on the main-menu Splitscreen page) opens the same Profile page; P1's picker lists Guest, the saved profiles,
+**"UT's own (<UT login name>)"** (the pre-0.0.0.19 behaviour: UT's name, UT profile and binds, aim rows from `_p1.txt`)
+and New profile.
+- **Choice:** the `p1 "<key>|guest|ut"` line of `profiles\_padlast.txt` (written on every switch; missing = guest; a
+  deleted key = guest). Kept in profiles.cpp next to the pad memory, not in settings.txt.
+- **Guest for P1** = name "Player 1"; unlike other Guests its settings persist in `profiles\_p1guest.txt`. The first
+  launch without that file copies `_p1.txt` into it once (log `profiles: MIGRATED _p1.txt -> _p1guest.txt ...`), so the
+  aim settings made with 0.0.0.18 and earlier carry over. `_p1.txt` stays the store of the "UT's own" aim rows.
+- **UT side, live state only.** P1's `CurrentProfileSettings` is UT's real profile (saved to `user_profile_2.local`),
+  so for P1 we never write PlayerFOV, PlayerName or (persistently) GameActions: FOV = `ConfigDefaultFOV` + camera
+  `DefaultFOV`; name = GetNickname hook for ControllerId 0 + the SetPlayerName/ValidatePlayerName fix (`gNames[0]`,
+  standalone / listen host only; on a LAN client P1 keeps UT's own name, the server owns it); pad table = written into
+  GameActions only for the one `ApplyInputSettings(LP)` call that rebuilds P1's PlayerInput, then the original 24-byte
+  FKeys are put back (found again by action tag); crouch toggle + deadzones on the PlayerInput. Auto weapon switch has
+  no PC-side field, so it is set on the profile object and the `SaveProfileSettings` / `SaveLocalProfileSettings`
+  guards put UT's own value back around every P1 save (the bool's byte/mask is probed header-free by calling the
+  exported `UBoolProperty::SetPropertyValue_InContainer` on a zeroed scratch buffer). Once a second
+  (`Profiles_Watch(1)` from `Controls_P1Tick`) FOV, auto switch and the live mapping signature are checked, since UT
+  re-applies its own settings now and then (ApplyAllSettings, its Esc settings menu). Known leak: UT's `FOV` exec /
+  settings menu `SaveConfig`s the PC, which would store our `ConfigDefaultFOV` in Game.ini; UT re-derives it from the
+  profile's PlayerFOV at login, so the effect is cosmetic.
+- Switching P1 back to "UT's own" restores UT's FOV (profile PlayerFOV), auto switch, name and binds
+  (`ApplyInputSettings` with UT's untouched GameActions) and the deadzones UT had before.
+
 ---------------------------------------------------------------------------
 ## 4. Overlay UI (menu engine)
 
@@ -477,8 +503,8 @@ keeps UT's own menu. Page "Player N" rows, in order:
    "Join red/blue/auto" collapses to this plus "Spectate" (not in M1).
 2. **Resume**
 3. ~~**Game menu**~~ (dropped in 0.0.0.17: it was a greyed "Player 1 uses Esc" row; UT's own menu is keyboard Esc).
-4. **Controls >** (M2; M1 shows FOV and Invert only)
-5. **Profile: <name> >** (switch / rename / save as / delete; M1: switch)
+4. **Player Settings >** (M2 "Controls"; renamed in 0.0.0.19; M1 shows FOV and Invert only)
+5. **Profile: <name> >** (switch / rename / save as / delete; M1: switch; 0.0.0.19: P1 too, §3.6)
 6. (P1) **Splitscreen settings >** (§7)
 7. (P1, standalone) **Match options >** (§6); greyed "host only" on a LAN
    client (M3). 0.0.0.17: absent (not greyed) on non-host players' pages, like Quick match and Splitscreen settings.
@@ -497,7 +523,8 @@ Quick match (random map) (`MatchOpts_Quick`, small maps), Start match (value = t
 with the pending options: the Match options page's pending set, else `matchopts.txt`, else defaults; a map that does not
 fit the game type falls back to its first map), Match options > (the §6 page in "next match" mode: first line and an
 extra footer "Not in a game: they apply to the next one.", Restart becomes "Start match", nothing applies now, leaving it
-saves matchopts.txt; the extras go into force with the travel), Splitscreen settings >, Player 1 controls > (pad P1 only),
+saves matchopts.txt; the extras go into force with the travel), Splitscreen settings >, Player 1 settings > (0.0.0.19: P1 on Guest / named, or a pad P1 on "UT's own"),
+Player 1 profile: <name> > (0.0.0.19, §3.6),
 Profiles > (list + New profile… (keyboard; from the Guest defaults) + Delete a profile…), Close. The page closes itself
 when the world leaves the main menu. Join at the main menu stays impossible (§2.2): a pad touched there gets the hint
 "Player N: joins in the match (hold A when the game starts)" (join hint mode != Off).
@@ -537,7 +564,9 @@ unless Custom), Turn boost, Turn boost ramp, Zoom sensitivity, Aim smoothing, Ai
 Crouch, Field of view, Auto weapon switch, Button bindings >, Reset. The Profile page's "Look sensitivity" multiplier
 became "Look speed horizontal / vertical" (same fields as Controls).
 `UPlayerInput::ActionMappings` is not a UPROPERTY: +0x140 from the shipped
-`ForceRebuildingKeyMaps` @0x180a9f6a0. P1's Controls stay UT's own (Esc menu).
+`ForceRebuildingKeyMaps` @0x180a9f6a0. 0.0.0.19: the page is called **Player Settings** in every menu (internal ids
+`UTS_PAGE_CONTROLS`, controls.cpp, `controls:` log lines unchanged); P1 on a Guest / named profile gets the full page and
+the Buttons page (§3.6); only P1 on "UT's own" keeps the aim-only page.
 
 **0.0.0.10 shoulders:** UT's stock layout has NextWeapon on **LB** and PrevWeapon on **RB** (UTProfileSettings.cpp
 `GetDefaultGameActions`; logged at startup). Our default pad layout swaps exactly that pair (RB = next, LB = previous,
@@ -545,7 +574,8 @@ reference): players with no own `bind` table get it written into their GameActio
 swapped: RB next)" in the log), "Reset buttons" resets to it, and a saved table is used as is. P1 on a pad keeps UT's
 GameActions (they are saved into P1's UT profile) but its live `UPlayerInput::ActionMappings` get the same swap (the two
 pad entries exchange their ActionName, then `ForceRebuildingKeyMaps(false)`), re-checked once a second; a custom
-(non-stock) P1 layout is left alone.
+(non-stock) P1 layout is left alone. 0.0.0.19: this live swap is for P1 on "UT's own" only; on Guest / named the
+whole table (with the swapped shoulders as default) is applied live (§3.6).
 
 ### 5.4 Overlay page API (M2 integration, 0.0.0.7)
 One mechanism for every module page: `FUTSExtProvider` (overlay.h) owns page ids [FirstPage, LastPage] (match 100..119,
@@ -828,8 +858,8 @@ reference's numbers, applied after the curve inside the same model; gated on net
   (linear m, standard m^2, dynamic smoothstep m^2(3-2m), custom m^e); turn boost on yaw, `1 + (boost-1) x ramp` while
   m > 0.9, ramp over `turn_boost_ms`, reset below; zoom factor `z^zoom_sens`, z = tan(GetFOVAngle/2) /
   tan(camera DefaultFOV/2) clamped 0.02..1; optional smoothing (50 ms time constant); yaw/pitch speeds; invert.
-- Who: slots 2..4 always; P1 only with "Player 1 uses: Gamepad" (pad 0), whose settings live in `profiles\_p1.txt`
-  and whose Controls row opens the aim rows only (crouch/FOV/buttons stay UT's own). Off in the menu world, while
+- Who: slots 2..4 always; P1 only with "Player 1 uses: Gamepad" (pad 0), with the settings of its profile (§3.6:
+  Guest / named; on "UT's own" `profiles\_p1.txt` and the aim rows only, crouch/FOV/buttons UT's own). Off in the menu world, while
   the world is paused, while that player's overlay menu is open, and while UT's radial menu is open
   (`AUTHUD` bShowComsMenu/bShowWeaponWheel/bShowDropMenu, §1.5): then the raw stick goes to UT (the wheel works) and
   we do not turn.
@@ -842,8 +872,11 @@ reference's numbers, applied after the curve inside the same model; gated on net
   stick input), capped 120 deg/s. A look rate > 300 deg/s (note: full stick at the default 320 deg/s yaw counts) turns
   both off for 150 ms. Gate: `UWorld::GetNetMode` 0/2 (standalone/listen) and the host switch; otherwise the Controls
   row reads "Aim assist - local games only" / "Aim assist - host: not allowed" (never greyed on Guest defaults).
-  Marker: green (Standard) / yellow (Low) "+" in the player's cell, top right, and " +" after the shown name
-  (GetNickname / SetPlayerName path, slots 2..4); the profile name is never changed. P1 (pad) gets the glyph only.
+  Marker (0.0.0.19): " +" after the shown name (GetNickname / SetPlayerName path) for every player whose name we set
+  (P2..P4; P1 on Guest / named, standalone / listen host), as in Quake3e: the name is where the other players look
+  (scoreboard, kill feed), and one marker is enough. The corner glyph (green Standard / yellow Low "+", top right of the
+  player's cell) stays only for a player whose name we cannot mark: P1 on "UT's own" or on a LAN client
+  (`UTSplit_SlotNameOurs`). The profile name is never changed.
 - UT's own right-stick rows (sensitivity, invert in UT's menu) no longer affect pad players; the old `look_sens` profile
   key is read once and migrated to yaw = 320 x look_sens, pitch = 200 x look_sens (then dropped on save).
 
