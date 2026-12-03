@@ -1,3 +1,8 @@
+## 0.0.0.18
+- Auto-start only on the pre-match screen: a match that was already running when first seen no longer gets a "Match starts in..." countdown or a forced ready-up on its end-of-match screen (one countdown per match, never after it ends).
+- A pad press that makes that pad Player 1 (first Start / A) now reaches the game and is released under the same player, so no button stays stuck down on the pad's old id.
+- Until a pad is Player 1, the pad that would drive Player 1 is kept from the game for its sticks and triggers as well as its buttons (checked first now, and logged as "swallowed: no player").
+
 ## 0.0.0.17
 - **Your pad is Player 1:** with "Player 1 uses: Gamepad", the first pad to press **Start or A** becomes Player 1 (a note says "Player 1: controller N"), whichever slot Windows/Steam gave it. Other pads still join with hold A. If Player 1's pad disconnects, the next pad to press Start takes over. New Splitscreen settings row "Player 1 pad" (First to press Start, or a fixed Controller 1-4). Until then the hint reads "Press Start to play as Player 1".
 - **Splitscreen page at UT's main menu works with a pad now:** UT's menu swallowed every pad button before the plugin saw it; the plugin now reads the pads itself there (only while UT is the active window). Start opens the page, d-pad/stick/A/B drive it, and while it is open UT's menu behind it no longer reacts to the pad.

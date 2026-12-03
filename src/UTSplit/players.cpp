@@ -349,6 +349,7 @@ bool Players_ShouldSwallowPad(int Pad)
     // kbm mode: pad n belongs to ControllerId n+1. With one local player the engine skips the offset and would route an
     // unowned pad 0 to P1, so swallow unowned pads in a match (UT's Slate menus get pad input elsewhere).
     // 0.0.0.17 pad mode: until a pad claims P1, the slot holding id 0 would drive P1 the same way: swallow it too.
+    // 0.0.0.18: buttons (input.cpp HandleKey) and sticks/triggers (HandleAxis) alike.
     if (!gEnabled || gMenuWorld) return false;
     return gPadOffset || (!gP1Assigned && Players_EngineControllerId(Pad) == 0);
 }

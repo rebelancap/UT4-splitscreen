@@ -70,6 +70,31 @@ static bool      gInjecting = false;   // a synthetic event is going through the
 // its release (nothing sticks when a menu opens in between).
 static uint64_t  gSwallowedDown[UTS_MAX_PADS];
 static uint64_t  gPassedDown[UTS_MAX_PADS];
+// 0.0.0.18: the engine ControllerId a passed press went to, so its repeat / release go to the same id even when the press
+// itself swapped the slot map (a claiming Start/A, AssignP1). -1 = none.
+static int8_t    gPressCid[UTS_MAX_PADS][PK_COUNT];
+static bool      gPressCidInit = false;
+static int PressCid(int Pad, int Key)
+{
+    if (!gPressCidInit) { memset(gPressCid, -1, sizeof(gPressCid)); gPressCidInit = true; }
+    return (Pad >= 0 && Pad < UTS_MAX_PADS && Key >= 0 && Key < PK_COUNT) ? gPressCid[Pad][Key] : -1;
+}
+static void SetPressCid(int Pad, int Key, int Cid)
+{
+    PressCid(Pad, Key);   // init
+    if (Pad >= 0 && Pad < UTS_MAX_PADS && Key >= 0 && Key < PK_COUNT) gPressCid[Pad][Key] = (int8_t)Cid;
+}
+// The engine id for a pad key event that goes on to UT: a press records the slot map's id now; a repeat / release uses the
+// id its press went to (then a release forgets it).
+static int EngineIdForKey(int Pad, int Key, int Event)
+{
+    int Now = Players_EngineControllerId(Pad);
+    if (Pad < 0 || Pad >= UTS_MAX_PADS || Key < PK_NUM_AXES || Key >= PK_COUNT) return Now;
+    int Rec = PressCid(Pad, Key);
+    if (Event == 0) { SetPressCid(Pad, Key, Now); return Now; }
+    if (Event == 1) SetPressCid(Pad, Key, -1);
+    return Rec >= 0 ? Rec : Now;
+}
 // The engine call we are inside of (HookInputKey), for handing UT an extra event (the Back release of the chord).
 static void*     gCurThis = nullptr;
 static void*     gCurViewport = nullptr;
@@ -228,15 +253,20 @@ static int HandleAxis(int Pad, int Key, float Delta, bool Synthetic)
     P.LastEventMs = Now;
     bool Hot = fabsf(Delta) > 0.3f;
     if (Hot) P.LastRealMs = Now;
+    int Owner = Players_OwnerSlot(Pad);
+    // 0.0.0.18 review: a pad without a player whose id would drive P1 (kbm mode with one local player; pad mode while no pad
+    // is Player 1's: the slot holding id 0) keeps its sticks/triggers from UT, like its buttons (HandleKey), so "no pad is
+    // Player 1" holds for movement too. Its join picker (reserved) still gets the stick below.
+    const bool NoPlayerSwallow = !Owner && !Players_ReservedSlot(Pad) && Players_ShouldSwallowPad(Pad);
     if (Hot != gAxisHot[Pad][Key])
     {
         gAxisHot[Pad][Key] = Hot;
         if (LogAllowed())
-            UTSplit_Log(L"input: pad %d %s %s (%.2f) -> ControllerId %d, owner P%d%s", Pad, kNames[Key],
-                        Hot ? L"active" : L"centered", Delta, Players_EffectiveControllerId(Pad), Players_OwnerSlot(Pad),
-                        Synthetic ? L" [synthetic]" : L"");
+            UTSplit_Log(L"input: pad %d %s %s (%.2f) -> ControllerId %d, owner P%d%s%s", Pad, kNames[Key],
+                        Hot ? L"active" : L"centered", Delta, Players_EffectiveControllerId(Pad), Owner,
+                        Synthetic ? L" [synthetic]" : L"", NoPlayerSwallow ? L" [swallowed: no player]" : L"");
     }
-    int Owner = Players_OwnerSlot(Pad);
+    if (NoPlayerSwallow) return 1;
     if (Owner >= 1 && UTSplit_OverlayAxis(Owner, kNames[Key], Delta)) return 2;
     // 0.0.0.12 review: at the main menu a pad without a player drives player 1's Splitscreen page (same pads as
     // HandleKey); its stick goes to the page and not to UT's menu behind it.
@@ -297,13 +327,29 @@ static bool HookInputKey(void* This, void* Viewport, int ControllerId, FKeyAbi* 
                                 EventName(Event), UTSplit_OverlayIsOpen(1) ? L" [swallowed: our page is open]" : L"");
                 }
                 if (UTSplit_OverlayIsOpen(1)) return true;
+                if (Pad) EngineId = EngineIdForKey(ControllerId, Idx, Event);   // 0.0.0.18
                 return pOrigInputKey(This, Viewport, EngineId, Key, Event, Amount, bGamepad);
             }
             void* PrevThis = gCurThis; void* PrevVP = gCurViewport;
             gCurThis = This; gCurViewport = Viewport;
             bool Sw = HandleKey(ControllerId, Idx, Event, gInjecting, L" via engine InputKey");
             gCurThis = PrevThis; gCurViewport = PrevVP;
-            if (Sw) return true;
+            if (Sw)
+            {
+                if (Pad && Event == 1) SetPressCid(ControllerId, Idx, -1);
+                return true;
+            }
+            // 0.0.0.18: HandleKey may have moved this pad's id (a claiming Start/A: AssignP1): use the map as it is now for a
+            // press, and the press's id for its repeat / release, so UT never keeps a key down on the old id.
+            if (Pad)
+            {
+                const int Before = EngineId;
+                EngineId = EngineIdForKey(ControllerId, Idx, Event);
+                if (Event != 2 && LogAllowed())
+                    UTSplit_Log(L"input: pad %d %s %s -> engine ControllerId %d%s", ControllerId, kNames[Idx], EventName(Event), EngineId,
+                                Before != EngineId ? (Event == 0 ? L" (slot map changed by this press)" : L" (its press's id)") : L"");
+            }
+            else EngineId = Players_EngineControllerId(ControllerId);
         }
         else if (Idx < 0) NotePass(false, ControllerId, bGamepad);
     }
@@ -380,8 +426,9 @@ void Input_ReleaseToGame(int Pad, int Key)
     if (!This || !VP) { VP = GetFViewport(); This = (VP && gVC) ? (uint8_t*)gVC + OFF_UGVC_FViewportClient : nullptr; }
     if (!This || !VP) { UTSplit_Log(L"input: release of %s to UT skipped (no viewport)", kNames[Key]); return; }
     FKeyAbi K = { gKeyFNames[Key], nullptr, nullptr };   // callee destroys K
-    bool R = pOrigInputKey(This, VP, Players_EngineControllerId(Pad), &K, 1 /*IE_Released*/, 0.f, true);   // 0.0.0.17 slot map
-    UTSplit_Log(L"input: pad %d %s released to UT (chord: scoreboard off) -> %d", Pad, kNames[Key], R ? 1 : 0);
+    const int Cid = EngineIdForKey(Pad, Key, 1);   // 0.0.0.18: the id its press went to
+    bool R = pOrigInputKey(This, VP, Cid, &K, 1 /*IE_Released*/, 0.f, true);   // 0.0.0.17 slot map
+    UTSplit_Log(L"input: pad %d %s released to UT (chord: scoreboard off) as ControllerId %d -> %d", Pad, kNames[Key], Cid, R ? 1 : 0);
 }
 
 void Input_SyntheticAxis(int Pad, int Key, float Value)

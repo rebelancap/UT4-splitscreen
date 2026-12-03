@@ -479,7 +479,36 @@ static void MonitorMatch(void* ViewportClient, void* GI, void* World)
     const int NM = Net_Mode();
     const int DelayS = gAutoStart == 1 ? 0 : gAutoStart == 0 ? -1 : Settings_AutoStartSeconds();
     const bool AutoOn = gAutoStart == 1 || (DelayS >= 0 && (NM == 0 || NM == 2));
-    if (AutoOn && GS && !InProgress && gAddDone && !gCountDone)
+    if (GS && pGetMatchState && pFNameToString)
+    {
+        FNameBuf MS = {};
+        pGetMatchState(GS, &MS);
+        FString Str = { nullptr, 0, 0 };
+        pFNameToString(&MS, &Str);
+        if (wcscmp(FStr(Str), gMatchState) != 0)
+        {
+            Log(L"match state: %s -> %s", gMatchState[0] ? gMatchState : L"(none)", FStr(Str));
+            wcsncpy_s(gMatchState, FStr(Str), _TRUNCATE);
+        }
+        FreeFString(Str);
+    }
+    // 0.0.0.18 review: the countdown and the ready-up fallback belong to the pre-match screen only (EnteringMap /
+    // WaitingToStart; without the state reader: not in progress and never was in this world). Any other state (UT's own
+    // PlayerIntro / CountdownToBegin, InProgress, WaitingPostMatch, MapVoteHappening, ...) ends them for this world, so a
+    // match that was already running at the first sample (fast start / after travel) never gets a countdown or a
+    // ServerToggleWarmup on its post-match screen. One countdown per world (re-armed on a world change).
+    const bool StateKnown = gMatchState[0] != 0;
+    const bool PreMatch = GS && !InProgress && (StateKnown ? (!wcscmp(gMatchState, L"WaitingToStart") || !wcscmp(gMatchState, L"EnteringMap"))
+                                                           : !gCountDone);
+    if (GS && !PreMatch && !gCountDone)
+    {
+        gCountDone = true;
+        if (AutoOn)
+            Log(L"autostart: %s (match state %s): no countdown / ready-up in this world", gCountMs ? L"the match started before the countdown ended (UT started it)"
+                : L"match past the pre-match screen at the first sample", StateKnown ? gMatchState : InProgress ? L"InProgress" : L"?");
+    }
+    if (GS && !PreMatch) gWarmupFallbackDone = true;
+    if (AutoOn && PreMatch && gAddDone && !gCountDone)
     {
         if (!gCountMs)
         {
@@ -499,24 +528,6 @@ static void MonitorMatch(void* ViewportClient, void* GI, void* World)
             _snwprintf_s(N, _countof(N), _TRUNCATE, L"Match starts in %d...", Left);
             for (int s = 1; s <= 4; ++s) if (Players_SlotLP(s)) UTSplit_Note(s, N, 1.1f);
         }
-    }
-    else if (AutoOn && InProgress && gCountMs && !gCountDone)
-    {
-        gCountDone = true;
-        Log(L"autostart: the match started before the countdown ended (UT started it)");
-    }
-    if (GS && pGetMatchState && pFNameToString)
-    {
-        FNameBuf MS = {};
-        pGetMatchState(GS, &MS);
-        FString Str = { nullptr, 0, 0 };
-        pFNameToString(&MS, &Str);
-        if (wcscmp(FStr(Str), gMatchState) != 0)
-        {
-            Log(L"match state: %s -> %s", gMatchState[0] ? gMatchState : L"(none)", FStr(Str));
-            wcsncpy_s(gMatchState, FStr(Str), _TRUNCATE);
-        }
-        FreeFString(Str);
     }
     if (InProgress != gInProgress)
     {
@@ -542,7 +553,7 @@ static void MonitorMatch(void* ViewportClient, void* GI, void* World)
         gPausedLast = Paused;
     }
     // Agent runs: UT's pre-match menu pauses a standalone game and nobody can click it away.
-    if (AutoOn && gAddDone && Paused && !InProgress && gUnpauseTries < 3 && Now - gUnpauseMs > 3000)
+    if (AutoOn && gAddDone && Paused && PreMatch && gUnpauseTries < 3 && Now - gUnpauseMs > 3000)
     {
         ++gUnpauseTries;
         gUnpauseMs = Now;
@@ -589,7 +600,7 @@ static void MonitorMatch(void* ViewportClient, void* GI, void* World)
             Net_ServerRestartPlayer(PC);   // M3: RPC on a LAN client
         }
         // Still waiting to start (ForceWarmup missing/ignored): ready every local player once.
-        if (AutoOn && gCountDone && !InProgress && gAddDone && !gWarmupFallbackDone && Now - S.JoinMs > 3000 && Now - gWorldMs > 3000 &&
+        if (AutoOn && gCountDone && PreMatch && gAddDone && !gWarmupFallbackDone && Now - S.JoinMs > 3000 && Now - gWorldMs > 3000 &&
             pServerToggleWarmup && PC)
         {
             // Standalone: ServerToggleWarmup_Implementation just sets bIsWarmingUp (= ready); AUTGameMode::ReadyToStartMatch
