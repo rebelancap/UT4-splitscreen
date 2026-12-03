@@ -150,6 +150,10 @@ must start without P1 pressing Enter.
 
 ## Live claims
 
+- **Round 7 in flight (2026-12-02 late):** Opus executor A on `main` (P2 join routing + aim assist, builds/installs 0.0.0.19,
+  launches runs under `work/m7`, task `utsplit-m7`); Opus executor B in a git worktree (P1 profile / "Player Settings"
+  rename / name marker, compile only). Austin's 0.0.0.18 test logs: `work/m7/austin-test-0.0.0.18/` (gitignored copies).
+
 - `Plugins\UTSplit` = **0.0.0.18** (BUILD-INFO "from commit 49fbdbf"; later commits are run driver / STATUS only).
 - Nothing running: run6 instance stopped by launch.ps1 (ours only), scheduled task `utsplit-m6` deleted (query: not
   found); no SteamVR. `totk.exe` (another agent's) was never touched.
