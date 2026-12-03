@@ -36,7 +36,10 @@ elif run == "run3":   # slot 2 = P1: respawn by slot 2 RT, slot 2 left stick wal
     C += ["utsplit.kinject W 1", "utsplit.kinject W 0", "utsplit.aim"]
     C += ["utsplit.hold 2 200 RT", "utsplit.aim", "utsplit.injectaxis 2 LY 1", "utsplit.aim", "utsplit.injectaxis 2 LY 0", "utsplit.aim"]
     C += ["utsplit.players"] + ["utsplit.aim"] * 30
-    extra = "-utsplit_start=1"
+    extra = ""   # 0.0.0.17: no -utsplit_start: the default 5 s auto-start must start the match (commands wait for it)
+elif run == "run4":   # -utsplit_start=0: UT's pre-match screen stays up (log only; no in-match commands can run)
+    M += X(2, "Start") + X(2, "A")
+    extra = "-utsplit_start=0"
 assert all(',' not in c for c in M + C)
 exe = r"C:\Users\austi\Applications\PC\UnrealTournament4\UnrealTournament\Engine\Binaries\Win64"
 line = ("cd /d " + exe + "\r\nstart \"\" UE4-Win64-Shipping.exe UnrealTournament -epicapp=UnrealTournamentDev -epicenv=Prod "

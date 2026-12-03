@@ -155,7 +155,12 @@ static wchar_t gMapUrl[512];     // -utsplit_map=<URL> (shipping ignores a comma
 static bool gMapOpened = false;
 static int64_t gWorldTick = 0;   // tick at which the current world appeared
 static int gPadOffset = 1;       // -utsplit_p1=kbm (default, 1: P1 = keyboard/mouse, pad N -> player N+1) | pad (0: pad 0 = P1)
-static int gAutoStart = 0;       // -utsplit_start=1: close the pre-match menu (it pauses standalone), ready every local player, spawn late joiners
+static int gAutoStart = -1;      // -utsplit_start=1: close the pre-match menu (it pauses standalone), ready every local player, spawn late joiners
+                                 // at once; 0.0.0.17: -1 (no switch) = Splitscreen settings "Auto-start match" (5 s countdown default) on a
+                                 // match we host (standalone / listen); -utsplit_start=0 = off for the run
+static ULONGLONG gCountMs = 0;   // 0.0.0.17: countdown start (first frame of this world with a game state and the match not in progress)
+static int gCountLeft = -1;      // last whole second shown
+static bool gCountDone = false;  // countdown over (or immediate): ready-up allowed
 static wchar_t gNames[4][64];    // [1..3] names for ControllerId 1..3 (-utsplit_names=a,b,c): shown name = base + marker
 static wchar_t gBaseNames[4][64];// M3: the name without the aim-assist marker
 static bool    gNameMark[4];     // M3: " +" while that player's aim assist is on
@@ -469,6 +474,37 @@ static void MonitorMatch(void* ViewportClient, void* GI, void* World)
     ULONGLONG Now = GetTickCount64();
     void* GS = pWorldGetGameState ? pWorldGetGameState(World) : nullptr;
     bool InProgress = GS && pIsMatchInProgress && pIsMatchInProgress(GS);
+    // 0.0.0.17: auto-start for every match this PC hosts (standalone / listen; a client's server decides): a countdown note
+    // in every view, then the -utsplit_start=1 path (pre-match menu closed so nothing stays paused, everyone readied).
+    const int NM = Net_Mode();
+    const int DelayS = gAutoStart == 1 ? 0 : gAutoStart == 0 ? -1 : Settings_AutoStartSeconds();
+    const bool AutoOn = gAutoStart == 1 || (DelayS >= 0 && (NM == 0 || NM == 2));
+    if (AutoOn && GS && !InProgress && gAddDone && !gCountDone)
+    {
+        if (!gCountMs)
+        {
+            gCountMs = Now;
+            Log(L"autostart: match world up (net mode %d): starting in %d s%s", NM, DelayS, gAutoStart == 1 ? L" (-utsplit_start=1)" : L"");
+        }
+        int Left = DelayS - (int)((Now - gCountMs) / 1000);
+        if (Left <= 0)
+        {
+            gCountDone = true;
+            Log(L"autostart: countdown over: readying every local player");
+        }
+        else if (Left != gCountLeft)
+        {
+            gCountLeft = Left;
+            wchar_t N[48];
+            _snwprintf_s(N, _countof(N), _TRUNCATE, L"Match starts in %d...", Left);
+            for (int s = 1; s <= 4; ++s) if (Players_SlotLP(s)) UTSplit_Note(s, N, 1.1f);
+        }
+    }
+    else if (AutoOn && InProgress && gCountMs && !gCountDone)
+    {
+        gCountDone = true;
+        Log(L"autostart: the match started before the countdown ended (UT started it)");
+    }
     if (GS && pGetMatchState && pFNameToString)
     {
         FNameBuf MS = {};
@@ -506,7 +542,7 @@ static void MonitorMatch(void* ViewportClient, void* GI, void* World)
         gPausedLast = Paused;
     }
     // Agent runs: UT's pre-match menu pauses a standalone game and nobody can click it away.
-    if (gAutoStart && gAddDone && Paused && !InProgress && gUnpauseTries < 3 && Now - gUnpauseMs > 3000)
+    if (AutoOn && gAddDone && Paused && !InProgress && gUnpauseTries < 3 && Now - gUnpauseMs > 3000)
     {
         ++gUnpauseTries;
         gUnpauseMs = Now;
@@ -545,7 +581,7 @@ static void MonitorMatch(void* ViewportClient, void* GI, void* World)
         }
         if (Pawn) ++NumWithPawn;
         // A player who joined an in-progress match without a pawn (no input to press fire): spawn once.
-        if (gAutoStart && InProgress && PC && !Pawn && !S.HadPawn && !S.RestartTried && Now - S.JoinMs > 5000 &&
+        if (AutoOn && InProgress && PC && !Pawn && !S.HadPawn && !S.RestartTried && Now - S.JoinMs > 5000 &&
             Now - gInProgressMs > 3000 && pServerRestartPlayer)
         {
             S.RestartTried = true;
@@ -553,7 +589,7 @@ static void MonitorMatch(void* ViewportClient, void* GI, void* World)
             Net_ServerRestartPlayer(PC);   // M3: RPC on a LAN client
         }
         // Still waiting to start (ForceWarmup missing/ignored): ready every local player once.
-        if (gAutoStart && !InProgress && gAddDone && !gWarmupFallbackDone && Now - S.JoinMs > 3000 && Now - gWorldMs > 3000 &&
+        if (AutoOn && gCountDone && !InProgress && gAddDone && !gWarmupFallbackDone && Now - S.JoinMs > 3000 && Now - gWorldMs > 3000 &&
             pServerToggleWarmup && PC)
         {
             // Standalone: ServerToggleWarmup_Implementation just sets bIsWarmingUp (= ready); AUTGameMode::ReadyToStartMatch
@@ -613,6 +649,7 @@ static void HookTick(void* This, float DeltaTime)
         gWorldTick = (int64_t)gTick;
         gInProgress = false;
         gWorldMs = GetTickCount64();
+        gCountMs = 0; gCountLeft = -1; gCountDone = false;   // 0.0.0.17: a new countdown per match world
         if (Travel)
         {
             // M2: -utsplit_start readies players once per match, not once per process: re-arm after a travel
@@ -870,7 +907,7 @@ public:
         ParseStrParam(CmdLine, L"-utsplit_map", gMapUrl, _countof(gMapUrl));
         if (!_wcsicmp(gMapUrl, L"last") && !MatchOpts_LastUrl(gMapUrl, _countof(gMapUrl)))
             gMapUrl[0] = 0;   // M2: the last match options (Saved\UTSplit\matchopts.txt); none saved = stay in the menu
-        gAutoStart = ParseIntParam(CmdLine, L"-utsplit_start", 0);
+        gAutoStart = ParseIntParam(CmdLine, L"-utsplit_start", -1);
         wchar_t P1[16];
         ParseStrParam(CmdLine, L"-utsplit_p1", P1, _countof(P1));
         if (gWantPlayers >= 1) Settings_Init(CmdLine);   // M2: Saved\UTSplit\settings.txt (switches override it)

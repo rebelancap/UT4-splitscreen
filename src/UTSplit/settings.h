@@ -16,6 +16,7 @@ void* UTSplit_ViewportClient();               // bridge (UTSplit.cpp): the UUTGa
 
 void Settings_Init(const wchar_t* CmdLine);   // load settings.txt (only with -utsplit)
 bool Settings_P1UsesPad();
+int  Settings_AutoStartSeconds();              // 0.0.0.17: "Auto-start match" 5 / 10 s, -1 = Off
 int  Settings_P1PadChoice();                   // 0.0.0.17: "Player 1 pad": -1 first to press Start/A, 0..3 that XInput slot
 bool  Settings_Enabled();                      // M3: "Splitscreen: Enabled / Disabled (next launch)" from settings.txt (default on)
 void  Settings_Disable();                      // M3: this run is off (settings.txt said disabled)
