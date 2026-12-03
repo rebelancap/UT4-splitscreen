@@ -2,77 +2,72 @@
 
 ## Current state
 
-**Build 0.0.0.12 on `main`, installed in `Plugins\UTSplit` — compiled and reviewed by reading only; NOT run by an agent**
-(another game, `totk.exe`, ran on Austin's desktop for the whole 20-minute wait, so no launch was allowed). M1-M3 and
-0.0.0.10/11 as before: hold A on a free pad joins with a profile picker, per-player Start menus, profiles, Controls /
-Buttons, match options with one restart, Quick match, layouts, right-stick aim + aim assist, LAN split-join / listen
-host, pad cursor in UT's menus. Austin's second pad test (0.0.0.11) confirmed: settings migrated to P1 = pad; pads 1 and
-2 joined as P2/P3; P2's Start menu; the pad cursor moved and clicked in UT's menus. New in 0.0.0.12: Back+Start = that
-player's menu (UT's pause menu never opens from a pad), a "Splitscreen" page at UT's main menu (Quick match, Start
-match, Match options for the next match, Splitscreen settings, Player 1 controls, Profiles), a main-menu join hint and a
-one-time Start hint per pad player.
+**Build 0.0.0.15 on `main`, installed in `Plugins\UTSplit`.** 0.0.0.12's features were agent-run (as 0.0.0.13 = 0.0.0.12
++ three review fixes) on 2026-12-02: the main-menu "Splitscreen" page draws over UT's main menu and works (Match options
+in next-match mode, Profiles create/delete, Start match travels with the chosen map), and in a match Back+Start opens the
+player's own menu without UT's pause menu (AreMenusOpen stays 0); P2's chord menu and 2.6 s leave work; Start hints show
+once per player. New since: **Game volume** (Splitscreen settings, first row, 0-150 %, default 50 %), fixed in 0.0.0.15
+after 0.0.0.14 compounded to silence; checked headless only (log), **not heard yet**. M1-M3 and 0.0.0.10/11 as before.
 
 **Known problem:** "GameThread timed out waiting for RenderThread after 30 s" (engine fatal) seen in M2 runs only; not
-seen since. Next steps 2.
+seen since. Next steps 3.
 
 ## Last round
 
-2026-12-02, **0.0.0.12** (commits 72e8a51 code, 403afbf docs/drivers, then STATUS).
+2026-12-02 (2), **verification of 0.0.0.12 + 0.0.0.13 review fixes + 0.0.0.14/15 Game volume** (commits 827b997, 5c2234d,
+02a75c0, then docs/STATUS). Evidence: `work/m5/SHOTS.txt`, `work/m5/run1/`, `run1b/`, `run2/`, `vol-nullrhi/` (pngs/logs
+local, gitignored).
 
-- **Austin's 2nd test (0.0.0.11) diagnosed** (`Saved\Logs\UTSplit.log` 16:51): all three of his pad 0 Start presses were
-  with Back held -> the leave chord swallowed Start's *press* but passed its *release*; UT binds ShowMenu on
-  **IE_Released** (`UTBasePlayerController.cpp:89`), so UT's pause menu opened (and paused everyone).
-- **Fix (input.cpp):** a release follows its press (`gSwallowedDown` / `gPassedDown` per pad). Back+Start opens that
-  player's menu at once (an open menu stays open); P1 never arms the leave; P2..P4 still leave after holding 2 s with a
-  "Keep holding Back+Start to leave (2 s)" note. Back alone = UT's scoreboard (passed); when Start joins it UTSplit hands
-  UT the Back release at once (`Input_ReleaseToGame`). Log lines `chord: ...`, `leave: ...`.
-- **Main-menu page (overlay.cpp, DESIGN §4.6 / §5.2):** new draw path = hook `UUTGameViewportClient::PostRender(UCanvas*)`
-  (whole-window canvas every frame); draws player 1's overlay in the menu world through a stand-in HUD block (the AHUD
-  draw functions read only Canvas +0x3d0: capstone over the exports, `work/rea-m5.md` §2) and UT's SmallFont from the
-  AUTHUD class default object. Start / Back+Start on pad 0 (any pad with a kbm P1) opens "Splitscreen": Quick match,
-  Start match ("<map>, <game type>"), Match options in "next match" mode (first line + footer "Not in a game: they apply
-  to the next one.", Restart -> "Start match", leaving saves matchopts.txt), Splitscreen settings, Player 1 controls,
-  Profiles (list, New profile... keyboard, Delete), Close. `-utsplit_menu=1`, `utsplit.menu`, `utsplit.shot showui`,
-  `utsplit.cursormenus` (AreMenusOpen now) added for tests. Pads touched at the main menu: "Player N: joins in the match
-  (hold A when the game starts)".
-- **Start hint (players.cpp):** first pawn of each pad player per launch -> 5 s note (P1 without the leave part); none with
-  Join hint Off.
-- **UT4UU account selection (read-only, `work/rea-m5.md` §3):** UT4UU's login dialog has **"Toggle Default"** ("you will
-  automatically be signed into it when game boots up"); accounts live encrypted in `Saved\UU\SensitiveInfo.bin`. No ini
-  key / switch. UT's own remember-me path needs `LastEpicIDLogin` (empty on this box) and would bypass UT4UU's account
-  store, so **no plugin auto-login was built** (default off = nothing).
-- **Not verified (no run):** everything above at runtime. Prepared drivers: `work/m5/mkrun.py` (run1: main-menu page
-  shots incl. `showui`, B/Start, Match options footer + map change, Profiles create/delete "Test", Start match travel,
-  in-match Start / Back+Start with `utsplit.cursormenus`, P2 chord + 2.6 s leave; run2: Quick match from the page) and
-  `work/m5/launch.ps1` (VERSION guard; counts menu + match commands). Austin's `Saved\UTSplit` was backed up to
-  `work/m5/austin-saved-backup/` (gitignored) and is unchanged (hashes equal; no run touched it).
+- Waited 17:37-17:53 for `totk.exe` to exit, then run1 + run1b (windowed, -utsplit_menu=1, 73 commands each, no crash,
+  no fatal). **Agent-verified:** page draws over UT's main menu (only `utsplit.shot showui` captures it; a plain `Shot` is
+  black at the main menu); B closes / Start reopens; Match options footer "Not in a game: they apply to the next one." +
+  map change shown on the Start match row; Profiles New profile "Test" by the on-screen keyboard, then Delete; Start match
+  -> `open DM-DeckTest?Game=...UTDMGameMode?TimeLimit=10?GoalScore=25?...` (the changed map); in the match pad 0 Start ->
+  "Player 1", Back+Start -> "Player 1" with `AreMenusOpen(P1) = 0`; P2 joins (hold A), Back+Start -> P2's menu, held
+  2.6 s -> leaves; Start hint note once for P1 and P2. **Our panel is drawn on top of UT's menu** (UT's tiles show
+  faintly through it), readable, so the HideMenu fallback was not built.
+- **0.0.0.13** (coordinator's review): main-menu page stick input for ownerless pads (swallowed from UT's menu), no draw
+  without the AUTHUD default object, `gLiveOk` reset at the main menu.
+- **0.0.0.14 Game volume** (Austin: "UT4 is too loud"): RE (`work/rea-m5.md` §4): `FApp::VolumeMultiplier` is written only
+  by Core `FWindowsPlatformMisc::PumpMessages(true)` (focused 1.0 / UnfocusedVolumeMultiplier) and read by Engine
+  `FActiveSound::UpdateWaveInstances` and XAudio2. Hooked PumpMessages and scaled after it. run2 showed the bug: scaling
+  after calls that did not write compounded to 0 (silence). **0.0.0.15**: scale only after the main-loop call (the one
+  that writes) and apply a menu change at once (the engine does not rewrite it every frame: headless check
+  `vol-nullrhi`, one write in 30 s). UT's own audio settings are never touched.
+- **run2 (Quick match from the page) invalid:** a real pad 0 was in use (43 non-synthetic stick events; someone at the
+  PC) and moved the selection to Close; then `totk.exe` was back. No further windowed launches this round.
+- Austin's `Saved\UTSplit` restored: settings.txt / _guest.txt byte-identical to `work/m5/austin-saved-backup/`, our
+  matchopts.txt deleted, profile "Test" deleted in-run.
 
 ## Next steps
 
-1. **Austin, pad pass for 0.0.0.12 (about 45 min).** Launch with your shortcut (`-playoffline` or logged in), no other
+1. **Austin, pad pass for 0.0.0.15 (about 45 min).** Launch with your shortcut (`-playoffline` or logged in), no other
    switches. Keep `Saved\Logs\UTSplit.log` + `UnrealTournament.log` if anything is off.
    - [ ] **UT4UU login once:** in UT4UU's login dialog select "rebelancap", press **Toggle Default** ("Is Default:" ->
      true), sign in. Next launch should sign in by itself (an expired account still needs "Renew").
-   - [ ] **Main menu, Splitscreen page:** at UT's main menu press Start (also try Back+Start) on pad 0 -> a "Splitscreen"
-     panel in the middle of the screen. Tell us if UT's own menu covers it (our drawing is under UT's menus). B closes,
+   - [ ] **Game volume** (new): Game volume defaults to 50 %, slider changes loudness at once, 100 % = stock. (Start ->
+     Splitscreen settings, first row; also from the main-menu page. Alt-Tab away: the game still goes quiet as before.)
+   - [ ] **Main menu, Splitscreen page** (agent-verified: draws over UT's menu, B/Start, readable in a `showui` shot): at UT's main menu press Start (also try Back+Start) on pad 0 -> a "Splitscreen"
+     panel in the middle of the screen. In the agent shots our panel is on top and UT's tiles show faintly through it: tell us if that is too busy. B closes,
      Start reopens; UT's menu must not react to that Start; the pad cursor stays off while the page is open.
-   - [ ] **Match options from there:** footer "Not in a game: they apply to the next one."; change map / game type /
+   - [ ] **Match options from there** (agent-verified: footer, map change, Start match travels to it): footer "Not in a game: they apply to the next one."; change map / game type /
      Health etc., B back -> the "Start match" row shows the new map -> A -> that map with those options.
-   - [ ] **Quick match** from the page -> a random small map. **Profiles:** New profile... -> type a name -> listed;
+   - [ ] **Quick match** from the page -> a random small map (NOT agent-verified: run2 disturbed). **Profiles**
+     (agent-verified: create "Test" by keyboard, delete): New profile... -> type a name -> listed;
      Delete it again (or keep names for your friends: the join picker lists them).
    - [ ] **Main-menu hint:** touch pad 1 at the main menu -> "Player 2: joins in the match (hold A when the game starts)".
-   - [ ] **In a match, pad 0:** Start alone -> "Player 1"; **Back+Start -> "Player 1" and UT's pause menu does NOT open**,
+   - [ ] **In a match, pad 0** (agent-verified: Start, Back+Start with UT's menu closed; still check Back alone and Esc):
+     Start alone -> "Player 1"; **Back+Start -> "Player 1" and UT's pause menu does NOT open**,
      nobody is paused; Back alone still shows the scoreboard; keyboard Esc still opens UT's menu.
-   - [ ] **Pad 1 (P2):** Back+Start -> P2's menu at once; hold it 2 s -> "Keep holding..." then P2 leaves; hold A rejoins.
-   - [ ] **Start hint:** the first spawn of each pad player shows "Start: your menu | Back+Start: your menu ..." for 5 s.
+   - [ ] **Pad 1 (P2)** (agent-verified): Back+Start -> P2's menu at once; hold it 2 s -> "Keep holding..." then P2 leaves; hold A rejoins.
+   - [ ] **Start hint** (agent-verified in the log, P1 + P2): the first spawn of each pad player shows "Start: your menu | Back+Start: your menu ..." for 5 s.
    - [ ] Carried over (not yet confirmed by you): look up/down + Invert, RB = next / LB = previous weapon, the pad cursor
      in UT's lobby / map vote / "Play again" and its Alt-Tab safety, the new match-option rows and map groups, aim feel /
      aim assist, LAN two-PC pass (0.0.0.11 list in git history `aa7c7a9:STATUS.md`).
-2. **Agent run of 0.0.0.12** when no other game runs: `python work\m5\mkrun.py run1`, then
-   `powershell -File work\m5\launch.ps1 -Run run1 -MaxMin 4` (and run2); evidence + `work/m5/SHOTS.txt`. Check first:
-   the page draws at the main menu (`overlay: main-menu draw path ... ready`, shot01 vs shot02 `showui`), no crash in the
-   viewport PostRender hook, `chord:` lines and `menus: UT AreMenusOpen(P1) = 0` after the chord, P2 leave after 2.6 s.
-   If UT's main menu covers the panel: hide UT's menu while ours is open (`UUTLocalPlayer::HideMenu`, then `ShowMenu`).
+2. **Agent re-run when nobody is at the PC** (no game running, no real pad input): `python work\m5\mkrun.py run2`,
+   `powershell -File work\m5\launch.ps1 -Run run2 -MaxMin 4`: Quick match from the page, `utsplit.volume` before/after
+   the travel (multiplier must stay engine x scale), shot of the Game volume row, 100 % -> engine value untouched.
+   Check `input: pad ... ` lines without `[synthetic]` afterwards: any = disturbed run.
 3. **Render-thread timeout** (`work/m2/t2t3/run1-hang`, `work/m2/integration/run1-hang`, `run2/watchdog.txt`): compare
    plugin-free vs. installed runs of 20+ min, full process dump at a stall (watchdog + `rundll32 comsvcs.dll,MiniDump`).
    If Austin's passes never show it, treat it as an agent-launch artefact.
@@ -111,8 +106,10 @@ seen since. Next steps 2.
 - **Join at the main menu** (pick players before the match): *Default: no* — reference §1.1 needs P1 in a game; the
   main menu shows a hint instead.
 - **Auto-login by the plugin:** *Default: off / not built* — UT4UU's own "Toggle Default" covers it.
-- **Our main-menu panel vs. UT's Slate menu:** drawn into the game viewport, under UT's menus. *Default: keep; hide UT's
-  menu while ours is open only if Austin reports it covered.*
+- **Our main-menu panel vs. UT's Slate menu:** agent shots show our panel on top, UT's tiles faintly through it.
+  *Default: keep; hide UT's menu while ours is open (`UUTLocalPlayer::HideMenu`) only if Austin finds it too busy.*
+- **Game volume default 50 %** of UT's own loudness, host-wide (not per player; one audio output). *Default: keep; it
+  also scales the engine's quieter background volume.*
 - **Pads at the main menu with a kbm P1:** any pad opens player 1's page. *Default: keep.*
 - **Keep UT4UU installed?** *Default: keep* (we only call AreMenusOpen; UT4UU hooks it).
 - **Leave `Plugins\UTSplit` installed between rounds?** *Default: yes* (`scripts\install.ps1 -Uninstall` removes it).
@@ -120,11 +117,11 @@ seen since. Next steps 2.
 
 ## Live claims
 
-- `Plugins\UTSplit` = **0.0.0.12** (BUILD-INFO "built 2026-12-02 17:34:54 from commit 403afbf"; later commits are
-  STATUS only).
-- Nothing running from this round: no UT process, no scheduled task (`utsplit-m5` never created), no SteamVR.
-  `totk.exe` (Austin's, `C:\Users\austi\dev\totk-coop\builds\0.0.0.8`) was running throughout; not touched.
-- `Documents\UnrealTournament\Saved\UTSplit` unchanged (settings.txt / profiles\_guest.txt hashes equal to the backup in
-  `work/m5/austin-saved-backup/`, gitignored).
-- **Agent coordination rule:** only one agent may install or launch the game at a time; the launchers'
-  VERSION check (`work/m5/launch.ps1`) refuses unless BUILD-INFO matches `VERSION` and while any UE4-Win64-Shipping.exe runs.
+- `Plugins\UTSplit` = **0.0.0.15** (BUILD-INFO "built 2026-12-02 18:19:44 from commit 02a75c0"; later commits are
+  docs/STATUS only).
+- Nothing running from this round: our UT instances (run1, run1b, run2, headless vol-nullrhi) stopped; scheduled task
+  `utsplit-m5` deleted after each run; no SteamVR. `totk.exe` (not ours, session 0) was running at the end; not touched.
+- `Documents\UnrealTournament\Saved\UTSplit` = Austin's files, unchanged (hashes equal to `work/m5/austin-saved-backup/`).
+  `Saved\Logs\UnrealTournament.log` / `UTSplit.log` are from our runs (copies in `work/m5/run2/`).
+- **Agent coordination rule:** only one agent may install or launch the game at a time; `work/m5/launch.ps1` refuses
+  unless BUILD-INFO matches `VERSION` and while any UE4-Win64-Shipping.exe runs.

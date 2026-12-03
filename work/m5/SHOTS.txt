@@ -1,0 +1,25 @@
+0.0.0.12/0.0.0.13 agent runs, 2026-12-02 (windowed 1280x720 via schtasks /it, build 0.0.0.13 = 0.0.0.12 + review fixes).
+Pngs/logs are gitignored, kept locally in work/m5/<run>/.
+
+run1 (17:53, -utsplit_menu=1; main-menu shots with plain `Shot`):
+  shot01, shot03-07  BLACK (17 KB): a plain engine Shot at the main menu captures neither UT's menu nor our panel.
+  shot02  `utsplit.shot showui`: "Splitscreen" page drawn over UT's main menu, readable (Quick match / Start match
+          "DM-Chill, Deathmatch" / Match options / Splitscreen settings / Player 1 controls / Profiles / Close).
+  shot08  in match DM-Chiller: pad 0 Start -> "Player 1".
+  shot09  pad 0 Back+Start -> "Player 1" (log: chord ..., AreMenusOpen(P1) = 0 before and after: UT's pause menu not open).
+  shot10  P2 (pad 1) Back+Start -> "Player 2" menu in P2's view (P1 top, P2 bottom).
+  shot11  after P2 held Back+Start 2.6 s: P2 left, "Player 2: hold A to join" hint.
+  Log: Start match -> "open DM-Chiller?Game=/Script/UnrealTournament.UTDMGameMode?TimeLimit=10?GoalScore=25?Difficulty=3?
+       ForceRespawn=0?RespawnWait=2?StartArmor=0"; profile "Test" created + deleted; Start hint once for P1 and P2.
+run1b (17:57, same script, every main-menu shot with `showui`):
+  shot01-03 page (after B + Start reopen: same page); shot04 Match options in "next match" mode: first line and footer
+  "Not in a game: they apply to the next one.", Change map "< DM-DeckTest (next) >"; shot05 Profiles page with "Test"
+  and note "Test created"; shot06 after delete; shot07 page, Start match row "DM-DeckTest, Deathmatch" selected;
+  shot08-11 as run1. Log: open DM-DeckTest?... (the changed map), no fatal.
+  Panel vs UT's menu: our panel is drawn on top; UT's tiles/logo show faintly through its translucent background. Readable.
+run2 (18:13, build 0.0.0.14): INVALID as a Quick-match test: a real pad 0 (a person at the PC) moved the page selection to
+  "Close" before the scripted A, so no match started and no shots. Also showed the 0.0.0.14 volume bug (multiplier
+  compounding to 0 at startup), fixed in 0.0.0.15.
+vol-nullrhi (18:20, 0.0.0.15, -nullrhi -nosound, session 0, log only): hook ready; startup 1.000 x 50 % -> 0.500; engine
+  wrote once at startup (unfocused: 0.000) and never again in 30 s at the menu (no per-frame overwrite, no compounding);
+  utsplit.volume 100/0/150/50 accepted.
