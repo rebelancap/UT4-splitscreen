@@ -20,7 +20,8 @@ Remove-Item $Log -ErrorAction SilentlyContinue   # fresh log: the done-counter r
 $Before = @{}
 if (Test-Path $Shots) { Get-ChildItem $Shots -Filter *.png | ForEach-Object { $Before[$_.Name] = 1 } }
 $Start = Get-Date
-schtasks /create /tn utsplit-m7 /tr "cmd /c `"$Cmd`"" /sc once /st 23:59 /it /f | Out-Null
+# 2026-12-03: the trigger is far in the future: "/st 23:59" made the task fire a SECOND game instance when a run spanned 23:59 (run5)
+schtasks /create /tn utsplit-m7 /tr "cmd /c `"$Cmd`"" /sc once /sd 01/01/2099 /st 00:00 /it /f | Out-Null
 schtasks /run /tn utsplit-m7 | Out-Null
 Start-Sleep 8
 $P = Get-Process UE4-Win64-Shipping -ErrorAction SilentlyContinue | Where-Object { $_.StartTime -ge $Start.AddSeconds(-2) } | Select-Object -First 1
