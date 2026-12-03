@@ -24,6 +24,7 @@
 #include "profiles.h"
 #include "players.h"
 #include "controls.h"
+#include "settings.h"
 
 // ---------------------------------------------------------------------------
 // Store
@@ -497,6 +498,7 @@ int Profiles_SlotUsing(int Index)
 }
 
 static void* SlotPSOf(void* LP);
+static void* P1WatchLP();
 
 // 0.0.0.19: Player 1: Guest (its own kept settings), a named profile, or UTS_PROFILE_UT. The UT side follows on the next
 // Profiles_Watch(1) (the overlay forces one at once).
@@ -516,7 +518,7 @@ static void AssignP1(int Index, bool KeepSettings)
     UTSplit_Log(L"profiles: P1 plays as %s%s", gP1UT ? L"UT's own profile" : Index >= 0 ? gProf[Index].Name : L"Guest",
                 (!gP1UT && Index < 0 && KeepSettings) ? L" (keeps its settings)" : L"");
     SaveP1Choice();
-    void* LP = gWatch[1].LP;
+    void* LP = P1WatchLP();
     UTSplit_SetSlotName(1, gP1UT ? nullptr : Profiles_SlotName(1), LP ? SlotPSOf(LP) : nullptr);
 }
 
@@ -1042,7 +1044,36 @@ void Profiles_Watch(int Slot, void* LP, void* LP0, bool Force)
     }
 }
 
-static void* LPForSlot(int Slot) { return (Slot >= 1 && Slot <= UTS_MAX_SLOTS) ? gWatch[Slot].LP : nullptr; }
+// Review fix: slot 1's watch is never freed (Profiles_SlotFreed skips it), so its LP may outlive the ULocalPlayer (game
+// instance / world gone): it counts only while it is still the game instance's first player; otherwise the watch is reset
+// (WatchP1 applies again to the next first player).
+typedef void* (*GetPtr_t)(const void*);
+static void* CurrentFirstLP()
+{
+    static GetPtr_t pVPGI = nullptr, pFirst = nullptr;
+    static bool Tried = false;
+    if (!Tried)
+    {
+        Tried = true;
+        HMODULE Eng = GetModuleHandleW(L"UE4-Engine-Win64-Shipping.dll");
+        pVPGI = Eng ? (GetPtr_t)GetProcAddress(Eng, "?GetGameInstance@UGameViewportClient@@QEBAPEAVUGameInstance@@XZ") : nullptr;
+        pFirst = Eng ? (GetPtr_t)GetProcAddress(Eng, "?GetFirstGamePlayer@UGameInstance@@QEBAPEAVULocalPlayer@@XZ") : nullptr;
+    }
+    void* VC = UTSplit_ViewportClient();
+    void* GI = (VC && pVPGI) ? pVPGI(VC) : nullptr;
+    return (GI && pFirst) ? pFirst(GI) : nullptr;
+}
+static void* P1WatchLP()
+{
+    FWatch& W = gWatch[1];
+    if (W.LP && W.LP != CurrentFirstLP()) W = FWatch{};
+    return W.LP;
+}
+static void* LPForSlot(int Slot)
+{
+    if (Slot == 1) return P1WatchLP();
+    return (Slot >= 2 && Slot <= UTS_MAX_SLOTS) ? gWatch[Slot].LP : nullptr;
+}
 void* Profiles_SlotLP(int Slot) { return LPForSlot(Slot); }
 void* Profiles_SlotPS(int Slot) { return SlotPSOf(LPForSlot(Slot)); }
 
