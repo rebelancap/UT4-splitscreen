@@ -536,12 +536,14 @@ void Input_XTick(bool MenuWorld)
             Sig = 1;
             for (int s = 1; s <= 4; ++s) if (Players_SlotLP(s)) Sig |= 1u << s;
         }
+        static int AutoFocus = -1;   // test switch -utsplit_slatefocus=0: no proactive focus (exercises the per-event fallback)
+        if (AutoFocus < 0) AutoFocus = wcsstr(GetCommandLineW(), L"-utsplit_slatefocus=0") ? 0 : 1;
         if (Sig && Sig != gFocusSig)
         {
-            bool Ok = true;
-            for (int u = 1; u < 4; ++u) Ok &= FocusUserToViewport(u);
-            UTSplit_Log(L"slate: Slate users 1-3 %s (%s)", Ok ? L"focused on the game viewport" : L"NOT focused (no Slate app / export)",
-                        gFocusSig ? L"local players changed" : L"match up");
+            bool Ok = AutoFocus != 0;
+            if (Ok) for (int u = 1; u < 4; ++u) Ok &= FocusUserToViewport(u);
+            UTSplit_Log(L"slate: Slate users 1-3 %s (%s)", !AutoFocus ? L"left alone (-utsplit_slatefocus=0)" : Ok ? L"focused on the game viewport"
+                        : L"NOT focused (no Slate app / export)", gFocusSig ? L"local players changed" : L"match up");
             if (!gFocusSig) Input_PadCensus(L"match start");
         }
         gFocusSig = Sig;
