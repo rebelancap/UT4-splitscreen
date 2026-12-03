@@ -39,6 +39,7 @@ static wchar_t     gPadLast[8][UTS_NAME_MAX + 1];   // XInput slot -> key ("" = 
 static FUTSProfile gP1Own;
 static bool        gP1UT = false;
 static wchar_t     gP1Choice[UTS_NAME_MAX + 1] = L"guest";   // "guest" | "ut" | profile key
+static bool        gP1ChoiceSet = false;   // a `p1` line was read or a pick was made; the default (pad: guest, kbm: ut) is not saved
 
 struct FSlotProf { bool Assigned; int Index; FUTSProfile Guest; wchar_t GuestName[16]; };
 static FSlotProf gSlotP[UTS_MAX_SLOTS + 1];
@@ -233,7 +234,7 @@ static void LoadPadLast()
         if (swscanf_s(L, L"pad \"%d\" \"%63[^\"]\"", &Pad, Key, (unsigned)_countof(Key)) == 2 && Pad >= 0 && Pad < 8)
             wcsncpy_s(gPadLast[Pad], Key, _TRUNCATE);
         else if (swscanf_s(L, L"p1 \"%63[^\"]\"", Key, (unsigned)_countof(Key)) == 1 && Key[0])   // 0.0.0.19
-            wcsncpy_s(gP1Choice, Key, _TRUNCATE);
+            { wcsncpy_s(gP1Choice, Key, _TRUNCATE); gP1ChoiceSet = true; }
     }
 }
 
@@ -250,7 +251,7 @@ static void SavePadLast()
         }
     wchar_t L1[96];   // 0.0.0.19: Player 1's profile: "guest", "ut" (UT's own) or a profile key
     _snwprintf_s(L1, _countof(L1), _TRUNCATE, L"p1 \"%s\"\r\n", gP1Choice);
-    wcscat_s(T, L1);
+    if (gP1ChoiceSet) wcscat_s(T, L1);   // only once chosen (a pick or an earlier `p1` line)
     WriteText(Path, T);
 }
 
@@ -279,8 +280,9 @@ static void SaveP1Choice()
 {
     const FSlotProf& S = gSlotP[1];
     const wchar_t* C = gP1UT ? L"ut" : (S.Index >= 0 && S.Index < gNumProf) ? gProf[S.Index].Key : L"guest";
-    if (!wcscmp(gP1Choice, C)) return;
+    if (!wcscmp(gP1Choice, C) && gP1ChoiceSet) return;
     wcsncpy_s(gP1Choice, C, _TRUNCATE);
+    gP1ChoiceSet = true;
     if (gStoreOk) SavePadLast();
     UTSplit_Log(L"profiles: player 1 choice saved: p1 \"%s\"", gP1Choice);
 }
@@ -337,6 +339,14 @@ void Profiles_Init()
         return _wcsicmp(((const FUTSProfile*)A)->Name, ((const FUTSProfile*)B)->Name);
     });
     LoadPadLast();
+    // Review fix: with no `p1` line yet the default follows "Player 1 uses": a pad P1 starts as Guest ("Player 1"), a keyboard +
+    // mouse P1 keeps UT's own (Epic name, FOV, binds). The default is not written; a pick in the menu saves the `p1` line.
+    if (!gP1ChoiceSet)
+    {
+        wcscpy_s(gP1Choice, Players_P1PadMode() ? L"guest" : L"ut");
+        UTSplit_Log(L"profiles: no player 1 choice saved yet: default %s (Player 1 uses %s)", gP1Choice,
+                    Players_P1PadMode() ? L"a pad" : L"keyboard + mouse");
+    }
     // Player 1 (0.0.0.19). "UT's own" keeps the M3 aim rows of _p1.txt (gP1Own). Guest settings live in _p1guest.txt; the
     // first time it is missing it is seeded once from _p1.txt, so the aim settings (aim assist etc.) made before carry over.
     {
