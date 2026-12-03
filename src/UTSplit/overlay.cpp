@@ -134,7 +134,8 @@ enum EAction { A_None, A_Resume, A_SwitchTeam, A_Suicide, A_LeaveAsk, A_LeaveYes
                // M2 external pages (rows of a provider's page; rows that open one, Arg = page id)
                A_Ext, A_ExtOpen,
                A_Quick,     // 0.0.0.10: P1 quick match (matchopts.cpp)
-               A_MainStart, A_MainClose, A_ProfNew, A_ProfList };   // 0.0.0.12: main-menu Splitscreen page, Profiles page
+               A_MainStart, A_MainClose, A_ProfNew, A_ProfList,     // 0.0.0.12: main-menu Splitscreen page, Profiles page
+               A_PickUT };   // 0.0.0.19: Player 1 picks "UT's own"
 enum EPage { P_Pause, P_LeaveConfirm, P_EndConfirm, P_Test, P_Picker, P_Keyboard, P_Profile, P_DelList, P_DelConfirm,
              P_Main, P_Profiles };   // 0.0.0.12
 enum EKbPurpose { KB_NewJoin, KB_NewSwitch, KB_SaveAs, KB_Ext, KB_NewProfile };
@@ -289,21 +290,21 @@ void BuildPage(int Slot, int PageId, FPage& P)
         }
         Add(MakeRow(RK_Action, L"Resume", A_Resume, L"Back to the game."));
         // 0.0.0.17: the greyed "Game menu ... Player 1 uses Esc" row is gone (Austin found it confusing; UT's own menu is Esc)
-        if (Slot == 1 && (!Players_P1PadMode() || !FindProv(UTS_PAGE_CONTROLS)))
-            Add(MakeRow(RK_Disabled, L"Controls", A_None, nullptr, L"UT's own (Esc menu)"));
-        else if (Slot == 1)   // M3: a pad P1 gets the right-stick aim rows (the rest stays UT's own)
-            Add(MakeRow(RK_Submenu, L"Controls", A_ExtOpen, L"Right-stick aim: look speeds, curve, boost, zoom, aim assist.", nullptr,
-                        UTS_PAGE_CONTROLS));
-        else if (FindProv(UTS_PAGE_CONTROLS))
-            Add(MakeRow(RK_Submenu, L"Controls", A_ExtOpen, L"Look, deadzone, crouch, field of view and button bindings.", nullptr,
+        // 0.0.0.19: "Player Settings" (was "Controls"); Player 1 has a profile like everyone else (Guest / named / UT's own).
+        // Only "UT's own" keeps the aim-only page (pad) or none (keyboard + mouse: UT's Esc menu).
+        const bool P1UT = Slot == 1 && Profiles_SlotUTOwn(1);
+        if (!FindProv(UTS_PAGE_CONTROLS))
+            Add(MakeRow(RK_Disabled, L"Player Settings", A_None, nullptr, L"coming soon"));
+        else if (P1UT && !Players_P1PadMode())
+            Add(MakeRow(RK_Disabled, L"Player Settings", A_None, nullptr, L"UT's own (Esc menu)"));
+        else if (P1UT)
+            Add(MakeRow(RK_Submenu, L"Player Settings", A_ExtOpen, L"Right-stick aim: look speeds, curve, boost, zoom, aim assist.", nullptr,
                         UTS_PAGE_CONTROLS));
         else
-            Add(MakeRow(RK_Disabled, L"Controls", A_None, nullptr, L"coming soon"));
-        if (Slot == 1)
-            Add(MakeRow(RK_Disabled, L"Profile", A_None, nullptr, L"UT's own (Esc menu)"));
-        else
-            Add(MakeRow(RK_Submenu, P.Use(L"Profile: %s", Profiles_SlotName(Slot)), A_ProfPage,
-                        L"Switch, save or delete profiles; look and weapon settings."));
+            Add(MakeRow(RK_Submenu, L"Player Settings", A_ExtOpen, L"Look, deadzone, crouch, field of view and button bindings.", nullptr,
+                        UTS_PAGE_CONTROLS));
+        Add(MakeRow(RK_Submenu, P1UT ? P.Use(L"Profile: UT's own") : P.Use(L"Profile: %s", Profiles_SlotName(Slot)), A_ProfPage,
+                    L"Switch, save or delete profiles; look and weapon settings."));
         if (Host)
         {
             if (FindProv(UTS_PAGE_SETTINGS))
@@ -362,9 +363,10 @@ void BuildPage(int Slot, int PageId, FPage& P)
         // reference §2.5: Guest; each saved profile (own "(you)", in use "(player N)" greyed); New profile...
         bool Join = UI.Reserved;
         _snwprintf_s(P.Title, _countof(P.Title), _TRUNCATE, Join ? L"Player %d - who's playing?" : L"Player %d - switch profile", Slot);
-        bool Guest = !Join && Profiles_SlotIndex(Slot) < 0;
+        const bool P1UT = Profiles_SlotUTOwn(Slot);
+        bool Guest = !Join && Profiles_SlotIndex(Slot) < 0 && !P1UT;
         Add(MakeRow(RK_Action, Guest ? L"Guest (you)" : L"Guest", A_PickGuest,
-                    L"Play as \"Player N\"; changes last until you leave."));
+                    Slot == 1 ? L"Play as \"Player 1\"; your settings are kept." : L"Play as \"Player N\"; changes last until you leave."));
         for (int i = 0; i < Profiles_Count() && P.NumRows < MAX_ROWS - 1; ++i)
         {
             int User = Profiles_SlotUsing(i);
@@ -372,6 +374,12 @@ void BuildPage(int Slot, int PageId, FPage& P)
             if (User == Slot && !Join) Add(MakeRow(RK_Action, P.Use(L"%s (you)", Nm), A_PickProfile, L"Your profile.", nullptr, i));
             else if (User && User != Slot) Add(MakeRow(RK_Disabled, Nm, A_None, nullptr, P.Use(L"(player %d)", User), i));
             else Add(MakeRow(RK_Action, Nm, A_PickProfile, L"Its settings are saved when you change them.", nullptr, i));
+        }
+        if (Slot == 1 && !Join)   // 0.0.0.19: Player 1 only: UT's own login name, UT profile and binds (before 0.0.0.19 the only way)
+        {
+            const wchar_t* UTN = UTSplit_P1UTName();
+            Add(MakeRow(RK_Action, P.Use(UTN[0] ? L"UT's own (%s)%s" : L"UT's own%s%s", UTN[0] ? UTN : L"", P1UT ? L" (you)" : L""), A_PickUT,
+                        L"UT's name, profile and binds (Esc menu); aim rows only."));
         }
         Add(MakeRow(RK_Submenu, L"New profile...", A_PickNew, L"Type a name; it starts from the Guest defaults."));
         break;
@@ -385,7 +393,10 @@ void BuildPage(int Slot, int PageId, FPage& P)
         _snwprintf_s(P.Title, _countof(P.Title), _TRUNCATE, L"Player %d - Profile", Slot);
         FUTSProfile* D = Profiles_SlotData(Slot);
         bool Named = Profiles_SlotIndex(Slot) >= 0;
-        if (Named) _snwprintf_s(P.Text[0], _countof(P.Text[0]), _TRUNCATE, L"Playing as %s: changes are saved.", Profiles_SlotName(Slot));
+        const bool P1UT = Profiles_SlotUTOwn(Slot);
+        if (P1UT) wcscpy_s(P.Text[0], L"Playing as UT's own profile: name and binds are UT's.");
+        else if (Named) _snwprintf_s(P.Text[0], _countof(P.Text[0]), _TRUNCATE, L"Playing as %s: changes are saved.", Profiles_SlotName(Slot));
+        else if (Slot == 1) wcscpy_s(P.Text[0], L"Playing as Guest (Player 1): your settings are kept.");
         else wcscpy_s(P.Text[0], L"Playing as Guest: changes last until you leave.");
         Add(MakeRow(RK_Text, P.Text[0], A_None, nullptr));
         Add(MakeRow(RK_Submenu, L"Switch profile", A_ProfSwitch, L"Play as another profile or as a Guest."));
@@ -397,8 +408,8 @@ void BuildPage(int Slot, int PageId, FPage& P)
         Add(R);
         R = MakeRow(RK_Slider, L"Field of view", A_ProfField, L"Degrees (UT allows 80 to 120).");
         R.SliderVal = &D->Fov; R.Min = 80.f; R.Max = 120.f; R.Step = 5.f; R.Fmt = L"%.0f";
-        Add(R);
-        R = MakeRow(RK_Slider, L"Look speed horizontal", A_ProfField, L"Degrees per second at full right stick (more in Controls).");
+        if (!P1UT) Add(R);   // UT's own: UT's field of view (Esc menu)
+        R = MakeRow(RK_Slider, L"Look speed horizontal", A_ProfField, L"Degrees per second at full right stick (more in Player Settings).");
         R.SliderVal = &D->YawSpeed; R.Min = 60.f; R.Max = 900.f; R.Step = 20.f; R.Fmt = L"%.0f";
         Add(R);
         R = MakeRow(RK_Slider, L"Look speed vertical", A_ProfField, L"Degrees per second at full right stick.");
@@ -406,7 +417,7 @@ void BuildPage(int Slot, int PageId, FPage& P)
         Add(R);
         R = MakeRow(RK_Choice, L"Auto weapon switch", A_ProfField, L"Switch to a better weapon when you pick it up.");
         R.Choices = kOffOn; R.NumChoices = 2; R.ChoiceVal = &D->AutoSwitch;
-        Add(R);
+        if (!P1UT) Add(R);
         break;
     }
     case P_DelList:
@@ -451,11 +462,16 @@ void BuildPage(int Slot, int PageId, FPage& P)
                     L"Map, game type, bots, mutators; they apply to the next match.", Why, UTS_PAGE_MATCH));
         Add(MakeRow(FindProv(UTS_PAGE_SETTINGS) ? RK_Submenu : RK_Disabled, L"Splitscreen settings", A_ExtOpen,
                     L"Layout, joining, max players, guest defaults.", L"not available", UTS_PAGE_SETTINGS));
-        if (Players_P1PadMode() && FindProv(UTS_PAGE_CONTROLS))
-            Add(MakeRow(RK_Submenu, L"Player 1 controls", A_ExtOpen, L"Right-stick aim: look speeds, curve, boost, zoom, aim assist.",
+        const bool P1UT = Profiles_SlotUTOwn(1);
+        if (FindProv(UTS_PAGE_CONTROLS) && (!P1UT || Players_P1PadMode()))
+            Add(MakeRow(RK_Submenu, L"Player 1 settings", A_ExtOpen, P1UT ? L"Right-stick aim: look speeds, curve, boost, zoom, aim assist."
+                                                                         : L"Look, deadzone, crouch, field of view and button bindings.",
                         nullptr, UTS_PAGE_CONTROLS));
         else
-            Add(MakeRow(RK_Disabled, L"Player 1 controls", A_None, nullptr, L"UT's own (keyboard + mouse)"));
+            Add(MakeRow(RK_Disabled, L"Player 1 settings", A_None, nullptr, L"UT's own (keyboard + mouse)"));
+        // 0.0.0.19: Player 1's profile (Guest by default, a named one, or UT's own)
+        Add(MakeRow(RK_Submenu, P1UT ? P.Use(L"Player 1 profile: UT's own") : P.Use(L"Player 1 profile: %s", Profiles_SlotName(1)), A_ProfPage,
+                    L"Guest, one of your profiles, or UT's own."));
         Add(MakeRow(RK_Submenu, L"Profiles", A_ProfList, L"Set up names before your friends join."));
         Add(MakeRow(RK_Action, L"Close", A_MainClose, L"Back to UT's menu."));
         // 0.0.0.17: which pad is player 1's (the first pad to press Start or A)
@@ -728,9 +744,10 @@ void PickProfile(int Slot, int Idx)   // Idx -1 = Guest
         return;
     }
     wchar_t Msg[96];
-    if (Idx == Profiles_SlotIndex(Slot))
+    const int Cur = Profiles_SlotUTOwn(Slot) ? (int)UTS_PROFILE_UT : Profiles_SlotIndex(Slot);   // 0.0.0.19: P1 may be on UT's own
+    if (Idx == Cur)
     {
-        _snwprintf_s(Msg, _countof(Msg), _TRUNCATE, L"You are playing as %s", Idx >= 0 ? Profiles_SlotName(Slot) : L"Guest");
+        _snwprintf_s(Msg, _countof(Msg), _TRUNCATE, L"You are playing as %s", Idx == UTS_PROFILE_UT ? L"UT's own profile" : Idx >= 0 ? Profiles_SlotName(Slot) : L"Guest");
     }
     else
     {
@@ -738,7 +755,7 @@ void PickProfile(int Slot, int Idx)   // Idx -1 = Guest
         ApplyNow(Slot);
         void* LP = FindLPForSlot(Slot);
         (void)LP;
-        _snwprintf_s(Msg, _countof(Msg), _TRUNCATE, L"Playing as %s", Idx >= 0 ? Profiles_SlotName(Slot) : L"Guest");
+        _snwprintf_s(Msg, _countof(Msg), _TRUNCATE, L"Playing as %s", Idx == UTS_PROFILE_UT ? L"UT's own profile" : Idx >= 0 ? Profiles_SlotName(Slot) : L"Guest");
     }
     SetNote(Slot, Msg, 3.f);
     PopPage(Slot);
@@ -793,12 +810,13 @@ void DoAction(int Slot, const FRow& R)
         break;
     case A_PickGuest: PickProfile(Slot, -1); break;
     case A_PickProfile: PickProfile(Slot, R.Arg); break;
+    case A_PickUT: PickProfile(Slot, UTS_PROFILE_UT); break;
     case A_PickNew: OpenKeyboard(Slot, U.Reserved ? KB_NewJoin : KB_NewSwitch); break;
     case A_ProfPage: PushPage(Slot, P_Profile, 1); break;
     case A_ProfSwitch:
     {
         int Cur = Profiles_SlotIndex(Slot);
-        PushPage(Slot, P_Picker, Cur >= 0 ? 1 + Cur : 0);
+        PushPage(Slot, P_Picker, Profiles_SlotUTOwn(Slot) ? 1 + Profiles_Count() : Cur >= 0 ? 1 + Cur : 0);   // UT's own row after the profiles
         break;
     }
     case A_ProfSaveAs: OpenKeyboard(Slot, KB_SaveAs); break;
@@ -1162,6 +1180,9 @@ void DrawSlot(void* HUD, int Slot)
     const wchar_t* Note = NoteNow(Slot);
     bool NoteOn = Note != nullptr;
     int Mark = gUTSplitAssistMark ? gUTSplitAssistMark(Slot) : 0;   // M3: aim assist on (1 low, 2 standard)
+    // 0.0.0.19: the " +" is on the player's name wherever we set the name (as in Quake3e); the corner glyph is only for a
+    // player whose name we cannot mark (Player 1 on UT's own profile, or on a LAN client)
+    if (Mark && UTSplit_SlotNameOurs(Slot)) Mark = 0;
     if (!UI.Open && !NoteOn && !(Hint && Hint[0]) && !Mark) return;
     float CW, CH;
     if (!CanvasSize(HUD, Slot, CW, CH)) return;
