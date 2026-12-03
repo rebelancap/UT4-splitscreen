@@ -2,57 +2,59 @@
 
 ## Current state
 
-**Build 0.0.0.15 on `main`, installed in `Plugins\UTSplit`.** 0.0.0.12's features were agent-run (as 0.0.0.13 = 0.0.0.12
-+ three review fixes) on 2026-12-02: the main-menu "Splitscreen" page draws over UT's main menu and works (Match options
-in next-match mode, Profiles create/delete, Start match travels with the chosen map), and in a match Back+Start opens the
-player's own menu without UT's pause menu (AreMenusOpen stays 0); P2's chord menu and 2.6 s leave work; Start hints show
-once per player. New since: **Game volume** (Splitscreen settings, first row, 0-150 %, default 50 %), fixed in 0.0.0.15
-after 0.0.0.14 compounded to silence; checked headless only (log), **not heard yet**. M1-M3 and 0.0.0.10/11 as before.
+**Build 0.0.0.16 on `main`, installed in `Plugins\UTSplit`.** 0.0.0.12/13 features agent-verified (main-menu Splitscreen
+page, Match options next-match mode, Profiles, Start match, Back+Start own menu, P2 chord leave, Start hints), and now
+also **Quick match from the main-menu page** (random small DM map, run3/run3b/run3c). **Game volume** (Splitscreen
+settings, first row, 0-150 %, default 50 %) reworked in 0.0.0.16 so it cannot compound: every frame it writes
+Game volume x (UT window in front ? 1.0 : engine unfocused multiplier) and never reads the value back; agent-verified in
+the log (0.50 constant across 2 travels and ~3 min, 100 % -> 1.00), **not heard yet**, alt-tab unverified. M1-M3 and
+0.0.0.10/11 as before.
 
-**Known problem:** "GameThread timed out waiting for RenderThread after 30 s" (engine fatal) seen in M2 runs only; not
-seen since. Next steps 3.
+**Known problems:** "GameThread timed out waiting for RenderThread after 30 s" (engine fatal) seen in M2 runs only. New:
+run3 hung right after UT logged "Current Audio Device ... was removed. Shutting down audio device." (Next steps 3).
 
 ## Last round
 
-2026-12-02 (2), **verification of 0.0.0.12 + 0.0.0.13 review fixes + 0.0.0.14/15 Game volume** (commits 827b997, 5c2234d,
-02a75c0, then docs/STATUS). Evidence: `work/m5/SHOTS.txt`, `work/m5/run1/`, `run1b/`, `run2/`, `vol-nullrhi/` (pngs/logs
-local, gitignored).
+2026-12-02 (3), **0.0.0.16 Game volume rework + run3** (commits 4c389eb, 86d9587, 285c2e5, 91ce0e2 + SHOTS/STATUS).
+Evidence: `work/m5/SHOTS.txt` run3/run3b/run3c, logs + pngs in `work/m5/run3*/` (local, gitignored).
 
-- Waited 17:37-17:53 for `totk.exe` to exit, then run1 + run1b (windowed, -utsplit_menu=1, 73 commands each, no crash,
-  no fatal). **Agent-verified:** page draws over UT's main menu (only `utsplit.shot showui` captures it; a plain `Shot` is
-  black at the main menu); B closes / Start reopens; Match options footer "Not in a game: they apply to the next one." +
-  map change shown on the Start match row; Profiles New profile "Test" by the on-screen keyboard, then Delete; Start match
-  -> `open DM-DeckTest?Game=...UTDMGameMode?TimeLimit=10?GoalScore=25?...` (the changed map); in the match pad 0 Start ->
-  "Player 1", Back+Start -> "Player 1" with `AreMenusOpen(P1) = 0`; P2 joins (hold A), Back+Start -> P2's menu, held
-  2.6 s -> leaves; Start hint note once for P1 and P2. **Our panel is drawn on top of UT's menu** (UT's tiles show
-  faintly through it), readable, so the HideMenu fallback was not built.
-- **0.0.0.13** (coordinator's review): main-menu page stick input for ownerless pads (swallowed from UT's menu), no draw
-  without the AUTHUD default object, `gLiveOk` reset at the main menu.
-- **0.0.0.14 Game volume** (Austin: "UT4 is too loud"): RE (`work/rea-m5.md` §4): `FApp::VolumeMultiplier` is written only
-  by Core `FWindowsPlatformMisc::PumpMessages(true)` (focused 1.0 / UnfocusedVolumeMultiplier) and read by Engine
-  `FActiveSound::UpdateWaveInstances` and XAudio2. Hooked PumpMessages and scaled after it. run2 showed the bug: scaling
-  after calls that did not write compounded to 0 (silence). **0.0.0.15**: scale only after the main-loop call (the one
-  that writes) and apply a menu change at once (the engine does not rewrite it every frame: headless check
-  `vol-nullrhi`, one write in 30 s). UT's own audio settings are never touched.
-- **run2 (Quick match from the page) invalid:** a real pad 0 was in use (43 non-synthetic stick events; someone at the
-  PC) and moved the selection to Close; then `totk.exe` was back. No further windowed launches this round.
-- Austin's `Saved\UTSplit` restored: settings.txt / _guest.txt byte-identical to `work/m5/austin-saved-backup/`, our
-  matchopts.txt deleted, profile "Test" deleted in-run.
+- Review of 0.0.0.14/15 found the lever read `FApp::VolumeMultiplier` back and rescaled it (compounds whenever a pump
+  call did not write). RE re-read (`work/rea-m5.md` §4): `PumpMessages(true)` writes it **on every main-loop call**
+  (focus = the foreground window's process is UT); `PumpMessages(false)` never writes; the 0.0.0.15 "startup only"
+  reading was a log-on-change artefact. Exports used: `?VolumeMultiplier@FApp@@0MA` (data) and
+  `?GetUnfocusedVolumeMultiplier@FApp@@SAMXZ` (the `?UnfocusedVolumeMultiplier@FApp@@0MA` data export also exists;
+  config `[Audio] UnfocusedVolumeMultiplier`, 0.0 here).
+- **0.0.0.16:** `ApplyVolume` writes `GameVolume/100 * (in front ? 1.0 : GetUnfocusedVolumeMultiplier())` from the
+  viewport Tick (`Settings_Tick`, every frame) and after every `PumpMessages` call (hook kept only for ordering and
+  loading screens; `Depth` logic and read-back removed). "In front" = cursor.cpp's game HWND (or a window it owns) is the
+  foreground window (`Cursor_GameWindowForeground`); no window yet = 1.0. Logs only on change. Plugin disabled: no hook,
+  no write. Test switch `-utsplit_volfront=1` (agent-launched windows are never in front).
+- **run3** (plain, sound on): window not in front -> 0.000 (correct: = stock background behaviour); Quick match picked
+  DM-Unsaved (small) and travelled; then "audio device removed" + hang (totk.exe restarted at that moment), killed at
+  244 s, no in-match commands. **run3b** (`-utsplit_volfront=1 -nosound`): startup 0.500; Quick match -> DM-Chiller
+  (small); 100 % -> 1.000, 50 % -> 0.500; second travel by `utsplit.quick`; 34 samples over ~1.5 min after it, all
+  0.500; only 3 change lines in the run. **run3c**: Quick match -> DM-Relic-v06 (small); shot of Splitscreen settings
+  with "Game volume < 50 % >". No real pad input in any run. Waited ~50 min for totk.exe between run3 and run3b.
+- Austin's `Saved\UTSplit` restored (settings.txt / _guest.txt hash-equal to the refreshed backup; our matchopts.txt
+  deleted).
 
 ## Next steps
 
-1. **Austin, pad pass for 0.0.0.15 (about 45 min).** Launch with your shortcut (`-playoffline` or logged in), no other
+1. **Austin, pad pass for 0.0.0.16 (about 45 min).** Launch with your shortcut (`-playoffline` or logged in), no other
    switches. Keep `Saved\Logs\UTSplit.log` + `UnrealTournament.log` if anything is off.
    - [ ] **UT4UU login once:** in UT4UU's login dialog select "rebelancap", press **Toggle Default** ("Is Default:" ->
      true), sign in. Next launch should sign in by itself (an expired account still needs "Renew").
-   - [ ] **Game volume** (new): Game volume defaults to 50 %, slider changes loudness at once, 100 % = stock. (Start ->
-     Splitscreen settings, first row; also from the main-menu page. Alt-Tab away: the game still goes quiet as before.)
+   - [ ] **Game volume** (reworked 0.0.0.16): defaults to 50 %, the slider changes loudness at once, 100 % = stock, and it
+     **stays** at the setting through a whole match and map changes (no fading). (Start -> Splitscreen settings, first
+     row; also from the main-menu page.)
+   - [ ] **Alt-tab** (not agent-testable: agent windows are never in front): alt-tab away -> UT goes quiet as stock;
+     back -> the volume is the setting again (not louder, not quieter).
    - [ ] **Main menu, Splitscreen page** (agent-verified: draws over UT's menu, B/Start, readable in a `showui` shot): at UT's main menu press Start (also try Back+Start) on pad 0 -> a "Splitscreen"
      panel in the middle of the screen. In the agent shots our panel is on top and UT's tiles show faintly through it: tell us if that is too busy. B closes,
      Start reopens; UT's menu must not react to that Start; the pad cursor stays off while the page is open.
    - [ ] **Match options from there** (agent-verified: footer, map change, Start match travels to it): footer "Not in a game: they apply to the next one."; change map / game type /
      Health etc., B back -> the "Start match" row shows the new map -> A -> that map with those options.
-   - [ ] **Quick match** from the page -> a random small map (NOT agent-verified: run2 disturbed). **Profiles**
+   - [ ] **Quick match** from the page -> a random small map (agent-verified run3/3b/3c: DM-Unsaved, DM-Chiller, DM-Relic-v06). **Profiles**
      (agent-verified: create "Test" by keyboard, delete): New profile... -> type a name -> listed;
      Delete it again (or keep names for your friends: the join picker lists them).
    - [ ] **Main-menu hint:** touch pad 1 at the main menu -> "Player 2: joins in the match (hold A when the game starts)".
@@ -64,13 +66,13 @@ local, gitignored).
    - [ ] Carried over (not yet confirmed by you): look up/down + Invert, RB = next / LB = previous weapon, the pad cursor
      in UT's lobby / map vote / "Play again" and its Alt-Tab safety, the new match-option rows and map groups, aim feel /
      aim assist, LAN two-PC pass (0.0.0.11 list in git history `aa7c7a9:STATUS.md`).
-2. **Agent re-run when nobody is at the PC** (no game running, no real pad input): `python work\m5\mkrun.py run2`,
-   `powershell -File work\m5\launch.ps1 -Run run2 -MaxMin 4`: Quick match from the page, `utsplit.volume` before/after
-   the travel (multiplier must stay engine x scale), shot of the Game volume row, 100 % -> engine value untouched.
-   Check `input: pad ... ` lines without `[synthetic]` afterwards: any = disturbed run.
+2. **Audible Game volume check** is Austin's (item 1); agents can only read the log. If Austin reports fading or silence,
+   collect `Saved\Logs\UTSplit.log` lines `volume (` (every change is logged with its reason and focus state).
 3. **Render-thread timeout** (`work/m2/t2t3/run1-hang`, `work/m2/integration/run1-hang`, `run2/watchdog.txt`): compare
    plugin-free vs. installed runs of 20+ min, full process dump at a stall (watchdog + `rundll32 comsvcs.dll,MiniDump`).
-   If Austin's passes never show it, treat it as an agent-launch artefact.
+   If Austin's passes never show it, treat it as an agent-launch artefact. Also run3's hang right after "Current Audio
+   Device ... was removed" (`work/m5/run3/UnrealTournament.log`, 18:29:09; totk.exe restarted then): engine device-loss
+   path; check whether a plugin-free UT also hangs when the default audio device disappears.
 4. Optional agent re-runs, only when Austin is away (no game running, desktop idle): (a) pad cursor with emit on
    (`-utsplit_cursor=log` removed; `utsplit.cursortest`, `utsplit.cursorbtn a` on a main-menu button, a click with the
    cursor parked outside the client rect -> "click skipped"); retry `-utsplit_cursor=post` if SendInput does not reach
@@ -110,6 +112,8 @@ local, gitignored).
   *Default: keep; hide UT's menu while ours is open (`UUTLocalPlayer::HideMenu`) only if Austin finds it too busy.*
 - **Game volume default 50 %** of UT's own loudness, host-wide (not per player; one audio output). *Default: keep; it
   also scales the engine's quieter background volume.*
+- **Game volume "in front" test** (0.0.0.16): UT's game window or a window it owns is the foreground window (the engine
+  itself checks "any window of the UT process"). *Default: keep; same result in practice.*
 - **Pads at the main menu with a kbm P1:** any pad opens player 1's page. *Default: keep.*
 - **Keep UT4UU installed?** *Default: keep* (we only call AreMenusOpen; UT4UU hooks it).
 - **Leave `Plugins\UTSplit` installed between rounds?** *Default: yes* (`scripts\install.ps1 -Uninstall` removes it).
@@ -117,11 +121,11 @@ local, gitignored).
 
 ## Live claims
 
-- `Plugins\UTSplit` = **0.0.0.15** (BUILD-INFO "built 2026-12-02 18:19:44 from commit 02a75c0"; later commits are
-  docs/STATUS only).
-- Nothing running from this round: our UT instances (run1, run1b, run2, headless vol-nullrhi) stopped; scheduled task
-  `utsplit-m5` deleted after each run; no SteamVR. `totk.exe` (not ours, session 0) was running at the end; not touched.
+- `Plugins\UTSplit` = **0.0.0.16** (BUILD-INFO "built 2026-12-02 18:33:33 from commit 285c2e5"; later commits are
+  run drivers / docs / STATUS only).
+- Nothing running from this round: run3/run3b/run3c instances stopped by launch.ps1, scheduled task `utsplit-m5`
+  deleted (query: not found); no SteamVR. `totk.exe` (not ours) comes and goes; never touched.
 - `Documents\UnrealTournament\Saved\UTSplit` = Austin's files, unchanged (hashes equal to `work/m5/austin-saved-backup/`).
-  `Saved\Logs\UnrealTournament.log` / `UTSplit.log` are from our runs (copies in `work/m5/run2/`).
+  `Saved\Logs\UnrealTournament.log` / `UTSplit.log` are from run3c (copies in `work/m5/run3c/`).
 - **Agent coordination rule:** only one agent may install or launch the game at a time; `work/m5/launch.ps1` refuses
   unless BUILD-INFO matches `VERSION` and while any UE4-Win64-Shipping.exe runs.

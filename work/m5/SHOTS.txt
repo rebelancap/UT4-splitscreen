@@ -39,3 +39,9 @@ run3b (19:22, -utsplit_volfront=1 -nosound: treat the window as in front; silent
   lines in the whole run (startup, 100, 50): no decay, no drift, across 2 travels and ~2.8 min of matches.
   shot01 in DM-Chiller; shot02 scoreboard after an accidental Suicide ("Down 4" on P1's page lands on Suicide: disabled
   rows are skipped). No non-synthetic pad events.
+run3c (19:28, -utsplit_volfront=1 -nosound): Quick match from the page: "DM-Relic-v06 picked from 32 small maps of
+  Deathmatch"; P1 Start -> Down 2 -> "Splitscreen settings" -> shot01: Splitscreen settings page, first row
+  "Game volume < 50 % >", footer "Loudness of the whole game; 100 % = UT's own volume settings." B B (nothing changed,
+  nothing saved); utsplit.volume 100 -> 1.000, 50 -> 0.500. No non-synthetic pad events.
+After the runs: Saved\UTSplit settings.txt + profiles/_guest.txt hash-equal to work/m5/austin-saved-backup/; our
+  matchopts.txt (written by the quick matches) deleted.
