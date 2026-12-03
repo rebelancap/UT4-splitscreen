@@ -837,7 +837,7 @@ const wchar_t* UTSplit_P1UTName()
     static wchar_t Cache[64];
     static ULONGLONG CacheMs = 0;
     ULONGLONG Now = GetTickCount64();
-    if (Cache[0] && Now - CacheMs < 500) return Cache;
+    if (CacheMs && Now - CacheMs < 500) return Cache;   // also an empty UT name: GetNickname at most twice a second
     CacheMs = Now;
     void* GI = (gViewportClient && pVPGetGameInstance) ? pVPGetGameInstance(gViewportClient) : nullptr;
     void* LP0 = (GI && pGetFirstGamePlayer) ? pGetFirstGamePlayer(GI) : nullptr;
