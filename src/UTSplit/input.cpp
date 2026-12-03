@@ -64,6 +64,14 @@ static FNameRaw  gKeyFNames[PK_COUNT];
 static FPadState gPads[UTS_MAX_PADS];
 static bool      gAxisHot[UTS_MAX_PADS][PK_NUM_AXES];
 static bool      gInjecting = false;   // a synthetic event is going through the engine path
+// 0.0.0.12: a release follows its press. UT binds ShowMenu (Start) on IE_Released, so a Start press we swallowed must
+// have its release swallowed too (0.0.0.11 passed it: Back+Start opened UT's pause menu). A press that reached UT gets
+// its release (nothing sticks when a menu opens in between).
+static uint64_t  gSwallowedDown[UTS_MAX_PADS];
+static uint64_t  gPassedDown[UTS_MAX_PADS];
+// The engine call we are inside of (HookInputKey), for handing UT an extra event (the Back release of the chord).
+static void*     gCurThis = nullptr;
+static void*     gCurViewport = nullptr;
 
 // Rate limit: at most 25 logged events per second.
 static ULONGLONG gLogWindowMs = 0;
@@ -140,23 +148,57 @@ static bool HandleKey(int Pad, int Key, int Event, bool Synthetic, const wchar_t
     // Join/leave first: the Back+Start leave gesture must be seen even while this player's menu is open.
     bool Swallow = Players_OnPadKey(Pad, Key, Event, Synthetic);
     if (!Swallow && Players_ShouldSwallowPad(Pad) && Players_OwnerSlot(Pad) == 0) Swallow = true;
-    // Then the player's overlay menu (Start toggles it; while open it owns the pad).
-    if (Owner >= 1 && Owner == Players_OwnerSlot(Pad))
+    // Then the player's overlay menu (Start toggles it; while open it owns the pad). 0.0.0.12: at the main menu a pad
+    // without a player (pads 1..3, or every pad with a keyboard+mouse P1) drives player 1's Splitscreen page.
+    int OvSlot = (Owner >= 1 && Owner == Players_OwnerSlot(Pad)) ? Owner
+               : (!Owner && !Reserved && Players_InMenuWorld() && Players_Enabled()) ? 1 : 0;
+    if (OvSlot)
     {
-        bool LeaveCombo = Key == PK_Start && Event == 0 && Input_IsDown(Pad, PK_Back);   // Back+Start = leave, not menu
-        if (LeaveCombo) Swallow = true;
-        else if (Event == 0 || Event == 1)
+        if (Event == 0 || Event == 1)
         {
-            bool Ov = UTSplit_OverlayKey(Owner, kNames[Key], Event == 0);
-            // Releases go on to the game (a button held when the menu opened must not stick), except Start's.
-            if (Ov && (Event == 0 || Key == PK_Start)) Swallow = true;
+            // 0.0.0.12: Back+Start (Start pressed while Back is held) = that player's menu, at once; P2..P4 still leave
+            // after holding it (players.cpp). An open menu stays open (no toggle), so holding the chord can finish.
+            bool Chord = Key == PK_Start && Event == 0 && Input_IsDown(Pad, PK_Back);
+            if (Chord)
+            {
+                bool WasOpen = UTSplit_OverlayIsOpen(OvSlot);
+                UTSplit_Log(L"chord: pad %d (P%d) Back+Start -> P%d's menu %s%s", Pad, Owner, OvSlot, WasOpen ? L"(already open)" : L"opens",
+                            OvSlot >= 2 && Owner == OvSlot ? L"; hold it to leave" : (OvSlot == 1 ? L" (player 1 cannot leave: menu only)" : L""));
+                if ((gPassedDown[Pad] >> PK_Back) & 1)
+                {
+                    // Back reached UT (scoreboard): end it now; its real release is swallowed later
+                    Input_ReleaseToGame(Pad, PK_Back);
+                    gPassedDown[Pad] &= ~(1ull << PK_Back);
+                    gSwallowedDown[Pad] |= (1ull << PK_Back);
+                }
+                if (!WasOpen) UTSplit_OverlayKey(OvSlot, kNames[Key], true);
+                Swallow = true;
+            }
+            else
+            {
+                bool Ov = UTSplit_OverlayKey(OvSlot, kNames[Key], Event == 0);
+                if (Ov && Event == 0) Swallow = true;   // releases: decided by their press below
+            }
         }
-        else if (UTSplit_OverlayIsOpen(Owner)) Swallow = true;   // repeat/double while the menu is open
+        else if (UTSplit_OverlayIsOpen(OvSlot)) Swallow = true;   // repeat/double while the menu is open
     }
     else if (Reserved)
     {
         if (Event == 0 || Event == 1) UTSplit_OverlayKey(Reserved, kNames[Key], Event == 0);
         Swallow = true;   // the picker owns the pad until the player exists
+    }
+    // A release follows its press (UT acts on Start's *release*: ShowMenu is bound IE_Released).
+    const uint64_t Bit = 1ull << Key;
+    if (Event == 0)
+    {
+        if (Swallow) { gSwallowedDown[Pad] |= Bit; gPassedDown[Pad] &= ~Bit; }
+        else { gPassedDown[Pad] |= Bit; gSwallowedDown[Pad] &= ~Bit; }
+    }
+    else if (Event == 1)
+    {
+        if (gSwallowedDown[Pad] & Bit) Swallow = true;
+        else if (gPassedDown[Pad] & Bit) Swallow = false;
+        gSwallowedDown[Pad] &= ~Bit; gPassedDown[Pad] &= ~Bit;
     }
     if (Event != 2 && LogAllowed())
     {
@@ -227,7 +269,11 @@ static bool HookInputKey(void* This, void* Viewport, int ControllerId, FKeyAbi* 
         int Idx = KeyIndex(Key->Name);
         if (Idx >= 0 && Idx >= PK_NUM_AXES)
         {
-            if (HandleKey(ControllerId, Idx, Event, gInjecting, L" via engine InputKey")) return true;
+            void* PrevThis = gCurThis; void* PrevVP = gCurViewport;
+            gCurThis = This; gCurViewport = Viewport;
+            bool Sw = HandleKey(ControllerId, Idx, Event, gInjecting, L" via engine InputKey");
+            gCurThis = PrevThis; gCurViewport = PrevVP;
+            if (Sw) return true;
         }
         else if (Idx < 0) NotePass(false, ControllerId, bGamepad);
     }
@@ -285,6 +331,20 @@ void Input_SyntheticKey(int Pad, int Key, bool Pressed, bool ViaEngine)
     }
     if (ViaEngine) UTSplit_Log(L"input: no viewport yet; delivering pad %d %s directly", Pad, kNames[Key]);
     HandleKey(Pad, Key, Pressed ? 0 : 1, true, L" direct");
+}
+
+// 0.0.0.12: hand UT a release of Key on that pad (the original InputKey, not our hook), e.g. to end the scoreboard Back
+// started when Back+Start turns out to be the menu chord. Uses the engine call we are inside of, else the game viewport.
+void Input_ReleaseToGame(int Pad, int Key)
+{
+    if (Key < PK_NUM_AXES || Key >= PK_COUNT || !pOrigInputKey) return;
+    void* This = gCurThis;
+    void* VP = gCurViewport;
+    if (!This || !VP) { VP = GetFViewport(); This = (VP && gVC) ? (uint8_t*)gVC + OFF_UGVC_FViewportClient : nullptr; }
+    if (!This || !VP) { UTSplit_Log(L"input: release of %s to UT skipped (no viewport)", kNames[Key]); return; }
+    FKeyAbi K = { gKeyFNames[Key], nullptr, nullptr };   // callee destroys K
+    bool R = pOrigInputKey(This, VP, Pad, &K, 1 /*IE_Released*/, 0.f, true);
+    UTSplit_Log(L"input: pad %d %s released to UT (chord: scoreboard off) -> %d", Pad, kNames[Key], R ? 1 : 0);
 }
 
 void Input_SyntheticAxis(int Pad, int Key, float Value)

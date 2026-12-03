@@ -82,6 +82,23 @@ PCVoid_t      pSwitchTeam;        // AUTPlayerController::ServerSwitchTeam_Imple
 PCVoid_t      pSuicide;           // AUTPlayerController::ServerSuicide_Implementation
 LPVoid_t      pReturnToMainMenu;  // UUTLocalPlayer::ReturnToMainMenu
 size_t        gOffCanvas = 0;
+// 0.0.0.12 main-menu draw path: UUTGameViewportClient::PostRender(UCanvas*) runs once per frame with the whole-viewport
+// canvas (UGameViewportClient::Draw: PostRender(DebugCanvasObject)), menu or match, HUD or not. AHUD::DrawRect / DrawText /
+// DrawLine / GetTextSize only read this->Canvas (+0x3d0, Ghidra/capstone 2026-12-02, work/rea-m5.md), so the main menu
+// draws through a zeroed stand-in "HUD" block whose Canvas slot is that canvas.
+typedef void  (*VPPostRender_t)(void* VC, void* Canvas);
+typedef void* (*StaticClass_t)();
+typedef void* (*GetCDO_t)(void* Class, bool bCreate);
+VPPostRender_t pOrigVPPostRender;
+StaticClass_t  pClsUTHUD;
+GetCDO_t       pGetCDO;
+void*          gHudFontObj = nullptr;     // set only while drawing through the stand-in
+void*          gHudCDO = nullptr;
+alignas(16) uint8_t gFakeHUD[0x1000];
+bool           gVPReady = false;
+int            gAutoMenu = 0;             // -utsplit_menu=1: open the main-menu page once (test driver)
+unsigned       gMenuFrames = 0;
+unsigned       gFrame = 0, gHudDrewFrame = ~0u;   // AUTHUD drew slot 1 this frame: the viewport path stays out
 bool          gReady = false;
 bool          gLoggedCanvas[5];
 
@@ -116,9 +133,11 @@ enum EAction { A_None, A_Resume, A_SwitchTeam, A_Suicide, A_LeaveAsk, A_LeaveYes
                A_ProfDelAsk, A_ProfDelYes, A_ProfField,
                // M2 external pages (rows of a provider's page; rows that open one, Arg = page id)
                A_Ext, A_ExtOpen,
-               A_Quick };   // 0.0.0.10: P1 quick match (matchopts.cpp)
-enum EPage { P_Pause, P_LeaveConfirm, P_EndConfirm, P_Test, P_Picker, P_Keyboard, P_Profile, P_DelList, P_DelConfirm };
-enum EKbPurpose { KB_NewJoin, KB_NewSwitch, KB_SaveAs, KB_Ext };
+               A_Quick,     // 0.0.0.10: P1 quick match (matchopts.cpp)
+               A_MainStart, A_MainClose, A_ProfNew, A_ProfList };   // 0.0.0.12: main-menu Splitscreen page, Profiles page
+enum EPage { P_Pause, P_LeaveConfirm, P_EndConfirm, P_Test, P_Picker, P_Keyboard, P_Profile, P_DelList, P_DelConfirm,
+             P_Main, P_Profiles };   // 0.0.0.12
+enum EKbPurpose { KB_NewJoin, KB_NewSwitch, KB_SaveAs, KB_Ext, KB_NewProfile };
 
 enum { MAX_ROWS = 72 };
 
@@ -144,6 +163,7 @@ struct FPage
     int NumRows;
     wchar_t Buf[MAX_ROWS][48];   // labels built for this page
     wchar_t Text[3][96];
+    wchar_t Foot[96];            // 0.0.0.12: extra footer line ("" = none)
     int NumBuf;
     const wchar_t* Use(const wchar_t* Fmt, ...)
     {
@@ -243,6 +263,7 @@ void BuildPage(int Slot, int PageId, FPage& P)
 {
     P.NumRows = 0;
     P.NumBuf = 0;
+    P.Foot[0] = 0;
     auto Add = [&](const FRow& R) { if (P.NumRows < MAX_ROWS) P.Rows[P.NumRows++] = R; };
     FSlotUI& UI = gUI[Slot];
     switch (PageId)
@@ -414,13 +435,52 @@ void BuildPage(int Slot, int PageId, FPage& P)
         Add(MakeRow(i >= 0 ? RK_Action : RK_Disabled, L"Delete", A_ProfDelYes, nullptr, L"already gone", i));
         break;
     }
+    case P_Main:
+    {
+        // 0.0.0.12: player 1's page at UT's main menu (reference §3.4 "Start at the main menu", §4, §5)
+        wcscpy_s(P.Title, L"Splitscreen");
+        const bool MP = FindProv(UTS_PAGE_MATCH) != nullptr;
+        const wchar_t* QR = MP ? MatchOpts_QuickReason(1) : L"not available";
+        Add(MakeRow(QR ? RK_Disabled : RK_Action, L"Quick match (random map)", A_Quick,
+                    L"A random small map with your match options; starts now.", QR));
+        FRow R = MakeRow(QR ? RK_Disabled : RK_Action, L"Start match", A_MainStart, L"Starts now with your match options.", QR);
+        if (!QR) { MatchOpts_PendingText(P.Text[0], _countof(P.Text[0])); R.Reason = P.Text[0]; R.Flags = 2; }
+        Add(R);
+        const wchar_t* Why = MP ? nullptr : L"not available";
+        Add(MakeRow(Why ? RK_Disabled : RK_Submenu, L"Match options", A_ExtOpen,
+                    L"Map, game type, bots, mutators; they apply to the next match.", Why, UTS_PAGE_MATCH));
+        Add(MakeRow(FindProv(UTS_PAGE_SETTINGS) ? RK_Submenu : RK_Disabled, L"Splitscreen settings", A_ExtOpen,
+                    L"Layout, joining, max players, guest defaults.", L"not available", UTS_PAGE_SETTINGS));
+        if (Players_EffectiveControllerId(0) == 0 && FindProv(UTS_PAGE_CONTROLS))
+            Add(MakeRow(RK_Submenu, L"Player 1 controls", A_ExtOpen, L"Right-stick aim: look speeds, curve, boost, zoom, aim assist.",
+                        nullptr, UTS_PAGE_CONTROLS));
+        else
+            Add(MakeRow(RK_Disabled, L"Player 1 controls", A_None, nullptr, L"UT's own (keyboard + mouse)"));
+        Add(MakeRow(RK_Submenu, L"Profiles", A_ProfList, L"Set up names before your friends join."));
+        Add(MakeRow(RK_Action, L"Close", A_MainClose, L"Back to UT's menu."));
+        break;
+    }
+    case P_Profiles:
+    {
+        wcscpy_s(P.Title, L"Profiles");
+        Add(MakeRow(RK_Text, L"Players pick one when they join (hold A).", A_None, nullptr));
+        for (int i = 0; i < Profiles_Count() && P.NumRows < MAX_ROWS - 4; ++i)
+            Add(MakeRow(RK_Text, P.Use(L"  %s", Profiles_At(i)->Name), A_None, nullptr));
+        if (!Profiles_Count()) Add(MakeRow(RK_Text, L"  (no saved profiles yet)", A_None, nullptr));
+        Add(MakeRow(Profiles_Count() < UTS_MAX_PROFILES ? RK_Submenu : RK_Disabled, L"New profile...", A_ProfNew,
+                    L"Type a name; it starts from the Guest defaults.", L"delete one first"));
+        Add(MakeRow(Profiles_Count() ? RK_Submenu : RK_Disabled, L"Delete a profile...", A_ProfDelList, nullptr, L"no saved profiles"));
+        Add(MakeRow(RK_Action, L"Back", A_Cancel, nullptr));
+        break;
+    }
     default:
         if (const FUTSExtProvider* Pv = FindProv(PageId))
         {
             FUTSExtPage& E = gExtPage[Slot];
-            E.Title[0] = 0; E.NumRows = 0;
+            E.Title[0] = 0; E.NumRows = 0; E.Foot[0] = 0;
             Pv->Build(Slot, PageId, E);
             wcscpy_s(P.Title, E.Title);
+            wcscpy_s(P.Foot, E.Foot);
             for (int i = 0; i < E.NumRows && i < UTS_EXT_MAX_ROWS; ++i)
             {
                 FUTSExtRow& X = E.Rows[i];
@@ -585,6 +645,17 @@ void KbDone(int Slot)
     }
     wchar_t Clean[UTS_NAME_MAX + 1], Msg[96];
     int R = Profiles_CheckName(U.KbText, Clean);
+    if (U.KbPurpose == KB_NewProfile && R == 0)
+    {
+        // 0.0.0.12: main menu Profiles page: just create it (nobody plays as it yet)
+        int Idx = Profiles_Create(Clean, Profiles_GuestDefaults());
+        Log(L"overlay: slot %d Profiles page: new profile \"%s\" -> index %d", Slot, Clean, Idx);
+        if (Idx < 0) { SetNote(Slot, L"Could not save the profile", 3.f); return; }
+        _snwprintf_s(Msg, _countof(Msg), _TRUNCATE, L"%s created", Profiles_At(Idx)->Name);
+        SetNote(Slot, Msg, 3.f);
+        PopPage(Slot);
+        return;
+    }
     Log(L"overlay: slot %d keyboard done \"%s\" -> \"%s\" (check %d)", Slot, U.KbText, Clean, R);
     if (R == 1) { SetNote(Slot, L"Type a name (letters, digits, - _)", 3.f); return; }
     if (R == 2) { _snwprintf_s(Msg, _countof(Msg), _TRUNCATE, L"%s is reserved: pick another name", Clean); SetNote(Slot, Msg, 3.f); return; }
@@ -705,6 +776,10 @@ void DoAction(int Slot, const FRow& R)
     }
     case A_ExtOpen: PushPage(Slot, R.Arg); break;
     case A_Quick: MatchOpts_Quick(Slot); break;
+    case A_MainStart: MatchOpts_StartPending(Slot); break;
+    case A_MainClose: CloseMenu(Slot, L"Close"); break;
+    case A_ProfList: PushPage(Slot, P_Profiles, Profiles_Count() + 1); break;   // "New profile..." preselected
+    case A_ProfNew: OpenKeyboard(Slot, KB_NewProfile); break;
     case A_Ext:
         if (const FUTSExtProvider* Pv = FindProv(TopPage(Slot)))
             if (Pv->Accept) Pv->Accept(Slot, TopPage(Slot), R.Arg);
@@ -739,7 +814,7 @@ void DoAction(int Slot, const FRow& R)
         Profiles_Delete(R.Arg);
         if (Own) { Profiles_AssignSlot(Slot, -1, true); ApplyNow(Slot); }
         SetNote(Slot, Msg, 3.f);
-        while (U.Depth > 1 && TopPage(Slot) != P_Profile) --U.Depth;
+        while (U.Depth > 1 && TopPage(Slot) != P_Profile && TopPage(Slot) != P_Profiles) --U.Depth;
         break;
     }
     default: break;
@@ -898,8 +973,8 @@ void DrawFooter(int Slot, const FDraw& D, float X0, float Y, float PW, float Pad
     else
     {
         D.Text(Foot1, X0 + Pad, Y + (FootH - D.LineH * 0.85f) * 0.5f, kGrey, 0.85f);
-        if (Foot2) D.Text(Foot2, X0 + Pad, Y + FootH + (FootH - D.LineH * 0.85f) * 0.5f, kGrey, 0.85f);
     }
+    if (Foot2) D.Text(Foot2, X0 + Pad, Y + FootH + (FootH - D.LineH * 0.85f) * 0.5f, kGrey, 0.85f);
 }
 
 void DrawKeyboard(int Slot, const FDraw& D, float OX, float OY, float CW, float CH, float U)
@@ -970,7 +1045,8 @@ void DrawMenu(int Slot, const FDraw& D, float OX, float OY, float CW, float CH, 
     int Sel = UI.Sel[UI.Depth - 1];
 
     const float RowH = 30.f * U, TitleH = 40.f * U, Pad = 12.f * U, HelpH = 26.f * U, FootH = 28.f * U;
-    float Fixed = TitleH + Pad + Pad + HelpH + FootH + Pad * 0.5f;
+    const bool Foot2 = P.Foot[0] != 0;   // 0.0.0.12: the page's own footer line under the controls
+    float Fixed = TitleH + Pad + Pad + HelpH + FootH * (Foot2 ? 2.f : 1.f) + Pad * 0.5f;
     int MaxVis = (int)((CH * 0.96f - Fixed) / RowH);
     if (MaxVis < 3) MaxVis = 3;
     int First = 0, Vis = P.NumRows;
@@ -1026,11 +1102,11 @@ void DrawMenu(int Slot, const FDraw& D, float OX, float OY, float CW, float CH, 
     }
 
     // Help line + footer
-    Y = Y0 + PH - Pad * 0.5f - FootH - HelpH;
+    Y = Y0 + PH - Pad * 0.5f - FootH * (Foot2 ? 2.f : 1.f) - HelpH;
     const FRow* SR = (Sel >= 0 && Sel < P.NumRows) ? &P.Rows[Sel] : nullptr;
     bool Chg = SR && (SR->Kind == RK_Choice || SR->Kind == RK_Slider);
     const wchar_t* Foot = Chg ? L"A select   B back   <> change" : (UI.Reserved && UI.Depth == 1 ? L"A select   B cancel" : L"A select   B back");
-    DrawFooter(Slot, D, X0, Y, PW, Pad, HelpH, FootH, U, SR ? SR->Help : nullptr, Foot, nullptr);
+    DrawFooter(Slot, D, X0, Y, PW, Pad, HelpH, FootH, U, SR ? SR->Help : nullptr, Foot, Foot2 ? P.Foot : nullptr);
 }
 
 void DrawPlateText(const FDraw& D, const wchar_t* T, float CW, float Y, float U, FLinearColor C, float Mul)
@@ -1046,7 +1122,8 @@ bool MakeDraw(void* HUD, float CH, FDraw& D, float& U)
 {
     U = CH / 450.f * Settings_MenuSize();   // layout unit: 1 at a 450 px tall cell (two players stacked at 900p) x "Menu size" (M3)
     D.HUD = HUD;
-    D.Font = pGetFont ? pGetFont(HUD, 1) : nullptr;   // UT SmallFont
+    // UT SmallFont; the main-menu path has no AUTHUD: ask UT's AUTHUD class default object (fonts set in its constructor)
+    D.Font = gHudFontObj ? (pGetFont ? pGetFont(gHudFontObj, 1) : nullptr) : (pGetFont ? pGetFont(HUD, 1) : nullptr);
     D.Scale = 1.f;
     float W0 = 0, H0 = 0;
     FString Probe = Str(L"Ag");
@@ -1130,6 +1207,7 @@ void HookPostRender(void* HUD)
     if (!LP) return;
     int Slot = gUTSplitSlotForLocalPlayer(LP);
     if (Slot < 1 || Slot > 4) return;
+    if (Slot == 1) gHudDrewFrame = gFrame;
     TickRepeat(Slot);
     DrawSlot(HUD, Slot);
     if (Slot == 1)
@@ -1137,8 +1215,43 @@ void HookPostRender(void* HUD)
             if (gUI[R].Open && gUI[R].Reserved) { TickRepeat(R); DrawReserved(HUD, R); }
 }
 
+// UUTGameViewportClient::PostRender(UCanvas*) - 0.0.0.12: player 1's overlay at UT's main menu (UT-Entry has the engine
+// AHUD, so the AUTHUD hook above never runs there). Draws only in the menu world and only when AUTHUD did not draw slot 1.
+void HookVPPostRender(void* VC, void* Canvas)
+{
+    pOrigVPPostRender(VC, Canvas);
+    const unsigned Frame = gFrame++;
+    if (gUI[1].Open && (InPage(1, P_Main) || InPage(1, P_Profiles)) && !Players_InMenuWorld())
+        CloseMenu(1, L"left the main menu");   // UT's own menu started a game while our page was open
+    if (!gReady || !gVPReady || !Canvas || !Players_InMenuWorld() || gHudDrewFrame == Frame) return;
+    if (gAutoMenu && ++gMenuFrames > 120 && FindLPForSlot(1))
+    {
+        gAutoMenu = 0;
+        UTSplit_OverlayOpenMain(L"-utsplit_menu=1");
+    }
+    if (!gHudCDO && pClsUTHUD && pGetCDO) gHudCDO = pGetCDO(pClsUTHUD(), true);
+    *(void**)(gFakeHUD + gOffCanvas) = Canvas;
+    gHudFontObj = gHudCDO;
+    TickRepeat(1);
+    DrawSlot(gFakeHUD, 1);
+    gHudFontObj = nullptr;
+    *(void**)(gFakeHUD + gOffCanvas) = nullptr;
+}
+
 bool ValidSlot(int Slot) { return Slot >= 1 && Slot <= 4; }
 } // namespace
+
+bool UTSplit_OverlayMainMenuReady() { return gReady && gVPReady; }
+bool UTSplit_OverlayOpenMain(const wchar_t* Why)
+{
+    if (!gReady || !gVPReady) { Log(L"overlay: main-menu page unavailable (%s): no main-menu draw path", Why); return false; }
+    FSlotUI& U = gUI[1];
+    if (U.Open) CloseMenu(1, L"main-menu page");
+    U.Depth = 0;
+    PushPage(1, P_Main, 0);
+    Log(L"overlay: slot 1 main-menu page opened (%s)", Why);
+    return true;
+}
 
 int (*gUTSplitSlotForLocalPlayer)(void* LocalPlayer) = DefaultSlotForLP;
 int (*gUTSplitAssistMark)(int Slot) = nullptr;
@@ -1217,7 +1330,14 @@ bool UTSplit_OverlayKey(int Slot, const wchar_t* Key, bool Pressed)
                 if (!FindLPForSlot(Slot)) { Log(L"overlay: slot %d Start ignored (no local player)", Slot); return false; }
                 // UT's menu world (UT-Entry) runs AUTMenuGameMode, whose HUD is the engine AHUD, not AUTHUD: our
                 // PostRender hook never draws there, so an opened menu would be invisible and eat the pad. Let UT have it.
-                if (Players_InMenuWorld()) { Log(L"overlay: slot %d Start at the main menu passed to UT (no AUTHUD there)", Slot); return false; }
+                if (Players_InMenuWorld())
+                {
+                    // 0.0.0.12: the main menu has its own draw path (viewport PostRender): Start opens player 1's page there
+                    if (Slot != 1 || !gVPReady) { Log(L"overlay: slot %d Start at the main menu passed to UT (no draw path)", Slot); return false; }
+                    UTSplit_OverlayOpenMain(L"Start at the main menu");
+                    U.StartDown = true;
+                    return true;
+                }
                 U.Depth = 0;
                 PushPage(Slot, P_Pause, (Slot == Players_HostSlot() && FindProv(UTS_PAGE_MATCH)) ? 1 : 0);   // skip Quick match (host)
                 Log(L"overlay: slot %d menu opened (Start)", Slot);
@@ -1297,6 +1417,12 @@ bool Overlay_Exec(const wchar_t* Rest)
         else Log(L"usage: utsplit.opage <slot 1..4> dev");
         return true;
     }
+    if (!_wcsicmp(Rest, L"menu"))   // 0.0.0.12: open player 1's main-menu page (test driver)
+    {
+        if (Players_InMenuWorld()) UTSplit_OverlayOpenMain(L"utsplit.menu");
+        else Log(L"utsplit.menu: only at the main menu");
+        return true;
+    }
     if (Starts(Rest, L"note "))
     {
         wchar_t* End = nullptr;
@@ -1362,6 +1488,20 @@ int Overlay_Prepare(funchook* Hooks, const FOverlayHost& Host)
     gOffCanvas = PPOCanvas();
     for (int i = 1; i <= 4; ++i) { gUI[i].TestSlider = 1.f; }
     int R = funchook_prepare(Hooks, (void**)&pOrigPostRender, (void*)&HookPostRender);
+    // 0.0.0.12: main-menu draw path (optional; without it Start at the main menu goes to UT as before)
+    {
+        HMODULE CUO = GetModuleHandleW(L"UE4-CoreUObject-Win64-Shipping.dll");
+        bool V = Resolve(pOrigVPPostRender, UT, "?PostRender@UUTGameViewportClient@@UEAAXPEAVUCanvas@@@Z");
+        V &= Resolve(pClsUTHUD, UT, "?StaticClass@AUTHUD@@SAPEAVUClass@@XZ");
+        V &= Resolve(pGetCDO, CUO, "?GetDefaultObject@UClass@@QEAAPEAVUObject@@_N@Z");
+        int RV = V ? funchook_prepare(Hooks, (void**)&pOrigVPPostRender, (void*)&HookVPPostRender) : -1;
+        gVPReady = RV == 0 && gOffCanvas > 0 && gOffCanvas + sizeof(void*) <= sizeof(gFakeHUD);
+        const wchar_t* CL = GetCommandLineW();
+        const wchar_t* M = CL ? wcsstr(CL, L"-utsplit_menu=") : nullptr;
+        gAutoMenu = M ? _wtoi(M + 14) : 0;
+        Log(L"overlay: main-menu draw path (UUTGameViewportClient::PostRender) prepare=%d -> %s; -utsplit_menu=%d", RV,
+            gVPReady ? L"ready" : L"OFF", gAutoMenu);
+    }
     gReady = (R == 0) && gOffCanvas > 0 && gOffCanvas < 0x2000;
     Log(L"overlay: prepare PostRender=%d AHUD::Canvas offset 0x%x font=%p switch=%p suicide=%p menu=%p -> %s", R,
         (unsigned)gOffCanvas, pGetFont, pSwitchTeam, pSuicide, pReturnToMainMenu, gReady ? L"ready" : L"OFF");

@@ -20,3 +20,6 @@ struct funchook;
 int  MatchOpts_PrepareHooks(funchook* Hooks);   // ModifyDamage (self / falling damage), CheckRelevance (power-ups); after Init
 bool MatchOpts_Quick(int Slot);                 // quick match: random map (small first with 2+ players), current options, now
 const wchar_t* MatchOpts_QuickReason(int Slot); // nullptr = the pause-page row is enabled, else the greyed reason
+// 0.0.0.12 (main-menu Splitscreen page)
+bool MatchOpts_StartPending(int Slot);                  // start a match now with the pending options (matchopts.txt / page)
+void MatchOpts_PendingText(wchar_t* Out, size_t Count); // "DM-Chill, Deathmatch" for the Start match row

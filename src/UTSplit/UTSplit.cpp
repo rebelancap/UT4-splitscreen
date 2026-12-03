@@ -713,7 +713,9 @@ static bool HookExec(void* This, void* World, const wchar_t* Cmd, void* Ar)
             }
             else if (StartsWithI(Rest, L"shot"))
             {
-                if (gViewportClient) TakeShot(gViewportClient, L"");
+                const wchar_t* A = Rest + 4;   // 0.0.0.12: "utsplit.shot showui" includes UT's Slate menus
+                while (*A == L' ') ++A;
+                if (gViewportClient) TakeShot(gViewportClient, A);
             }
             else if (StartsWithI(Rest, L"kinject ") || StartsWithI(Rest, L"minject "))
             {

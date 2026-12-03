@@ -100,6 +100,7 @@ struct FUTSExtPage
     wchar_t    Title[64];
     FUTSExtRow Rows[UTS_EXT_MAX_ROWS];
     int        NumRows;
+    wchar_t    Foot[96];   // 0.0.0.12: optional extra footer line (e.g. "Not in a game: they apply to the next one.")
 };
 struct FUTSExtProvider
 {
@@ -122,3 +123,6 @@ void UTSplit_OverlayPush(int Slot, int Page, int SelRow);
 void UTSplit_OverlayPop(int Slot);
 void UTSplit_OverlayKeyboard(int Slot, const wchar_t* Title);       // name keyboard; KbDone goes to the top page's provider
 int  UTSplit_OverlayTopPage(int Slot);    // -1 = closed
+// 0.0.0.12: player 1's "Splitscreen" page at the main menu (drawn by the viewport PostRender path, no AUTHUD there).
+bool UTSplit_OverlayOpenMain(const wchar_t* Why);   // false = no main-menu draw path (the overlay stays closed)
+bool UTSplit_OverlayMainMenuReady();               // the main-menu draw path is installed

@@ -43,4 +43,5 @@ const wchar_t*   Input_KeyLabel(int Key);                   // "A"
 // with a real FViewport, so the event takes the same route as a pad; otherwise call our handler directly.
 void             Input_SyntheticKey(int Pad, int Key, bool Pressed, bool ViaEngine);
 void             Input_SyntheticAxis(int Pad, int Key, float Value);
+void             Input_ReleaseToGame(int Pad, int Key);   // 0.0.0.12: a release straight to UT (not through our hook)
 void             Input_InjectKbm(const wchar_t* KeyName, float Value, bool Axis);   // M3: ControllerId 0 key/axis via the engine path

@@ -29,6 +29,9 @@ static GIGetFirstGamePlayer_t pGetFirstGamePlayer;
 static LPGetControllerId_t    pGetControllerId;
 static UTLPIsMenuGame_t       pIsMenuGame;
 static WorldGetGameState_t    pGetGameState;
+typedef void* (*CtlGetPawn_t)(const void* Controller);
+static CtlGetPawn_t           pGetPawn;            // 0.0.0.12: Start hint once the player's pawn exists
+static bool                   gStartHintDone[UTS_MAX_SLOTS + 1];   // once per launch per slot
 
 // Options
 static bool gEnabled = false;
@@ -141,6 +144,7 @@ void Players_Init(const wchar_t* CmdLine, int WantPlayers, int PadOffset)
     Ok &= Res(pGetControllerId, Eng, "?GetControllerId@ULocalPlayer@@QEBAHXZ");
     Ok &= Res(pGetGameState, Eng, "?GetGameState@UWorld@@QEBAPEAVAGameStateBase@@XZ");
     Ok &= Res(pIsMenuGame, UT, "?IsMenuGame@UUTLocalPlayer@@UEAA_NXZ");
+    Res(pGetPawn, Eng, "?GetPawn@AController@@QEBAPEAVAPawn@@XZ");   // optional: no Start hint without it
 
     gJoinHoldMs = ParseInt(CmdLine, L"-utsplit_joinhold", 700);
     if (gJoinHoldMs < 0) gJoinHoldMs = 0;
@@ -269,7 +273,24 @@ const wchar_t* UTSplit_NoteText(int Slot)
 const wchar_t* UTSplit_JoinHintText(int Pad)
 {
     static wchar_t Buf[UTS_MAX_PADS + 1][96];
-    if (!gEnabled || gHintMode == 0 || !gMatchUp) return nullptr;
+    if (!gEnabled || gHintMode == 0) return nullptr;
+    if (gMenuWorld && Pad >= 0 && Pad < UTS_MAX_PADS)
+    {
+        // 0.0.0.12: at the main menu a pad without a player only gets told how joining works (join needs a match; DESIGN
+        // §2.2). Pad 0 is player 1's in pad mode.
+        if (!gPadOffset && Pad == 0) return nullptr;
+        const FPadState* P = Input_Pad(Pad);
+        ULONGLONG Now = GetTickCount64();
+        if (!P || !P->LastRealMs || Now - P->LastRealMs > 10000 || UTSplit_NoteText(1)) return nullptr;
+        int Next = 2;
+        for (int Q = gPadOffset ? 0 : 1, N = 2; Q < Pad; ++Q)   // number the pads in the order they would join
+            if (const FPadState* O = Input_Pad(Q)) if (O->LastRealMs && Now - O->LastRealMs <= 10000) Next = ++N;
+        if (Next > gMaxPlayers) return nullptr;
+        _snwprintf_s(Buf[Pad], _countof(Buf[Pad]), _TRUNCATE, L"Player %d: joins in the match (%s %s when the game starts)", Next,
+                     gJoinHoldMs > 0 ? L"hold" : L"press", Input_KeyLabel(gJoinKey));
+        return Buf[Pad];
+    }
+    if (!gMatchUp) return nullptr;
     int Next = LowestFreeSlot();
     if (!Next) return nullptr;                       // max players: no hint
     if (UTSplit_NoteText(1)) return nullptr;         // a note in P1's view suppresses the hint
@@ -316,12 +337,17 @@ bool Players_OnPadKey(int Pad, int Key, int Event, bool Synthetic)
             J.JoinArmed = false;   // joinDone latch: another key while holding A never joins
             UTSplit_Log(L"join: pad %d: %s pressed while holding %s; join cancelled until release", Pad, Input_KeyLabel(Key), Input_KeyLabel(gJoinKey));
         }
-        if (Owner && (Key == PK_Back || Key == PK_Start) && Input_IsDown(Pad, PK_Back) && Input_IsDown(Pad, PK_Start))
+        // 0.0.0.12: Back+Start is also the menu chord (input.cpp). Only P2..P4 can leave by holding it; for P1 it is the
+        // menu only (P1 ends the game from its menu).
+        if (Owner >= 2 && (Key == PK_Back || Key == PK_Start) && Input_IsDown(Pad, PK_Back) && Input_IsDown(Pad, PK_Start))
         {
             J.LeaveArmed = true;
             J.LeaveStartMs = GetTickCount64();
             J.LeaveFire = false;
             UTSplit_Log(L"leave: pad %d (P%d): Back+Start held; leaving in %d ms", Pad, Owner, gLeaveHoldMs);
+            wchar_t N[80];
+            _snwprintf_s(N, _countof(N), _TRUNCATE, L"Keep holding Back+Start to leave (%.0f s)", gLeaveHoldMs / 1000.f);
+            UTSplit_Note(Owner, N, gLeaveHoldMs / 1000.f);
         }
     }
     else if (Event == 1)
@@ -329,8 +355,11 @@ bool Players_OnPadKey(int Pad, int Key, int Event, bool Synthetic)
         if (Key == gJoinKey) { J.JoinArmed = false; J.JoinFire = false; }
         if (Key == PK_Back || Key == PK_Start)
         {
-            if (J.LeaveArmed && !J.LeaveFire) UTSplit_Log(L"leave: pad %d: released after %llu ms (< %d): stays", Pad,
-                                                          GetTickCount64() - J.LeaveStartMs, gLeaveHoldMs);
+            if (J.LeaveArmed && !J.LeaveFire)
+            {
+                UTSplit_Log(L"leave: pad %d: released after %llu ms (< %d): stays", Pad, GetTickCount64() - J.LeaveStartMs, gLeaveHoldMs);
+                if (Owner >= 1 && Owner <= UTS_MAX_SLOTS) gNotes[Owner].UntilMs = 0;   // the "keep holding" note goes
+            }
             J.LeaveArmed = false;
         }
     }
@@ -601,6 +630,24 @@ void Players_Tick(void* ViewportClient, void* GI, void* World)
             gPendingSlot = 0; gPendingCid = -1;
             if (LP) { S.LP = LP; S.Missing = false; UTSplit_Log(L"travel: P%d re-added (ControllerId %d, LP %p)", s, S.ControllerId, LP); }
             else FreeSlot(s, L"re-add after travel failed");
+        }
+    }
+
+    // 0.0.0.12: Start hint, the first time each pad player's pawn exists in a match (per launch); join hint Off = none.
+    // Waits for that player's own notes (e.g. "Player 2 joined") to end first.
+    if (gMatchUp && gHintMode != 0 && pGetPawn)
+    {
+        for (int s = 1; s <= UTS_MAX_SLOTS; ++s)
+        {
+            if (gStartHintDone[s] || !gSlot[s].Used || gSlot[s].Missing || !gSlot[s].LP || Players_SlotPad(s) < 0) continue;
+            void* PC = *(void**)((uint8_t*)gSlot[s].LP + 0x30 /*UPlayer::PlayerController*/);
+            if (!PC || !pGetPawn(PC) || UTSplit_NoteText(s)) continue;
+            gStartHintDone[s] = true;
+            wchar_t N[128];
+            if (s == 1) wcscpy_s(N, L"Start: your menu  |  Back+Start: your menu");
+            else _snwprintf_s(N, _countof(N), _TRUNCATE, L"Start: your menu  |  Back+Start: your menu (hold %.0f s to leave)", gLeaveHoldMs / 1000.f);
+            UTSplit_Note(s, N, 5.0f);
+            UTSplit_Log(L"hint[start]: P%d (pad %d) pawn up: Start hint shown once", s, Players_SlotPad(s));
         }
     }
 

@@ -886,8 +886,11 @@ void BuildUrl(const FOpts& O, int Humans, wchar_t* Out, size_t N)
                  O.Map, M.Class, O.Time, O.Goal, Bots, O.Skill, O.ForceRespawn, O.RespawnWait, O.StartArmor, Team, Mut, Extra);
 }
 
+bool gNextValid = false;   // 0.0.0.12: cached matchopts.txt for the main-menu "Start match" row (reloaded after a save)
+FOpts gNext;
 void SaveLast(const FOpts& O)
 {
+    gNextValid = false;
     if (!EnsureDir()) return;
     wchar_t P[MAX_PATH * 2]; LastPath(P, _countof(P));
     if (SaveOpts(P, O, nullptr)) UTSplit_Log(L"matchopts: last used options saved (%s)", P);
@@ -1380,11 +1383,18 @@ void BuildMatch(FUTSExtPage& P)
     if (gSetName[0]) _snwprintf_s(P.Title, _countof(P.Title), _TRUNCATE, L"Match options - %s", gSetName);
     else wcscpy_s(P.Title, L"Match options");
     FUTSExtRow& L = AddRow(P, UTS_EXT_TEXT, R_Leave, L"");
-    LeaveLine(L.Label, _countof(L.Label));
+    const bool Menu = !gLiveOk && Players_InMenuWorld();   // 0.0.0.12: edited from the main menu: the next match's options
+    if (Menu)
+    {
+        wcscpy_s(L.Label, L"Not in a game: they apply to the next one.");
+        wcscpy_s(P.Foot, L"Not in a game: they apply to the next one.");
+    }
+    else LeaveLine(L.Label, _countof(L.Label));
     AddRow(P, UTS_EXT_ACTION, R_Quick, L"Quick match (random map)",
            NumLocalPlayers() >= 2 ? L"A random small map of this game type, these settings; restarts now."
                                   : L"A random map of this game type with these settings; restarts now.");
-    AddRow(P, UTS_EXT_ACTION, R_Restart, L"Restart match", L"Starts the match again now with the settings shown (scores reset).");
+    if (Menu) AddRow(P, UTS_EXT_ACTION, R_Restart, L"Start match", L"Starts a match now with these settings.");
+    else AddRow(P, UTS_EXT_ACTION, R_Restart, L"Restart match", L"Starts the match again now with the settings shown (scores reset).");
     AddValueRow(P, R_Map, L"<> cycles maps for the game type, A shows the list.", nullptr, false, UTS_EXT_CHOICEMENU);
     AddValueRow(P, R_Mode, L"Time limit and goal go to its defaults.", nullptr, false);
     bool NowTG = gLiveOk && gPend.Mode == gLive.Mode && M.NowTimeGoal;
@@ -1584,10 +1594,13 @@ void Accept(int Slot, int Page, int Row)
             break;
         }
         case R_Restart:
+        {
+            const bool Menu = !gLiveOk && Players_InMenuWorld();
             gEditing = false;
-            QueueTravel(L"Restart match");
-            UTSplit_Note(Slot, L"Restarting the match", 3.f);
+            QueueTravel(Menu ? L"Start match (main menu, Match options)" : L"Restart match");
+            UTSplit_Note(Slot, Menu ? L"Starting the match" : L"Restarting the match", 3.f);
             break;
+        }
         case R_Map:
         {
             // preselect the pending map: its row = its index + the headers above it
@@ -1854,6 +1867,55 @@ bool MatchOpts_Quick(int Slot)
     return true;
 }
 const wchar_t* MatchOpts_QuickReason(int Slot) { return gReady ? EntryReason(Slot) : L"not available"; }
+
+// 0.0.0.12: the options "Start match" uses at the main menu: the page's pending set while it is open, else matchopts.txt
+// (last used / last edited), else defaults. The map must fit the game type.
+static void PendingForStart(FOpts& O, const wchar_t** From)
+{
+    if (gEditing) { O = gPend; *From = L"the page"; return; }
+    if (!gNextValid)
+    {
+        wchar_t P[MAX_PATH * 2]; LastPath(P, _countof(P));
+        if (!EnsureDir() || !LoadOpts(P, gNext, nullptr, 0)) BaseDefaults(gNext);
+        gNextValid = true;
+    }
+    O = gNext;
+    *From = L"matchopts.txt";
+}
+
+void MatchOpts_PendingText(wchar_t* Out, size_t Count)
+{
+    if (!Out || !Count) return;
+    Out[0] = 0;
+    if (!gReady) return;
+    FOpts O; const wchar_t* From;
+    PendingForStart(O, &From);
+    _snwprintf_s(Out, Count, _TRUNCATE, L"%s, %s", O.Map, kModes[O.Mode].Label);
+}
+
+bool MatchOpts_StartPending(int Slot)
+{
+    if (!gReady || gTravelNow) return false;
+    Scan();
+    ResolveOffsets();
+    if (const wchar_t* Why = EntryReason(1)) { if (Slot) UTSplit_Note(Slot, Why, 2.5f); return false; }
+    FOpts O; const wchar_t* From;
+    PendingForStart(O, &From);
+    if (!MapFits(O.Map, O.Mode))
+    {
+        const wchar_t* Maps[256]; int N = ModeMaps(O.Mode, Maps, 256);
+        UTSplit_Log(L"matchopts: start match: %s is not a %s map; using %s", O.Map, kModes[O.Mode].Label, N ? Maps[0] : L"(none)");
+        if (!N) { if (Slot) UTSplit_Note(Slot, L"No maps found for this game type", 3.f); return false; }
+        wcsncpy_s(O.Map, Maps[0], _TRUNCATE);
+    }
+    gEditing = false;
+    gPend = O;
+    if (!gLiveOk) gLive = O;
+    wchar_t Why[96]; _snwprintf_s(Why, _countof(Why), _TRUNCATE, L"Start match (main menu, options from %s)", From);
+    QueueTravel(Why);
+    if (Slot) { wchar_t N[96]; _snwprintf_s(N, _countof(N), _TRUNCATE, L"Starting %s", O.Map); UTSplit_Note(Slot, N, 3.f); }
+    return true;
+}
 
 void MatchOpts_Tick(void* GameInstance, void* World)
 {
