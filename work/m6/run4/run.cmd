@@ -1,0 +1,2 @@
+cd /d C:\Users\austi\Applications\PC\UnrealTournament4\UnrealTournament\Engine\Binaries\Win64
+start "" UE4-Win64-Shipping.exe UnrealTournament -epicapp=UnrealTournamentDev -epicenv=Prod -EpicPortal -windowed -ResX=1280 -ResY=720 -log -playoffline -nosound -utsplit_cursor=log -utsplit_start=0 "-utsplit_menucmds=utsplit.xkey 2 Start 2,utsplit.xkey 2 A 2" -utsplit_menucmddelay=12 -utsplit_menucmdgap=2 "-utsplit_cmds=utsplit.players" -utsplit_cmddelay=10 -utsplit_cmdgap=3

@@ -1,0 +1,36 @@
+0.0.0.17 runs, 2026-12-02 (main-menu XInput poll + Slate gate, dynamic Player 1 pad, host rows hidden, auto-start).
+All runs: Austin's Saved\UTSplit (pad mode, Player 1 pad = first to press), -playoffline -nosound -utsplit_cursor=log,
+pads driven by synthetic XInput (utsplit.xkey/xaxis) and utsplit.hold/inject; the agent window is never in front, so real
+pads were ignored at the main menu ("xinput: game window not in front"). XInput reported slots 0-3 all connected (real).
+
+run1 (20:50, -utsplit_start=1, 201 s, 52 commands):
+  shot01 main menu: hint "Press Start to play as Player 1" (P1 pad none; engine ids 0 1 2 3).
+  xkey 2 Start (no slot-0 activity) -> "P1 pad = XInput slot 2 (first to press Start)", "slot 0 -> ControllerId 2",
+    note "Player 1: controller 3", main-menu page opened.
+  shot02 page: Quick match / Start match / Match options / Splitscreen settings / Player 1 controls / Profiles / Close,
+    footer note + "Player 1: controller 3" (the note also drew as a plate at the top: dropped, footer already shows notes).
+  slatekey 2 A while open -> "slate: ... kept from UT (our page is open)"; xkey 2 Down -> row 1, xaxis 2 LY -1 -> row 2
+    (shot03, Match options selected); xkey 2 B -> closed (shot04); slatekey 3 Start with the page closed -> "kept from UT
+    (opens our page)"; xkey 2 Start reopened; xkey 2 A -> Quick match DM-Backspace.
+  In the match: engine ids by slot 2 1 0 3; slot 2 = owner P1 (player 1's pad); xaxis 2 LY 1 -> "engine InputAxis(pad 2
+    -> ControllerId 0, Gamepad_LeftY)" (P1 was dead then: see run3 for the movement); xkey 2 Start -> "Player 1" menu,
+    shot05: Quick match, Resume, Controls, Profile (UT's own), Splitscreen settings, Match options, Suicide, End game (no
+    "Game menu ... Player 1 uses Esc" row). hold 0 A (slot 0, engine id 2) -> picker -> Guest -> "P2 JOINED: pad 0,
+    ControllerId 2"; hold 0 Start -> shot06: "Player 2" = Resume, Controls, Profile: Player 2, Suicide, Leave game (no host
+    rows). shot07: P1 Splitscreen settings with "Player 1 pad < First to press Start >" and its help line.
+run2 (20:55, regression, 111 s): xkey 0 Start first -> "P1 pad = XInput slot 0 ... slot 0 -> 0" (ids 0 1 2 3 as before);
+  Quick match; hold 0 RT respawned P1; xaxis 0 LY 1 -> P1 pawn 2200,-550 -> 1690,449; slot 0 Start -> Player 1 menu;
+  slot 2 hold A -> "P2 JOINED: pad 2, ControllerId 2"; Player 2 menu shot.
+run3 (21:34, NO -utsplit_start: default auto-start, 206 s): slot 2 Start -> P1 pad = slot 2; Quick match DM-Chill;
+  "autostart: match world up (net mode 0): starting in 5 s", UT's pre-match menu closed at once ("world: PAUSED" ->
+  HideMenu -> "running" in 8 ms), notes "Match starts in 5... 4... 3... 2... 1...", "countdown over: readying every local
+  player", ServerToggleWarmup -> WaitingToStart -> PlayerIntro -> CountdownToBegin -> InProgress (UT's own intro +
+  countdown), no keyboard input anywhere. Slot 2 left stick (engine id 0): P1 pawn -4800,-2025 -> -3918,-974 (1.5 s), and
+  again 1075,4875 -> 439,3060. Match in progress 21:35:32 -> killed 21:38:03, heartbeat fine, no fatal.
+run4 (22:09, -utsplit_start=0, 123 s): slot 2 Start + A -> Quick match; no "autostart" line, no countdown notes; match state
+  stays WaitingToStart and the world stays PAUSED (UT's pre-match screen) from 22:10:02 until the kill (heartbeat 22:11:32
+  "paused=1 ... match=waiting"). (A first 36 s attempt ended too early to show it.)
+run5 (21:53, -utsplit_start=1): slot 2 = P1; keyboard W (utsplit.kinject, ControllerId 0, not remapped): P1 pawn
+  1675,125 -> -642,125 in 3 s; the other two tries: P1 was dead / stuck at a wall. No fatal in any run.
+After the runs: Saved\UTSplit settings.txt + profiles/_guest.txt hash-equal to work/m6/austin-saved-backup/; our
+  matchopts.txt (quick matches) deleted; scheduled task utsplit-m6 gone.
