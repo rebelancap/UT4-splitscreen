@@ -11,3 +11,4 @@
 void  Cursor_Init(const wchar_t* CmdLine, bool P1Pad);   // -utsplit_cursor=0|sendinput|post (default sendinput)
 void  Cursor_Tick(void* World, float DeltaSeconds);      // viewport Tick (every frame)
 bool  Cursor_Exec(const wchar_t* Rest);                  // utsplit.cursor* console commands
+int   Cursor_GameWindowForeground();                     // 0.0.0.16: 1 game window in front, 0 not, -1 no window yet (Game volume)

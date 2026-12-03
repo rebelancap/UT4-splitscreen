@@ -598,6 +598,7 @@ static void HookTick(void* This, float DeltaTime)
     pOrigTick(This, DeltaTime);
     ++gTick;
     gViewportClient = This;
+    Settings_Tick();                 // 0.0.0.16: Game volume, written every frame (no-op when the lever is off / plugin disabled)
 
     void* GI = pVPGetGameInstance ? pVPGetGameInstance(This) : nullptr;
     void* World = pVPGetWorld ? pVPGetWorld(This) : nullptr;

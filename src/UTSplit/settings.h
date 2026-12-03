@@ -26,3 +26,4 @@ int  Settings_PrepareHooks(funchook* Hooks);   // UpdateActiveSplitscreenType ho
 void Settings_InitPages();                     // register the page (after Overlay_Prepare)
 bool Settings_TwoPlayerSideBySide();
 bool Settings_Exec(const wchar_t* Rest);       // utsplit.settings: log the live values
+void Settings_Tick();                         // 0.0.0.16: Game volume write (viewport Tick, every frame)

@@ -15,6 +15,7 @@
 #include "players.h"
 #include "input.h"
 #include "overlay.h"
+#include "cursor.h"
 
 namespace
 {
@@ -22,15 +23,19 @@ typedef void (*VCVoid_t)(void* VC);
 
 VCVoid_t pOrigUpdateType;   // UUTGameViewportClient::UpdateActiveSplitscreenType (trampoline)
 VCVoid_t pLayoutPlayers;    // UGameViewportClient::LayoutPlayers (UT does not override it)
-// 0.0.0.14 "Game volume": FWindowsPlatformMisc::PumpMessages (Core) sets FApp::VolumeMultiplier every frame (focused 1.0,
-// else FApp::UnfocusedVolumeMultiplier; capstone 2026-12-02, work/rea-m5.md section 4); FActiveSound::UpdateWaveInstances
-// (Engine) and XAudio2 read it. Hook PumpMessages, run it, then scale the value it wrote: UT's saved audio settings are not
-// touched and the engine's unfocused behaviour stays.
+// "Game volume" (0.0.0.14, reworked 0.0.0.16): FApp::VolumeMultiplier (Core data export) is read by Engine
+// FActiveSound::UpdateWaveInstances and XAudio2; Core FWindowsPlatformMisc::PumpMessages(true) writes it (focused 1.0, else
+// FApp::GetUnfocusedVolumeMultiplier(); work/rea-m5.md section 4). We never read it back: every write is computed from scratch,
+// Game volume x (game window in front ? 1.0 : the engine's unfocused multiplier), so nothing can compound. Written from the
+// viewport Tick (every frame) and after every PumpMessages call (closes the window between the engine's write and our Tick,
+// and covers loading screens where the viewport does not tick). UT's saved audio settings are not touched.
 typedef void (*PumpMessages_t)(bool bFromMainLoop);
+typedef float (*GetUnfocusedVol_t)();
 PumpMessages_t pOrigPump;
-float* pAppVolume;          // &FApp::VolumeMultiplier (Core data export)
-float gEngineVolume = -1.f; // what the engine wrote last (before our scale)
+GetUnfocusedVol_t pGetUnfocusedVol;   // FApp::GetUnfocusedVolumeMultiplier (Core export; reads [Audio] UnfocusedVolumeMultiplier)
+float* pAppVolume;                    // &FApp::VolumeMultiplier (Core data export); null = lever off (never written)
 float gLoggedVolume = -1.f;
+int gLoggedFocus = -2;
 const size_t OFF_UGVC_ActiveSplitscreenType = 0x78;   // shipped Engine 0x1805673a0 and UT 0x1802b7910 both write [this+0x78]
 
 struct FVals { int TwoSide; int WideBottom; int JoinKey; int HoldMs; int Hint; int Max; int P1Pad; int MenuSize; int AimAllow; int Enabled; int Cursor; int Volume; };
@@ -215,34 +220,29 @@ void HookUpdateType(void* VC)
 
 float VolumeScale() { return (gLive.Volume >= 0 && gLive.Volume < kNumVol ? gLive.Volume : 5) / 10.f; }
 
-// The multiplier the engine wants (its last write: 1.0 focused / UnfocusedVolumeMultiplier) x Game volume.
+// Writes Game volume x (in front ? 1.0 : unfocused). Never reads *pAppVolume: no compounding. 100 % in front = exactly 1.0.
 void ApplyVolume(const wchar_t* Why)
 {
     if (!pAppVolume || !gEnabled) return;
-    if (gEngineVolume < 0.f) gEngineVolume = *pAppVolume;   // first call: the value before any scaling (1.0)
+    const int Fg = Cursor_GameWindowForeground();   // -1 (no window yet, nothing plays): stock startup value 1.0
+    const float Unfocused = pGetUnfocusedVol ? pGetUnfocusedVol() : 0.f;
     const float Scale = VolumeScale();
-    *pAppVolume = gEngineVolume * Scale;
-    if (*pAppVolume != gLoggedVolume)
+    const float V = Scale * (Fg != 0 ? 1.f : Unfocused);
+    *pAppVolume = V;
+    if (V != gLoggedVolume || (Fg != 0) != (gLoggedFocus != 0))
     {
-        UTSplit_Log(L"volume (%s): engine FApp::VolumeMultiplier %.3f x Game volume %d %% -> %.3f", Why, gEngineVolume,
-                    (int)(Scale * 100.f + 0.5f), *pAppVolume);
-        gLoggedVolume = *pAppVolume;
+        UTSplit_Log(L"volume (%s): Game volume %d %% x %s %.3f -> FApp::VolumeMultiplier %.3f", Why, (int)(Scale * 100.f + 0.5f),
+                    Fg > 0 ? L"in front" : Fg < 0 ? L"no window yet" : L"in background (unfocused multiplier)",
+                    Fg != 0 ? 1.f : Unfocused, V);
+        gLoggedVolume = V; gLoggedFocus = Fg;
     }
 }
 
-// FWindowsPlatformMisc::PumpMessages(bool): only its bFromMainLoop branch writes FApp::VolumeMultiplier (focused 1.0, else
-// UnfocusedVolumeMultiplier). In this build that runs at startup and while loading, not every frame, so a menu change is
-// applied at once by ApplyVolume and kept until the engine writes again; after each engine write the value is rescaled.
+// After every FWindowsPlatformMisc::PumpMessages call (the engine may have just written 1.0 / unfocused): overwrite it.
 void HookPump(bool bFromMainLoop)
 {
-    static int Depth = 0;   // only the outermost call (a nested pump must not rescale)
-    ++Depth;
     pOrigPump(bFromMainLoop);
-    --Depth;
-    // 0.0.0.14 run2: scaling after calls that did not write compounded (1.0 -> 0.5 -> 0.25 ... -> 0 at startup).
-    if (!pAppVolume || !gEnabled || !bFromMainLoop || Depth) return;
-    gEngineVolume = *pAppVolume;
-    ApplyVolume(L"engine wrote");
+    ApplyVolume(L"after pump");
 }
 
 // ---- page ----
@@ -405,11 +405,13 @@ int Settings_PrepareHooks(funchook* Hooks)
     {
         HMODULE Core = GetModuleHandleW(L"UE4-Core-Win64-Shipping.dll");
         pOrigPump = Core ? (PumpMessages_t)GetProcAddress(Core, "?PumpMessages@FWindowsPlatformMisc@@SAX_N@Z") : nullptr;
+        pGetUnfocusedVol = Core ? (GetUnfocusedVol_t)GetProcAddress(Core, "?GetUnfocusedVolumeMultiplier@FApp@@SAMXZ") : nullptr;
         float* Vol = Core ? (float*)GetProcAddress(Core, "?VolumeMultiplier@FApp@@0MA") : nullptr;
-        int RP = (pOrigPump && Vol) ? funchook_prepare(Hooks, (void**)&pOrigPump, (void*)&HookPump) : -1;
+        int RP = (gEnabled && pOrigPump && Vol) ? funchook_prepare(Hooks, (void**)&pOrigPump, (void*)&HookPump) : -1;
         pAppVolume = RP == 0 ? Vol : nullptr;
-        UTSplit_Log(L"settings: Game volume: PumpMessages hook %d, FApp::VolumeMultiplier %p (now %.3f) -> %s; game volume %d %%", RP, Vol,
-                    Vol ? *Vol : -1.f, pAppVolume ? L"ready" : L"OFF", gLive.Volume * 10);
+        UTSplit_Log(L"settings: Game volume: PumpMessages hook %d, FApp::VolumeMultiplier %p (now %.3f), GetUnfocusedVolumeMultiplier %p "
+                    L"(%.3f) -> %s; game volume %d %%", RP, Vol, Vol ? *Vol : -1.f, pGetUnfocusedVol,
+                    pGetUnfocusedVol ? pGetUnfocusedVol() : -1.f, pAppVolume ? L"ready" : L"OFF", gLive.Volume * 10);
         ApplyVolume(L"startup");
     }
     if (!pOrigUpdateType || !pLayoutPlayers) { UTSplit_Log(L"settings: MISSING UpdateActiveSplitscreenType %p / LayoutPlayers %p; layout rows off", pOrigUpdateType, pLayoutPlayers); return -1; }
@@ -432,6 +434,8 @@ void Settings_InitPages()
     UTSplit_Log(L"settings: page %s", Ok ? L"registered" : L"not registered");
 }
 
+void Settings_Tick() { ApplyVolume(L"tick"); }   // 0.0.0.16: viewport Tick, every frame (after the engine's pump)
+
 bool Settings_TwoPlayerSideBySide() { return gEnabled && gLive.TwoSide != 0; }
 
 bool Settings_Exec(const wchar_t* Rest)
@@ -439,8 +443,8 @@ bool Settings_Exec(const wchar_t* Rest)
     if (!_wcsnicmp(Rest, L"volume", 6))   // 0.0.0.14 test driver: utsplit.volume [0..150] (live only, not saved)
     {
         if (Rest[6] == L' ') { int V = _wtoi(Rest + 7); if (V >= 0 && V <= 150) { gLive.Volume = (V + 5) / 10; ApplyVolume(L"utsplit.volume"); } }
-        UTSplit_Log(L"volume: Game volume %d %% (file %d %%); FApp::VolumeMultiplier now %.3f (engine wrote %.3f)", gLive.Volume * 10,
-                    gFile.Volume * 10, pAppVolume ? *pAppVolume : -1.f, gEngineVolume);
+        UTSplit_Log(L"volume: Game volume %d %% (file %d %%); FApp::VolumeMultiplier now %.3f; game window in front %d", gLive.Volume * 10,
+                    gFile.Volume * 10, pAppVolume ? *pAppVolume : -1.f, Cursor_GameWindowForeground());
         return true;
     }
     if (_wcsnicmp(Rest, L"settings", 8) != 0) return false;

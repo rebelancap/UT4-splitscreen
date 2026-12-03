@@ -381,3 +381,11 @@ bool Cursor_Exec(const wchar_t* Rest)
                 gMenusOpen ? 1 : 0, P.x, P.y, gMoves, gClicks, Settings_CursorSpeed());
     return true;
 }
+
+// 0.0.0.16 Game volume: 1 = UT's game window (or a window it owns) is the foreground window, 0 = not, -1 = no game window yet.
+int Cursor_GameWindowForeground()
+{
+    HWND W = GameWnd();
+    if (!W) return -1;
+    return Foreground(W) ? 1 : 0;
+}
