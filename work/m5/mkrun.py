@@ -42,6 +42,11 @@ elif run in ("run3", "run3b"):   # run3b: -utsplit_volfront=1 (agent windows are
     C += ["utsplit.quick"]                                                  # second travel (match -> random map)
     C += ["utsplit.players"] + ["utsplit.volume"] * 34                      # ~100 s of samples after the travel: no decay
     extra = "-utsplit_menu=1 -utsplit_start=1" + (" -utsplit_volfront=1 -nosound" if run == "run3b" else "")
+elif run == "run3c":   # run3b's "Down 4" hit Suicide (disabled rows are skipped): Down 2 from Resume = Splitscreen settings
+    M += P1("A")                                                            # Quick match from the main-menu page
+    C += ["utsplit.players"] + P1("Start") + P1("Down", 2) + P1("A") + ["utsplit.shot"]   # 01 Game volume row 50 %
+    C += P1("B") + P1("B") + ["utsplit.volume 100", "utsplit.volume 50", "utsplit.volume"]
+    extra = "-utsplit_menu=1 -utsplit_start=1 -utsplit_volfront=1 -nosound"
 assert all(',' not in c for c in M + C)
 exe = r"C:\Users\austi\Applications\PC\UnrealTournament4\UnrealTournament\Engine\Binaries\Win64"
 line = ("cd /d " + exe + "\r\nstart \"\" UE4-Win64-Shipping.exe UnrealTournament -epicapp=UnrealTournamentDev -epicenv=Prod "

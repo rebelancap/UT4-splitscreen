@@ -1,3 +1,6 @@
+## 0.0.0.16
+- Game volume reworked so it can never fade to silence: the plugin no longer reads the engine's volume back; every frame it writes Game volume x (UT window in front ? 1.0 : the engine's background volume, 0 by default). 100 % in front = exactly UT's own volume; a setting change applies at once; with Splitscreen disabled nothing is hooked or written. Test switch `-utsplit_volfront=1` (treat the window as in front). Run evidence: STATUS / `work/m5/SHOTS.txt` run3, run3b.
+
 ## 0.0.0.15
 - Game volume fix: 0.0.0.14 scaled the volume again on every engine message pump that had not reset it, so the game went silent within a second of starting. Now it scales only after the engine has written its own value (startup, loading) and applies a menu change at once.
 
