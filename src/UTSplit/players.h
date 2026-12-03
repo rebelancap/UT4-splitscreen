@@ -19,7 +19,15 @@ bool Players_Exec(const wchar_t* Rest);                  // "utsplit." already s
 // Event: 0 pressed, 1 released, 2 repeat. Returns true if the event must be swallowed.
 bool Players_OnPadKey(int Pad, int Key, int Event, bool Synthetic);
 bool Players_ShouldSwallowPad(int Pad);                  // unowned pad in kbm mode (would otherwise drive P1)
-int  Players_EffectiveControllerId(int Pad);             // Pad + 1 with the kbm offset, else Pad
+int  Players_EffectiveControllerId(int Pad);             // the player ControllerId of raw pad Pad: Pad + 1 with the kbm offset,
+                                                         // else the 0.0.0.17 slot map (P1's pad -> 0, see Players_P1PadSlot)
+int  Players_EngineControllerId(int Pad);                // 0.0.0.17: the id our InputKey/InputAxis hooks hand the engine for raw pad
+                                                         // Pad (kbm: unchanged, the engine adds its offset; pad mode: the slot map)
+bool Players_P1PadMode();                                // 0.0.0.17: "Player 1 uses: Gamepad" (the old Players_EffectiveControllerId(0) == 0)
+int  Players_P1PadSlot();                                // 0.0.0.17: XInput slot of Player 1's pad, -1 = none yet (first to press Start/A)
+void Players_OnPadPress(int Pad, int Key);               // 0.0.0.17: Start/A press on raw pad Pad: may make it Player 1's pad
+void Players_PadConnection(int Pad, bool Connected);     // 0.0.0.17: XInput poll: P1's pad gone -> the next press takes over
+void Players_SetP1PadChoice(int Choice);                 // 0.0.0.17: settings row "Player 1 pad": -1 first to press, 0..3 that slot
 int  Players_OwnerSlot(int Pad);                         // 1..4, 0 = no player
 int  Players_SlotForControllerId(int ControllerId);      // tracked/reserved slot, else the slot a new player would get
 int  Players_SlotForLocalPlayer(void* LocalPlayer);      // 1..4 by LP / ControllerId (not by view cell), 0 = unknown

@@ -22,6 +22,7 @@
 #include "players.h"
 #include "overlay.h"
 #include "aim.h"
+#include "cursor.h"
 
 struct FNameRaw { uint8_t B[8]; };
 struct alignas(8) FNameOut { uint8_t B[16]; };
@@ -120,6 +121,8 @@ static const wchar_t* EventName(int Ev)
     switch (Ev) { case 0: return L"pressed"; case 1: return L"released"; case 2: return L"repeat"; case 3: return L"double"; default: return L"other"; }
 }
 
+static const wchar_t kViaX[] = L" via XInput";   // 0.0.0.17: events from the XInput poll (Input_XTick)
+
 // The one handler for real and synthetic key events. Returns true = swallow.
 static bool HandleKey(int Pad, int Key, int Event, bool Synthetic, const wchar_t* Via)
 {
@@ -142,6 +145,8 @@ static bool HandleKey(int Pad, int Key, int Event, bool Synthetic, const wchar_t
         P.LastRealMs = Now;
     }
     P.LastEventMs = Now;
+    // 0.0.0.17: "Player 1 uses: Gamepad" without a P1 pad yet: the first Start / A press makes this pad player 1's
+    if (Event == 0) Players_OnPadPress(Pad, Key);
 
     int Owner = Players_OwnerSlot(Pad);
     int Reserved = Owner ? 0 : Players_ReservedSlot(Pad);   // this pad's join picker is open (no player yet)
@@ -206,9 +211,9 @@ static bool HandleKey(int Pad, int Key, int Event, bool Synthetic, const wchar_t
         wchar_t OwnerBuf[32];
         if (Owner) _snwprintf_s(OwnerBuf, _countof(OwnerBuf), _TRUNCATE, L"P%d", Owner);
         else wcscpy_s(OwnerBuf, L"none (no local player)");
-        UTSplit_Log(L"input: pad %d %s (%s) %s -> ControllerId %d, owner %s%s%s%s%s", Pad, kNames[Key], kLabels[Key],
+        UTSplit_Log(L"input: pad %d %s (%s) %s -> ControllerId %d, owner %s%s%s%s%s%s", Pad, kNames[Key], kLabels[Key],
                     EventName(Event), Eff, OwnerBuf, Synthetic ? L" [synthetic" : L"", Synthetic ? Via : L"",
-                    Synthetic ? L"]" : L"", Swallow ? L" [swallowed]" : L"");
+                    Synthetic ? L"]" : L"", (!Synthetic && Via == kViaX) ? L" [XInput]" : L"", Swallow ? L" [swallowed]" : L"");
     }
     return Swallow;
 }
@@ -265,14 +270,35 @@ static void NotePass(bool Axis, int ControllerId, bool bGamepad)
     }
 }
 
+static uint64_t gPolledDown[UTS_MAX_PADS];   // 0.0.0.17: keys the XInput poll pressed into HandleKey (main menu)
+static unsigned  gMenuHookSeen = 0;
+
 // UGameViewportClient::InputKey
 static bool HookInputKey(void* This, void* Viewport, int ControllerId, FKeyAbi* Key, int Event, float Amount, bool bGamepad)
 {
+    int EngineId = ControllerId;
     if (gReady && Key && Players_Enabled())
     {
         int Idx = KeyIndex(Key->Name);
+        // 0.0.0.17: a pad event goes to the engine under the slot map's id (pad mode: Player 1's pad = ControllerId 0)
+        if (Idx >= 0 || bGamepad) EngineId = Players_EngineControllerId(ControllerId);
         if (Idx >= 0 && Idx >= PK_NUM_AXES)
         {
+            const uint64_t Bit = 1ull << Idx;
+            const bool Pad = ControllerId >= 0 && ControllerId < UTS_MAX_PADS;
+            // 0.0.0.17: at the main menu the XInput poll is the pad input; a real event that still reaches the viewport is not
+            // handled twice (only a release of a key pressed before, in a match, closes it) and is kept from UT while our page is open
+            if (Players_InMenuWorld() && !gInjecting && !(Pad && Event == 1 && Input_IsDown(ControllerId, Idx) && !(gPolledDown[ControllerId] & Bit)))
+            {
+                if (gMenuHookSeen < 20 && Event != 2)
+                {
+                    ++gMenuHookSeen;
+                    UTSplit_Log(L"input: main menu: pad %d %s %s reached the viewport (the XInput poll handles it)%s", ControllerId, kNames[Idx],
+                                EventName(Event), UTSplit_OverlayIsOpen(1) ? L" [swallowed: our page is open]" : L"");
+                }
+                if (UTSplit_OverlayIsOpen(1)) return true;
+                return pOrigInputKey(This, Viewport, EngineId, Key, Event, Amount, bGamepad);
+            }
             void* PrevThis = gCurThis; void* PrevVP = gCurViewport;
             gCurThis = This; gCurViewport = Viewport;
             bool Sw = HandleKey(ControllerId, Idx, Event, gInjecting, L" via engine InputKey");
@@ -281,24 +307,31 @@ static bool HookInputKey(void* This, void* Viewport, int ControllerId, FKeyAbi* 
         }
         else if (Idx < 0) NotePass(false, ControllerId, bGamepad);
     }
-    return pOrigInputKey(This, Viewport, ControllerId, Key, Event, Amount, bGamepad);
+    return pOrigInputKey(This, Viewport, EngineId, Key, Event, Amount, bGamepad);
 }
 
 // UGameViewportClient::InputAxis
 static bool HookInputAxis(void* This, void* Viewport, int ControllerId, FKeyAbi* Key, float Delta, float DeltaTime, int NumSamples, bool bGamepad)
 {
+    int EngineId = ControllerId;
     if (gReady && Key && Players_Enabled())
     {
         int Idx = KeyIndex(Key->Name);
+        if (Idx >= 0 || bGamepad) EngineId = Players_EngineControllerId(ControllerId);   // 0.0.0.17 slot map
         if (Idx >= 0 && Idx < PK_NUM_AXES)
         {
-            int R = HandleAxis(ControllerId, Idx, Delta, false);
+            if (Players_InMenuWorld() && !gInjecting)   // 0.0.0.17: the XInput poll reads the stick at the main menu
+            {
+                if (UTSplit_OverlayIsOpen(1)) return true;
+                return pOrigInputAxis(This, Viewport, EngineId, Key, Delta, DeltaTime, NumSamples, bGamepad);
+            }
+            int R = HandleAxis(ControllerId, Idx, Delta, gInjecting);
             if (R == 1) return true;
             if (R == 2) Delta = 0.f;
         }
         else if (Idx < 0) NotePass(true, ControllerId, bGamepad);
     }
-    return pOrigInputAxis(This, Viewport, ControllerId, Key, Delta, DeltaTime, NumSamples, bGamepad);
+    return pOrigInputAxis(This, Viewport, EngineId, Key, Delta, DeltaTime, NumSamples, bGamepad);
 }
 
 // FSceneViewport : FViewportFrame (vptr only) , FViewport, ... => FViewport sub-object at +8. Verify by finding the
@@ -347,7 +380,7 @@ void Input_ReleaseToGame(int Pad, int Key)
     if (!This || !VP) { VP = GetFViewport(); This = (VP && gVC) ? (uint8_t*)gVC + OFF_UGVC_FViewportClient : nullptr; }
     if (!This || !VP) { UTSplit_Log(L"input: release of %s to UT skipped (no viewport)", kNames[Key]); return; }
     FKeyAbi K = { gKeyFNames[Key], nullptr, nullptr };   // callee destroys K
-    bool R = pOrigInputKey(This, VP, Pad, &K, 1 /*IE_Released*/, 0.f, true);
+    bool R = pOrigInputKey(This, VP, Players_EngineControllerId(Pad), &K, 1 /*IE_Released*/, 0.f, true);   // 0.0.0.17 slot map
     UTSplit_Log(L"input: pad %d %s released to UT (chord: scoreboard off) -> %d", Pad, kNames[Key], R ? 1 : 0);
 }
 
@@ -372,6 +405,282 @@ void Input_InjectKbm(const wchar_t* KeyName, float Value, bool Axis)
     else R = pInputKeyEntry((uint8_t*)gVC + OFF_UGVC_FViewportClient, VP, 0, &K, Value != 0.f ? 0 : 1, Value != 0.f ? 1.f : 0.f, false);
     gInjecting = false;
     UTSplit_Log(L"input: kbm inject %s %s %.2f -> engine returned %d", Axis ? L"axis" : L"key", KeyName, Value, R ? 1 : 0);
+}
+
+// 0.0.0.17: a pad axis (raw pad id) through the engine's (hooked) InputAxis, like UE's own XInput reader (utsplit.injectaxis)
+void Input_InjectPadAxis(int Pad, int Key, float Value)
+{
+    void* VP = GetFViewport();
+    if (!VP || !pInputAxisEntry || Key < 0 || Key >= PK_NUM_AXES) { UTSplit_Log(L"input: pad axis inject: no viewport / not an axis"); return; }
+    FKeyAbi K = { gKeyFNames[Key], nullptr, nullptr };   // callee destroys K
+    gInjecting = true;
+    bool R = pInputAxisEntry((uint8_t*)gVC + OFF_UGVC_FViewportClient, VP, Pad, &K, Value, 0.016f, 1, true);
+    gInjecting = false;
+    UTSplit_Log(L"input: engine InputAxis(pad %d -> ControllerId %d, %s, %.2f) returned %d", Pad, Players_EngineControllerId(Pad), kNames[Key],
+                Value, R ? 1 : 0);
+}
+
+// ---------------------------------------------------------------------------
+// 0.0.0.17: XInput poll (all four slots, every viewport Tick). See input.h.
+namespace
+{
+struct FXGamepad { WORD wButtons; BYTE bLeftTrigger, bRightTrigger; SHORT sThumbLX, sThumbLY, sThumbRX, sThumbRY; };
+struct FXState { DWORD dwPacketNumber; FXGamepad Gamepad; };
+typedef DWORD (WINAPI* XGetState_t)(DWORD Index, FXState* State);
+XGetState_t pXGetState;
+struct FXBit { WORD Mask; int Key; };
+const FXBit kXBits[] = {
+    { 0x0001, PK_DPadUp }, { 0x0002, PK_DPadDown }, { 0x0004, PK_DPadLeft }, { 0x0008, PK_DPadRight }, { 0x0010, PK_Start },
+    { 0x0020, PK_Back }, { 0x0040, PK_LeftThumbstick }, { 0x0080, PK_RightThumbstick }, { 0x0100, PK_LB }, { 0x0200, PK_RB },
+    { 0x1000, PK_A }, { 0x2000, PK_B }, { 0x4000, PK_X }, { 0x8000, PK_Y },
+};
+struct FXSynth { bool Touched; uint64_t Keys; bool AxSet[4]; float Ax[4]; uint64_t TapKeys; ULONGLONG TapUntil; ULONGLONG AxUntil[4]; };   // utsplit.xkey / xaxis; Ax = LX LY RX RY
+FXSynth  gXS[4];
+FUTSXPad gXPad[4];
+bool      gXConn[4], gXConnReported[4] = { true, true, true, true }, gXFeeding[4];
+ULONGLONG gXProbeMs[4];
+uint64_t  gXPrevKeys[4], gXPrevSynth[4], gXPrevReal[4];
+float     gXPrevAx[4][2], gXPrevSynthAx[4][2];
+int       gXFrontLogged = -2;
+
+uint64_t KeysOf(WORD Buttons, BYTE LT, BYTE RT)
+{
+    uint64_t K = 0;
+    for (const FXBit& B : kXBits) if (Buttons & B.Mask) K |= 1ull << B.Key;
+    if (LT > 30) K |= 1ull << PK_LT;   // XINPUT_GAMEPAD_TRIGGER_THRESHOLD
+    if (RT > 30) K |= 1ull << PK_RT;
+    return K;
+}
+float StickOf(SHORT V) { float F = V / 32767.f; if (F < -1.f) F = -1.f; return fabsf(F) < 0.24f ? 0.f : F; }   // ~XInput left deadzone
+} // namespace
+
+bool Input_XPad(int Slot, FUTSXPad* Out)
+{
+    if (Slot < 0 || Slot >= 4 || !Out) return false;
+    *Out = gXPad[Slot];
+    return gXPad[Slot].Connected;
+}
+
+void Input_XTick(bool MenuWorld)
+{
+    if (!pXGetState || !gReady) return;
+    ULONGLONG Now = GetTickCount64();
+    const int Fg = Cursor_GameWindowForeground();
+    const bool Front = Fg != 0;   // -1 (no game window found): do not lock Austin out
+    if (Fg != gXFrontLogged)
+    {
+        gXFrontLogged = Fg;
+        UTSplit_Log(L"xinput: game window %s: real pads %s at the main menu", Fg > 0 ? L"in front" : Fg < 0 ? L"not found" : L"not in front",
+                    Front ? L"count" : L"are ignored (utsplit.xkey still works)");
+    }
+    for (int s = 0; s < 4; ++s)
+    {
+        FXState S = {};
+        bool Conn = false;
+        if (gXConn[s] || Now - gXProbeMs[s] >= 1000)   // an empty slot is probed once a second (XInputGetState is slow there)
+        {
+            gXProbeMs[s] = Now;
+            Conn = pXGetState((DWORD)s, &S) == 0;
+        }
+        if (Conn != gXConn[s])
+        {
+            gXConn[s] = Conn;
+            UTSplit_Log(L"xinput: slot %d %s", s, Conn ? L"connected" : L"disconnected");
+        }
+        if (!Conn) S = FXState{};
+        FXSynth& Y = gXS[s];
+        if (Y.TapKeys && Now >= Y.TapUntil) { Y.Keys &= ~Y.TapKeys; Y.TapKeys = 0; }   // xkey taps / timed stick
+        for (int a = 0; a < 4; ++a) if (Y.AxUntil[a] && Now >= Y.AxUntil[a]) { Y.AxUntil[a] = 0; Y.AxSet[a] = false; Y.Ax[a] = 0.f; }
+        bool Present = Conn || Y.Touched;
+        if (Present != gXConnReported[s]) { gXConnReported[s] = Present; Players_PadConnection(s, Present); }
+        // state for the cursor (cursor.cpp gates emission on the foreground window itself)
+        FUTSXPad& X = gXPad[s];
+        X.Connected = Present;
+        X.Buttons = S.Gamepad.wButtons; X.LT = S.Gamepad.bLeftTrigger; X.RT = S.Gamepad.bRightTrigger;
+        for (const FXBit& B : kXBits) if (Y.Keys & (1ull << B.Key)) X.Buttons |= B.Mask;
+        if (Y.Keys & (1ull << PK_LT)) X.LT = 255;
+        if (Y.Keys & (1ull << PK_RT)) X.RT = 255;
+        SHORT* Th[4] = { &S.Gamepad.sThumbLX, &S.Gamepad.sThumbLY, &S.Gamepad.sThumbRX, &S.Gamepad.sThumbRY };
+        int16_t* XT[4] = { &X.LX, &X.LY, &X.RX, &X.RY };
+        for (int a = 0; a < 4; ++a) *XT[a] = Y.AxSet[a] ? (int16_t)(Y.Ax[a] * 32767.f) : *Th[a];
+        // input for the handler
+        uint64_t Real = (Conn && Front) ? KeysOf(S.Gamepad.wButtons, S.Gamepad.bLeftTrigger, S.Gamepad.bRightTrigger) : 0;
+        uint64_t Keys = Real | Y.Keys;
+        float Ax[2];
+        for (int a = 0; a < 2; ++a) Ax[a] = Y.AxSet[a] ? Y.Ax[a] : ((Conn && Front) ? StickOf(*Th[a]) : 0.f);
+        if (MenuWorld && Players_Enabled())
+        {
+            if (!gXFeeding[s])   // starts with what is held now: no edges for buttons already down
+            {
+                gXFeeding[s] = true;
+                gXPrevKeys[s] = Keys; gXPrevReal[s] = Real; gXPrevAx[s][0] = Ax[0]; gXPrevAx[s][1] = Ax[1];
+            }
+            uint64_t Ch = Keys ^ gXPrevKeys[s];
+            for (int k = PK_NUM_AXES; Ch && k < PK_COUNT; ++k)
+            {
+                const uint64_t Bit = 1ull << k;
+                if (!(Ch & Bit)) continue;
+                bool Down = (Keys & Bit) != 0;
+                if (Down) gPolledDown[s] |= Bit; else gPolledDown[s] &= ~Bit;
+                HandleKey(s, k, Down ? 0 : 1, !((Down ? Real : gXPrevReal[s]) & Bit), kViaX);   // synthetic = not from the real pad
+            }
+            gXPrevKeys[s] = Keys; gXPrevReal[s] = Real;
+            for (int a = 0; a < 2; ++a)
+                if (fabsf(Ax[a] - gXPrevAx[s][a]) > 0.04f || ((Ax[a] == 0.f) != (gXPrevAx[s][a] == 0.f)))
+                {
+                    gXPrevAx[s][a] = Ax[a];
+                    HandleAxis(s, a == 0 ? PK_LeftX : PK_LeftY, Ax[a], Y.AxSet[a]);
+                }
+        }
+        else
+        {
+            if (gXFeeding[s])   // left the main menu: release what the poll pressed (the hooks take over)
+            {
+                gXFeeding[s] = false;
+                for (int k = PK_NUM_AXES; gPolledDown[s] && k < PK_COUNT; ++k)
+                    if (gPolledDown[s] & (1ull << k)) { gPolledDown[s] &= ~(1ull << k); HandleKey(s, k, 1, true, kViaX); }
+                for (int a = 0; a < 2; ++a) if (gXPrevAx[s][a] != 0.f) { gXPrevAx[s][a] = 0.f; HandleAxis(s, a == 0 ? PK_LeftX : PK_LeftY, 0.f, true); }
+            }
+            // in a match synthetic XInput takes the engine path (UE reads the real pads itself)
+            uint64_t Ch = Y.Keys ^ gXPrevSynth[s];
+            for (int k = PK_NUM_AXES; Ch && k < PK_COUNT; ++k)
+                if (Ch & (1ull << k)) Input_SyntheticKey(s, k, (Y.Keys >> k) & 1, true);
+            for (int a = 0; a < 2; ++a)
+            {
+                float Cur = Y.AxSet[a] ? Y.Ax[a] : 0.f;
+                if (Cur != gXPrevSynthAx[s][a]) Input_InjectPadAxis(s, a == 0 ? PK_LeftX : PK_LeftY, Cur);
+            }
+        }
+        gXPrevSynth[s] = Y.Keys;
+        for (int a = 0; a < 2; ++a) gXPrevSynthAx[s][a] = Y.AxSet[a] ? Y.Ax[a] : 0.f;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 0.0.0.17: Slate gate. UE's XInput reader hands every pad event to FSlateApplication::OnControllerButtonPressed /
+// Released / OnControllerAnalog (FGenericApplicationMessageHandler virtuals; 'this' = that sub-object at FSlateApplication
+// + 0xB8, DESIGN §1.5) before any widget or the game viewport sees it. At the main menu, while our page is open (and for the
+// Start press that opens it) the event is kept from UT's Slate menu, so UT's focused button does not react as well.
+typedef bool (*SlateBtn_t)(void* This, uint64_t KeyName, int ControllerId, bool IsRepeat);
+typedef bool (*SlateAxis_t)(void* This, uint64_t KeyName, int ControllerId, float Value);
+static SlateBtn_t  pOrigSlateDown, pOrigSlateUp, pSlateDownEntry, pSlateUpEntry;
+static SlateAxis_t pOrigSlateAxis;
+static void**      pSlateApp;            // &FSlateApplication::CurrentApplication (TSharedPtr: object pointer first)
+static const size_t OFF_SlateApp_MsgHandler = 0xB8;
+static uint64_t    gSlateSwallowed[UTS_MAX_PADS];
+static unsigned    gSlateLogged = 0;
+
+static int SlateKey(uint64_t KeyName) { FNameRaw N; memcpy(&N, &KeyName, sizeof(N)); return KeyIndex(N); }
+static bool SlateGate(int Cid) { return gReady && Players_Enabled() && Players_InMenuWorld() && Cid >= 0 && Cid < 4; }
+
+static bool HookSlateDown(void* This, uint64_t KeyName, int Cid, bool IsRepeat)
+{
+    int Idx = SlateKey(KeyName);
+    if (Idx >= PK_NUM_AXES && SlateGate(Cid))
+    {
+        const uint64_t Bit = 1ull << Idx;
+        bool Open = UTSplit_OverlayIsOpen(1);
+        bool Sw = Open || (Idx == PK_Start && UTSplit_OverlayMainMenuReady()) || (IsRepeat && (gSlateSwallowed[Cid] & Bit));
+        if (!IsRepeat) { if (Sw) gSlateSwallowed[Cid] |= Bit; else gSlateSwallowed[Cid] &= ~Bit; }
+        if (!IsRepeat && (gSlateLogged < 40 || LogAllowed()))
+        {
+            ++gSlateLogged;
+            UTSplit_Log(L"slate: pad %d %s pressed at the main menu -> %s", Cid, kNames[Idx], Sw ? (Open ? L"kept from UT (our page is open)"
+                        : L"kept from UT (opens our page)") : L"UT");
+        }
+        if (Sw) return true;
+    }
+    return pOrigSlateDown(This, KeyName, Cid, IsRepeat);
+}
+
+static bool HookSlateUp(void* This, uint64_t KeyName, int Cid, bool IsRepeat)
+{
+    int Idx = SlateKey(KeyName);
+    if (Idx >= PK_NUM_AXES && Cid >= 0 && Cid < UTS_MAX_PADS && (gSlateSwallowed[Cid] & (1ull << Idx)))
+    {
+        gSlateSwallowed[Cid] &= ~(1ull << Idx);   // a release follows its press (also after leaving the main menu)
+        return true;
+    }
+    return pOrigSlateUp(This, KeyName, Cid, IsRepeat);
+}
+
+static bool HookSlateAxis(void* This, uint64_t KeyName, int Cid, float Value)
+{
+    int Idx = SlateKey(KeyName);
+    if (Idx >= 0 && Idx < PK_NUM_AXES && SlateGate(Cid) && UTSplit_OverlayIsOpen(1)) return true;
+    return pOrigSlateAxis(This, KeyName, Cid, Value);
+}
+
+// Console (after "utsplit."): xkey <slot> <button> <0|1> | xaxis <slot> <LX|LY|RX|RY> <value> | xclear [slot] | xstate |
+//   injectaxis <pad> <axis> <value> (engine InputAxis) | slatekey <id> <button> <0|1> (FSlateApplication, as UE's XInput does)
+bool Input_Exec(const wchar_t* Rest)
+{
+    auto Starts = [](const wchar_t* S, const wchar_t* P) { return _wcsnicmp(S, P, wcslen(P)) == 0; };
+    int Slot = 0; wchar_t K[64] = L""; float V = 0.f;
+    if (Starts(Rest, L"xkey "))
+    {
+        int Key = -1;
+        if (swscanf_s(Rest + 5, L"%d %63s %f", &Slot, K, (unsigned)_countof(K), &V) == 3) Key = Input_KeyFromName(K);
+        if (Slot < 0 || Slot > 3 || Key < PK_NUM_AXES) { UTSplit_Log(L"usage: utsplit.xkey <slot 0..3> <A|B|X|Y|LB|RB|LT|RT|Back|Start|Up|Down|Left|Right|L3|R3> <0|1|2 tap|ms tap>"); return true; }
+        gXS[Slot].Touched = true;
+        if (V != 0.f) gXS[Slot].Keys |= 1ull << Key; else gXS[Slot].Keys &= ~(1ull << Key);
+        if (V >= 2.f)   // a tap: released by the poll after V ms (2 = 100 ms)
+        {
+            gXS[Slot].TapKeys |= 1ull << Key;
+            gXS[Slot].TapUntil = GetTickCount64() + (ULONGLONG)(V > 2.f ? V : 100.f);
+        }
+        UTSplit_Log(L"xinput: synthetic slot %d %s %s", Slot, kLabels[Key], V >= 2.f ? L"tap" : V != 0.f ? L"down" : L"up");
+        return true;
+    }
+    if (Starts(Rest, L"xaxis "))
+    {
+        int A = -1, Ms = 0;
+        if (swscanf_s(Rest + 6, L"%d %63s %f %d", &Slot, K, (unsigned)_countof(K), &V, &Ms) >= 3)
+            A = !_wcsicmp(K, L"LX") ? 0 : !_wcsicmp(K, L"LY") ? 1 : !_wcsicmp(K, L"RX") ? 2 : !_wcsicmp(K, L"RY") ? 3 : -1;
+        if (Slot < 0 || Slot > 3 || A < 0) { UTSplit_Log(L"usage: utsplit.xaxis <slot 0..3> <LX|LY|RX|RY> <-1..1> (LY/RY + = up)"); return true; }
+        gXS[Slot].Touched = true;
+        gXS[Slot].AxSet[A] = V != 0.f;
+        gXS[Slot].Ax[A] = V < -1.f ? -1.f : (V > 1.f ? 1.f : V);
+        gXS[Slot].AxUntil[A] = (V != 0.f && Ms > 0) ? GetTickCount64() + (ULONGLONG)Ms : 0;   // optional: centred again after Ms
+        UTSplit_Log(L"xinput: synthetic slot %d %s %.2f", Slot, K, V);
+        return true;
+    }
+    if (Starts(Rest, L"xclear"))
+    {
+        int From = 0, To = 3;
+        if (swscanf_s(Rest + 6, L"%d", &Slot) == 1 && Slot >= 0 && Slot <= 3) From = To = Slot;
+        for (int s = From; s <= To; ++s) { gXS[s].Keys = 0; for (int a = 0; a < 4; ++a) { gXS[s].AxSet[a] = false; gXS[s].Ax[a] = 0.f; } gXS[s].Touched = false; }
+        UTSplit_Log(L"xinput: synthetic state cleared (slots %d..%d)", From, To);
+        return true;
+    }
+    if (Starts(Rest, L"xstate"))
+    {
+        for (int s = 0; s < 4; ++s)
+            UTSplit_Log(L"xinput: slot %d connected %d (real %d) buttons %04x LX %d LY %d RX %d RY %d -> engine ControllerId %d, owner P%d%s", s,
+                        gXPad[s].Connected ? 1 : 0, gXConn[s] ? 1 : 0, gXPad[s].Buttons, gXPad[s].LX, gXPad[s].LY, gXPad[s].RX, gXPad[s].RY,
+                        Players_EngineControllerId(s), Players_OwnerSlot(s), s == Players_P1PadSlot() ? L" (player 1's pad)" : L"");
+        return true;
+    }
+    if (Starts(Rest, L"injectaxis "))
+    {
+        int Key = -1;
+        if (swscanf_s(Rest + 11, L"%d %63s %f", &Slot, K, (unsigned)_countof(K), &V) == 3) Key = Input_KeyFromName(K);
+        if (Key < 0 || Key >= PK_NUM_AXES) { UTSplit_Log(L"usage: utsplit.injectaxis <pad> <Gamepad_LeftX|LX|...> <value>"); return true; }
+        Input_InjectPadAxis(Slot, Key, V);
+        return true;
+    }
+    if (Starts(Rest, L"slatekey "))
+    {
+        int Key = -1;
+        if (swscanf_s(Rest + 9, L"%d %63s %f", &Slot, K, (unsigned)_countof(K), &V) == 3) Key = Input_KeyFromName(K);
+        void* App = pSlateApp ? *pSlateApp : nullptr;
+        if (Key < PK_NUM_AXES || !App || !pSlateDownEntry) { UTSplit_Log(L"usage: utsplit.slatekey <id> <button> <0|1> (Slate app %p)", App); return true; }
+        uint64_t N = 0; memcpy(&N, &gKeyFNames[Key], sizeof(N));
+        bool R = (V != 0.f ? pSlateDownEntry : pSlateUpEntry)((uint8_t*)App + OFF_SlateApp_MsgHandler, N, Slot, false);
+        UTSplit_Log(L"slate: synthetic %s %s (id %d) -> %d", kNames[Key], V != 0.f ? L"pressed" : L"released", Slot, R ? 1 : 0);
+        return true;
+    }
+    return false;
 }
 
 bool Input_Init()
@@ -410,5 +719,24 @@ int Input_PrepareHooks(funchook_t* Hooks)
     int R2 = funchook_prepare(Hooks, (void**)&pOrigInputAxis, (void*)&HookInputAxis);
     UTSplit_Log(L"input: prepare InputKey=%d InputAxis=%d", R1, R2);
     if (R1 == 0 && R2 == 0) gReady = true;
+    // 0.0.0.17: XInput poll + Slate gate (both optional: without them the main menu falls back to the viewport hooks only)
+    HMODULE X = LoadLibraryW(L"xinput1_4.dll");
+    if (!X) X = LoadLibraryW(L"xinput1_3.dll");
+    if (!X) X = LoadLibraryW(L"xinput9_1_0.dll");
+    pXGetState = X ? (XGetState_t)GetProcAddress(X, "XInputGetState") : nullptr;
+    HMODULE Sl = GetModuleHandleW(L"UE4-Slate-Win64-Shipping.dll");
+    pSlateDownEntry = pOrigSlateDown = Sl ? (SlateBtn_t)GetProcAddress(Sl, "?OnControllerButtonPressed@FSlateApplication@@UEAA_NVFName@@H_N@Z") : nullptr;
+    pSlateUpEntry = pOrigSlateUp = Sl ? (SlateBtn_t)GetProcAddress(Sl, "?OnControllerButtonReleased@FSlateApplication@@UEAA_NVFName@@H_N@Z") : nullptr;
+    pOrigSlateAxis = Sl ? (SlateAxis_t)GetProcAddress(Sl, "?OnControllerAnalog@FSlateApplication@@UEAA_NVFName@@HM@Z") : nullptr;
+    pSlateApp = Sl ? (void**)GetProcAddress(Sl, "?CurrentApplication@FSlateApplication@@0V?$TSharedPtr@VFSlateApplication@@$0A@@@A") : nullptr;
+    int S1 = -1, S2 = -1, S3 = -1;
+    if (pOrigSlateDown && pOrigSlateUp && pOrigSlateAxis)
+    {
+        S1 = funchook_prepare(Hooks, (void**)&pOrigSlateDown, (void*)&HookSlateDown);
+        S2 = funchook_prepare(Hooks, (void**)&pOrigSlateUp, (void*)&HookSlateUp);
+        S3 = funchook_prepare(Hooks, (void**)&pOrigSlateAxis, (void*)&HookSlateAxis);
+    }
+    UTSplit_Log(L"input: XInputGetState %p (main-menu poll %s); Slate gate prepare pressed=%d released=%d analog=%d (app %p)", pXGetState,
+                pXGetState ? L"on" : L"OFF", S1, S2, S3, pSlateApp);
     return (R1 == 0 && R2 == 0) ? 0 : -2;
 }

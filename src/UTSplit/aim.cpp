@@ -138,7 +138,7 @@ float Clamp(float V, float Lo, float Hi) { return V < Lo ? Lo : (V > Hi ? Hi : V
 bool SlotHandled(int Slot)
 {
     if (Slot < 1 || Slot > UTS_MAX_SLOTS) return false;
-    if (Slot == 1) return Players_EffectiveControllerId(0) == 0;   // P1 aims with pad 0 only in "Player 1 uses: Gamepad"
+    if (Slot == 1) return Players_P1PadMode();   // P1 aims with its pad only in "Player 1 uses: Gamepad" (0.0.0.17: whichever slot)
     return true;
 }
 

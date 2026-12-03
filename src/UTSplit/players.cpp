@@ -17,6 +17,7 @@
 #include "overlay.h"
 #include "profiles.h"
 #include "net.h"
+#include "settings.h"
 
 typedef void* (*GIFindLocalPlayer_t)(void* GameInstance, int ControllerId);
 typedef void* (*GIGetFirstGamePlayer_t)(void* GameInstance);
@@ -92,6 +93,17 @@ static FNote gNotes[UTS_MAX_SLOTS + 1];
 // Hint decision log
 static wchar_t gHintLast[UTS_MAX_PADS + 1][96];
 
+// 0.0.0.17 dynamic Player 1 pad (pad mode only, DESIGN §2.1). Our pad tables stay indexed by the raw XInput slot the engine
+// reports; gCidOfSlot maps a raw slot to the ControllerId the engine (and our slot table) uses for it. It starts as the
+// identity and only ever changes by swapping Player 1's id 0 with the slot that takes over P1 (an unowned slot), so an
+// id that belongs to a joined player never moves. Until a pad presses Start or A (gP1Assigned false) no pad is P1: the
+// slot that currently holds id 0 is treated as a pad without a player.
+static int  gCidOfSlot[UTS_MAX_PADS] = { 0, 1, 2, 3, 4, 5, 6, 7 };
+static bool gP1Assigned = false;
+static int  gP1Slot = -1;
+static int  gP1Choice = -1;   // settings row "Player 1 pad": -1 first to press, 0..3 that XInput slot
+static void AssignP1(int Pad, const wchar_t* Why);
+
 // ---------------------------------------------------------------------------
 static int ParseInt(const wchar_t* CmdLine, const wchar_t* Key, int Default)
 {
@@ -165,6 +177,18 @@ void Players_Init(const wchar_t* CmdLine, int WantPlayers, int PadOffset)
         else UTSplit_Log(L"players: unknown -utsplit_joinbutton=%s; using A", Btn);
     }
     gEnabled = Ok && WantPlayers >= 1 && ParseInt(CmdLine, L"-utsplit_join", 1) != 0;
+    // 0.0.0.17: Player 1's pad in pad mode: the first pad to press Start or A, or the slot fixed in Splitscreen settings
+    // (-utsplit_p1pad=<0..3|first> overrides it for one run).
+    wchar_t P1Pad[16];
+    ParseStr(CmdLine, L"-utsplit_p1pad", P1Pad, _countof(P1Pad));
+    gP1Choice = P1Pad[0] ? (iswdigit(P1Pad[0]) ? (int)wcstol(P1Pad, nullptr, 10) : -1) : (WantPlayers >= 1 ? Settings_P1PadChoice() : -1);
+    if (gP1Choice > 3) gP1Choice = -1;
+    if (gEnabled && !gPadOffset)
+    {
+        UTSplit_Log(L"players: P1 pad: %s%s", gP1Choice >= 0 ? L"fixed XInput slot " : L"the first pad to press Start or A",
+                    gP1Choice >= 0 ? (gP1Choice == 0 ? L"0" : gP1Choice == 1 ? L"1" : gP1Choice == 2 ? L"2" : L"3") : L"");
+        if (gP1Choice >= 0) AssignP1(gP1Choice, P1Pad[0] ? L"-utsplit_p1pad" : L"Splitscreen settings");
+    }
     UTSplit_Log(L"players: join %s; button %s (%s) hold %d ms; leave Back+Start %d ms; max %d; hint mode %d; pads %s",
                 gEnabled ? L"ON" : L"off", Input_KeyName(gJoinKey), Input_KeyLabel(gJoinKey), gJoinHoldMs, gLeaveHoldMs,
                 gMaxPlayers, gHintMode, gPadOffset ? L"kbm offset (pad n -> ControllerId n+1)" : L"pad 0 = P1");
@@ -179,15 +203,30 @@ void* Players_SlotLP(int Slot)
 int Players_SlotPad(int Slot)
 {
     if (Slot < 1 || Slot > UTS_MAX_SLOTS || !gSlot[Slot].Used) return -1;
-    int Pad = gPadOffset ? gSlot[Slot].ControllerId - 1 : gSlot[Slot].ControllerId;
-    return (Pad >= 0 && Pad < UTS_MAX_PADS) ? Pad : -1;
+    if (gPadOffset)
+    {
+        int Pad = gSlot[Slot].ControllerId - 1;
+        return (Pad >= 0 && Pad < UTS_MAX_PADS) ? Pad : -1;
+    }
+    if (Slot == 1 && !gP1Assigned) return -1;   // 0.0.0.17: no pad is Player 1's yet
+    for (int Pad = 0; Pad < UTS_MAX_PADS; ++Pad)
+        if (gCidOfSlot[Pad] == gSlot[Slot].ControllerId) return Pad;
+    return -1;
 }
 bool Players_InMenuWorld() { return gMenuWorld; }
+bool Players_P1PadMode() { return gPadOffset == 0; }
+int  Players_P1PadSlot() { return (!gPadOffset && gP1Assigned) ? gP1Slot : -1; }
+int  Players_EngineControllerId(int Pad)
+{
+    if (gPadOffset || Pad < 0 || Pad >= UTS_MAX_PADS) return Pad;
+    return gCidOfSlot[Pad];
+}
 // 0.0.0.10: the slot whose pad menu shows the host pages (Match options, Splitscreen settings). P1 normally; when P1 plays on
-// keyboard + mouse (no pad, so no pad menu) the lowest joined pad player, labelled "(host)" by the overlay.
+// keyboard + mouse (no pad, so no pad menu) the lowest joined pad player, labelled "(host)" by the overlay. 0.0.0.17: also
+// while "Player 1 uses: Gamepad" has no P1 pad yet (or it disconnected) and someone has joined.
 int Players_HostSlot()
 {
-    if (!gPadOffset) return 1;
+    if (!gPadOffset && gP1Assigned) return 1;
     for (int s = 2; s <= UTS_MAX_SLOTS; ++s)
         if (gSlot[s].Used && !gSlot[s].Missing && gSlot[s].LP) return s;
     return 1;
@@ -211,7 +250,7 @@ void Players_SetOptions(const FUTSJoinOptions& In)
     UTSplit_Log(L"players: options now: join button %s, %s %d ms, hint mode %d, max %d players, leave %d ms",
                 Input_KeyLabel(gJoinKey), gJoinHoldMs ? L"hold" : L"press", gJoinHoldMs, gHintMode, gMaxPlayers, gLeaveHoldMs);
 }
-int  Players_EffectiveControllerId(int Pad) { return gPadOffset ? Pad + 1 : Pad; }
+int  Players_EffectiveControllerId(int Pad) { return gPadOffset ? Pad + 1 : Players_EngineControllerId(Pad); }
 
 static int SlotOfCid(int Cid)
 {
@@ -236,7 +275,68 @@ int Players_ReservedSlot(int Pad)
     return 0;
 }
 
-int Players_OwnerSlot(int Pad) { return SlotOfCid(Players_EffectiveControllerId(Pad)); }
+int Players_OwnerSlot(int Pad)
+{
+    int Cid = Players_EffectiveControllerId(Pad);
+    if (!gPadOffset && !gP1Assigned && Cid == 0) return 0;   // 0.0.0.17: id 0's pad is nobody's until a pad claims P1
+    return SlotOfCid(Cid);
+}
+
+// 0.0.0.17: make raw XInput slot Pad Player 1's pad: it takes id 0, the slot that held id 0 takes Pad's old id.
+static void AssignP1(int Pad, const wchar_t* Why)
+{
+    if (Pad < 0 || Pad >= UTS_MAX_PADS) return;
+    int Old = -1;
+    for (int q = 0; q < UTS_MAX_PADS; ++q) if (gCidOfSlot[q] == 0) Old = q;
+    int Cid = gCidOfSlot[Pad];
+    if (Old >= 0 && Old != Pad) { gCidOfSlot[Old] = Cid; gCidOfSlot[Pad] = 0; }
+    gP1Assigned = true;
+    gP1Slot = Pad;
+    gPadJ[Pad].JoinArmed = gPadJ[Pad].JoinFire = false;
+    UTSplit_Log(L"P1 pad = XInput slot %d (%s); engine ControllerId: slot %d -> 0%s", Pad, Why, Pad,
+                (Old >= 0 && Old != Pad) ? L", the slot that had 0 gets the old id" : L"");
+    if (Old >= 0 && Old != Pad) UTSplit_Log(L"P1 pad: slot %d -> ControllerId %d", Old, Cid);
+    wchar_t N[64];
+    _snwprintf_s(N, _countof(N), _TRUNCATE, L"Player 1: controller %d", Pad + 1);
+    UTSplit_Note(1, N, 3.0f);
+}
+
+void Players_OnPadPress(int Pad, int Key)
+{
+    if (!gEnabled || gPadOffset || gP1Assigned || Pad < 0 || Pad >= 4) return;
+    if (Key != PK_Start && Key != PK_A) return;
+    if (gP1Choice >= 0 && Pad != gP1Choice) return;
+    int Cid = gCidOfSlot[Pad];
+    if (Cid != 0 && (SlotOfCid(Cid) || Players_ReservedSlot(Pad))) return;   // already another player's pad
+    AssignP1(Pad, Key == PK_Start ? L"first to press Start" : L"first to press A");
+}
+
+void Players_PadConnection(int Pad, bool Connected)
+{
+    if (Connected || gPadOffset || !gP1Assigned || Pad != gP1Slot) return;
+    if (gP1Choice >= 0) { UTSplit_Log(L"P1 pad (XInput slot %d, fixed in settings) disconnected; it stays player 1's", Pad); return; }
+    gP1Assigned = false;
+    gP1Slot = -1;
+    UTSplit_Log(L"P1 pad (XInput slot %d) disconnected: the next pad to press Start or A becomes player 1's", Pad);
+    UTSplit_Note(1, L"Player 1's pad is gone: press Start on a pad", 4.0f);
+}
+
+void Players_SetP1PadChoice(int Choice)
+{
+    gP1Choice = (Choice >= 0 && Choice < 4) ? Choice : -1;
+    if (gPadOffset) return;
+    if (gP1Choice < 0) { UTSplit_Log(L"P1 pad choice: first to press (now %s)", gP1Assigned ? L"kept until it disconnects" : L"none yet"); return; }
+    if (gP1Assigned && gP1Slot == gP1Choice) return;
+    int Cid = gCidOfSlot[gP1Choice];
+    int Other = Cid != 0 ? SlotOfCid(Cid) : 0;
+    if (Other >= 2)
+    {
+        UTSplit_Log(L"P1 pad choice: XInput slot %d is P%d's pad; not moved", gP1Choice, Other);
+        UTSplit_Note(1, L"That pad belongs to another player", 3.0f);
+        return;
+    }
+    AssignP1(gP1Choice, L"Splitscreen settings");
+}
 
 int Players_SlotForControllerId(int ControllerId)
 {
@@ -248,8 +348,9 @@ bool Players_ShouldSwallowPad(int Pad)
 {
     // kbm mode: pad n belongs to ControllerId n+1. With one local player the engine skips the offset and would route an
     // unowned pad 0 to P1, so swallow unowned pads in a match (UT's Slate menus get pad input elsewhere).
-    (void)Pad;
-    return gEnabled && gPadOffset && !gMenuWorld;
+    // 0.0.0.17 pad mode: until a pad claims P1, the slot holding id 0 would drive P1 the same way: swallow it too.
+    if (!gEnabled || gMenuWorld) return false;
+    return gPadOffset || (!gP1Assigned && Players_EngineControllerId(Pad) == 0);
 }
 
 // ---------------------------------------------------------------------------
@@ -274,17 +375,26 @@ const wchar_t* UTSplit_JoinHintText(int Pad)
 {
     static wchar_t Buf[UTS_MAX_PADS + 1][96];
     if (!gEnabled || gHintMode == 0) return nullptr;
+    // 0.0.0.17: "Player 1 uses: Gamepad" with no P1 pad yet: one hint for everybody, at the main menu and in a match.
+    const bool P1Wanted = !gPadOffset && !gP1Assigned;
+    if (P1Wanted && gMenuWorld)
+    {
+        if (Pad >= 0 || UTSplit_NoteText(1)) return nullptr;
+        wcscpy_s(Buf[UTS_MAX_PADS], L"Press Start to play as Player 1");
+        return Buf[UTS_MAX_PADS];
+    }
     if (gMenuWorld && Pad >= 0 && Pad < UTS_MAX_PADS)
     {
         // 0.0.0.12: at the main menu a pad without a player only gets told how joining works (join needs a match; DESIGN
-        // §2.2). Pad 0 is player 1's in pad mode.
-        if (!gPadOffset && Pad == 0) return nullptr;
+        // §2.2). 0.0.0.17: the pad that is player 1's gets none.
+        if (Players_OwnerSlot(Pad) == 1) return nullptr;
         const FPadState* P = Input_Pad(Pad);
         ULONGLONG Now = GetTickCount64();
         if (!P || !P->LastRealMs || Now - P->LastRealMs > 10000 || UTSplit_NoteText(1)) return nullptr;
         int Next = 2;
-        for (int Q = gPadOffset ? 0 : 1, N = 2; Q < Pad; ++Q)   // number the pads in the order they would join
-            if (const FPadState* O = Input_Pad(Q)) if (O->LastRealMs && Now - O->LastRealMs <= 10000) Next = ++N;
+        for (int Q = 0, N = 2; Q < Pad; ++Q)   // number the pads in the order they would join
+            if (Players_OwnerSlot(Q) != 1)
+                if (const FPadState* O = Input_Pad(Q)) if (O->LastRealMs && Now - O->LastRealMs <= 10000) Next = ++N;
         if (Next > gMaxPlayers) return nullptr;
         _snwprintf_s(Buf[Pad], _countof(Buf[Pad]), _TRUNCATE, L"Player %d: joins in the match (%s %s when the game starts)", Next,
                      gJoinHoldMs > 0 ? L"hold" : L"press", Input_KeyLabel(gJoinKey));
@@ -307,6 +417,11 @@ const wchar_t* UTSplit_JoinHintText(int Pad)
     const FPadState* P = Input_Pad(Pad);
     if (!P || !P->LastRealMs || Now - P->LastRealMs > 10000) return nullptr;   // real input in the last 10 s only
     if (Players_OwnerSlot(Pad) || Players_ReservedSlot(Pad)) return nullptr;
+    if (P1Wanted && Pad < 4)   // 0.0.0.17: the first pad to press Start (or A) becomes player 1, not a joiner
+    {
+        wcscpy_s(Buf[Pad], L"Press Start to play as Player 1");
+        return Buf[Pad];
+    }
     if (pFindLocalPlayer && gGI && pFindLocalPlayer(gGI, Players_EffectiveControllerId(Pad))) return nullptr;
     _snwprintf_s(Buf[Pad], _countof(Buf[Pad]), _TRUNCATE, L"Player %d: %s %s to join", Next, Verb, Input_KeyLabel(gJoinKey));
     return Buf[Pad];
@@ -603,6 +718,7 @@ void Players_Tick(void* ViewportClient, void* GI, void* World)
     }
 
     Reconcile(GI, LP0);
+    Input_XTick(gMenuWorld);   // 0.0.0.17: XInput slots 0..3 (main-menu input, P1 pad connection, pad cursor state)
 
     // Join pickers: create accepted players; drop reservations when the match goes away.
     for (int s = 2; s <= UTS_MAX_SLOTS; ++s)
@@ -691,7 +807,7 @@ void Players_Tick(void* ViewportClient, void* GI, void* World)
         const wchar_t* Cur = T ? T : L"";
         if (wcscmp(Cur, Last) != 0)
         {
-            if (Pad < 0) UTSplit_Log(L"hint[level start]: %s", T ? T : L"(none)");
+            if (Pad < 0) UTSplit_Log(L"hint[general]: %s", T ? T : L"(none)");
             else UTSplit_Log(L"hint[pad %d]: %s", Pad, T ? T : L"(none)");
             wcsncpy_s(Last, 96, Cur, _TRUNCATE);
         }
@@ -728,6 +844,9 @@ bool Players_Exec(const wchar_t* Rest)
             UTSplit_Log(L"players: P%d used=%d missing=%d ControllerId=%d LP=%p profile=%s reserved=%d", s, gSlot[s].Used,
                         gSlot[s].Missing, gSlot[s].ControllerId, gSlot[s].LP, gSlot[s].Used ? Profiles_SlotName(s) : L"-",
                         gRes[s].Active ? 1 : 0);
+        UTSplit_Log(L"players: P1 pad %s (slot %d, choice %d); engine ids by XInput slot 0..3: %d %d %d %d", gPadOffset ? L"n/a (keyboard+mouse P1)"
+                    : gP1Assigned ? L"assigned" : L"none yet", gP1Slot, gP1Choice, Players_EngineControllerId(0), Players_EngineControllerId(1),
+                    Players_EngineControllerId(2), Players_EngineControllerId(3));
         return true;
     }
     bool IsKey = StartsWithI(Rest, L"key ") || StartsWithI(Rest, L"inject ");

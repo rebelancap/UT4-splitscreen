@@ -45,3 +45,14 @@ void             Input_SyntheticKey(int Pad, int Key, bool Pressed, bool ViaEngi
 void             Input_SyntheticAxis(int Pad, int Key, float Value);
 void             Input_ReleaseToGame(int Pad, int Key);   // 0.0.0.12: a release straight to UT (not through our hook)
 void             Input_InjectKbm(const wchar_t* KeyName, float Value, bool Axis);   // M3: ControllerId 0 key/axis via the engine path
+void             Input_InjectPadAxis(int Pad, int Key, float Value);   // 0.0.0.17: a pad axis (raw pad id) via the engine path (utsplit.injectaxis)
+
+// 0.0.0.17: XInput slots 0..3 read every viewport Tick (DESIGN §4.6). At the main menu UT's Slate widgets consume pad input
+// before UGameViewportClient::InputKey, so there the poll is the pad input: press/release edges and the left stick go into
+// the same handler as the hooks (Start opens the Splitscreen page, d-pad/stick/A/B drive it). Real pads count only while the
+// game window is in front; `utsplit.xkey` / `utsplit.xaxis` add synthetic state (any time; in a match they go through the
+// engine InputKey/InputAxis path like UE's own XInput reader). The poll also reports pad (dis)connection (Player 1's pad).
+struct FUTSXPad { bool Connected; uint16_t Buttons; uint8_t LT, RT; int16_t LX, LY, RX, RY; };
+void             Input_XTick(bool MenuWorld);
+bool             Input_XPad(int Slot, FUTSXPad* Out);   // last polled state (real pad merged with utsplit.xkey/xaxis); false = none
+bool             Input_Exec(const wchar_t* Rest);        // utsplit.xkey / xaxis / xstate / injectaxis / slatekey

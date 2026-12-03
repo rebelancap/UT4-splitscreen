@@ -288,9 +288,8 @@ void BuildPage(int Slot, int PageId, FPage& P)
                         L"Move to the other team.", L"not available"));
         }
         Add(MakeRow(RK_Action, L"Resume", A_Resume, L"Back to the game."));
-        if (Slot == 1)
-            Add(MakeRow(RK_Disabled, L"Game menu", A_None, L"UT's own menu.", L"Player 1 uses Esc"));
-        if (Slot == 1 && (Players_EffectiveControllerId(0) != 0 || !FindProv(UTS_PAGE_CONTROLS)))
+        // 0.0.0.17: the greyed "Game menu ... Player 1 uses Esc" row is gone (Austin found it confusing; UT's own menu is Esc)
+        if (Slot == 1 && (!Players_P1PadMode() || !FindProv(UTS_PAGE_CONTROLS)))
             Add(MakeRow(RK_Disabled, L"Controls", A_None, nullptr, L"UT's own (Esc menu)"));
         else if (Slot == 1)   // M3: a pad P1 gets the right-stick aim rows (the rest stays UT's own)
             Add(MakeRow(RK_Submenu, L"Controls", A_ExtOpen, L"Right-stick aim: look speeds, curve, boost, zoom, aim assist.", nullptr,
@@ -316,8 +315,9 @@ void BuildPage(int Slot, int PageId, FPage& P)
         {
             const FUTSExtProvider* MP = FindProv(UTS_PAGE_MATCH);
             // the match page itself is slot-agnostic; its entry check asks "is this P1" -> ask it for P1 on the host's behalf
-            const wchar_t* Why = !MP ? (Host ? L"coming soon" : nullptr) : (MP->EntryReason ? MP->EntryReason(Host ? 1 : Slot) : nullptr);
-            if (MP || Host)
+            // 0.0.0.17: host-only rows (Quick match, Match options, Splitscreen settings) are hidden, not greyed, for the others
+            const wchar_t* Why = !MP ? L"coming soon" : (MP->EntryReason ? MP->EntryReason(1) : nullptr);
+            if (Host)
                 Add(MakeRow(Why ? RK_Disabled : RK_Submenu, SubHost ? L"Match options (host)" : L"Match options", A_ExtOpen,
                             L"Map, game type, bots, mutators; saved match settings.", Why, UTS_PAGE_MATCH));
         }
@@ -451,13 +451,20 @@ void BuildPage(int Slot, int PageId, FPage& P)
                     L"Map, game type, bots, mutators; they apply to the next match.", Why, UTS_PAGE_MATCH));
         Add(MakeRow(FindProv(UTS_PAGE_SETTINGS) ? RK_Submenu : RK_Disabled, L"Splitscreen settings", A_ExtOpen,
                     L"Layout, joining, max players, guest defaults.", L"not available", UTS_PAGE_SETTINGS));
-        if (Players_EffectiveControllerId(0) == 0 && FindProv(UTS_PAGE_CONTROLS))
+        if (Players_P1PadMode() && FindProv(UTS_PAGE_CONTROLS))
             Add(MakeRow(RK_Submenu, L"Player 1 controls", A_ExtOpen, L"Right-stick aim: look speeds, curve, boost, zoom, aim assist.",
                         nullptr, UTS_PAGE_CONTROLS));
         else
             Add(MakeRow(RK_Disabled, L"Player 1 controls", A_None, nullptr, L"UT's own (keyboard + mouse)"));
         Add(MakeRow(RK_Submenu, L"Profiles", A_ProfList, L"Set up names before your friends join."));
         Add(MakeRow(RK_Action, L"Close", A_MainClose, L"Back to UT's menu."));
+        // 0.0.0.17: which pad is player 1's (the first pad to press Start or A)
+        if (Players_P1PadMode())
+        {
+            int S1 = Players_P1PadSlot();
+            if (S1 >= 0) _snwprintf_s(P.Foot, _countof(P.Foot), _TRUNCATE, L"Player 1: controller %d", S1 + 1);
+            else wcscpy_s(P.Foot, L"Player 1: press Start on your pad");
+        }
         break;
     }
     case P_Profiles:
@@ -1171,7 +1178,11 @@ void DrawSlot(void* HUD, int Slot)
         D.Rect(C, CX - Sz, CY - T * 0.5f, 2.f * Sz, T);
         D.Rect(C, CX - T * 0.5f, CY - Sz, T, 2.f * Sz);
     }
-    if (UI.Open && UI.Depth > 0) DrawMenu(Slot, D, 0.f, 0.f, CW, CH, U);
+    if (UI.Open && UI.Depth > 0)
+    {
+        DrawMenu(Slot, D, 0.f, 0.f, CW, CH, U);
+        if (NoteOn) DrawPlateText(D, Note, CW, 8.f * U, U, kAccent, 0.9f);   // 0.0.0.17: notes stay visible above an open menu
+    }
     else if (NoteOn) DrawPlateText(D, Note, CW, CH * 0.62f, U, kAccent, 0.9f);
     if (Hint && Hint[0] && !UI.Open) DrawPlateText(D, Hint, CW, CH - D.LineH * 0.8f - 10.f * U - 16.f * U, U, kWhite, 0.8f);
 }

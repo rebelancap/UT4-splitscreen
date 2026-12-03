@@ -726,7 +726,7 @@ static bool HookExec(void* This, void* World, const wchar_t* Cmd, void* Ar)
                 if (swscanf_s(Rest + 8, L"%63s %f", K, (unsigned)_countof(K), &V) == 2) Input_InjectKbm(K, V, StartsWithI(Rest, L"minject"));
                 else Log(L"usage: utsplit.kinject <Key> <0|1> | utsplit.minject <MouseX|MouseY> <value>");
             }
-            else if (Net_Exec(Rest) || Players_Exec(Rest) || Overlay_Exec(Rest) || MatchOpts_Exec(Rest) || Settings_Exec(Rest) || Controls_Exec(Rest) || Aim_Exec(Rest) || Cursor_Exec(Rest))
+            else if (Net_Exec(Rest) || Input_Exec(Rest) || Players_Exec(Rest) || Overlay_Exec(Rest) || MatchOpts_Exec(Rest) || Settings_Exec(Rest) || Controls_Exec(Rest) || Aim_Exec(Rest) || Cursor_Exec(Rest))
             {
             }
             else
@@ -885,7 +885,7 @@ public:
         // 0.0.0.10: default pad. settings.txt is read above, before ApplyPadMode("startup") writes the CDO, so a fresh or
         // migrated settings.txt already gives pad mode on this launch.
         if (gWantPlayers >= 1)
-            Log(L"P1 uses %s (%s)", gPadOffset ? L"keyboard+mouse (pad 0 -> Player 2)" : L"pad (pad 0 = Player 1; keyboard+mouse also drive P1)",
+            Log(L"P1 uses %s (%s)", gPadOffset ? L"keyboard+mouse (pad 0 -> Player 2)" : L"pad (the first pad to press Start or A = Player 1; keyboard+mouse also drive P1)",
                 P1[0] ? L"-utsplit_p1 switch" : L"settings.txt / default");
         for (int i = 1; i <= 3; ++i) _snwprintf_s(gNames[i], _countof(gNames[i]), _TRUNCATE, L"Player %d", i + 1);
         wchar_t Names[256];

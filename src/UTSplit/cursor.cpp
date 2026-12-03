@@ -12,6 +12,7 @@
 #include "players.h"
 #include "overlay.h"
 #include "settings.h"
+#include "input.h"
 
 namespace
 {
@@ -171,6 +172,7 @@ int WhyOff(void* World, HWND W)
 {
     if (!gReady || gMode == 0) return 1;
     if (!gP1Pad) return 2;
+    if (Players_SlotPad(1) < 0 || Players_SlotPad(1) > 3) return 10;   // 0.0.0.17: no Player 1 pad yet
     if (!W) return 3;
     if (UTSplit_OverlayIsOpen(1)) return 5;
     void* LP = Players_SlotLP(1);
@@ -199,6 +201,7 @@ const wchar_t* WhyText(int W)
     case 7: return L"idle (no UT menu open)";
     case 8: return L"idle (UT menu open but the Windows cursor is hidden)";
     case 9: return L"WOULD BE ACTIVE (UT menu open, game window in front) - detection-only mode, nothing emitted";
+    case 10: return L"idle (no Player 1 pad yet: the first pad to press Start or A)";
     }
     return L"?";
 }
@@ -250,14 +253,13 @@ void Cursor_Tick(void* World, float Dt)
         UTSplit_Log(L"cursortest: end: cursor %ld,%ld -> %ld,%ld (delta %ld,%ld); %u moves so far", gT.Before.x, gT.Before.y, P.x, P.y,
                     P.x - gT.Before.x, P.y - gT.Before.y, gMoves);
     }
-    // P1's pad (pad 0 in pad mode)
+    // P1's pad: 0.0.0.17 whichever XInput slot is Player 1's (the first to press Start or A), read by input.cpp's poll
     int Pad = Players_SlotPad(1);
-    if (Pad < 0 || Pad > 3) Pad = 0;
-    FXState S = {};
-    bool Have = gP1Pad && pXGetState((DWORD)Pad, &S) == 0;
-    float RX = Have ? S.Gamepad.sThumbRX / 32767.f : 0.f, RY = Have ? S.Gamepad.sThumbRY / 32767.f : 0.f;
-    bool A = Have && (S.Gamepad.wButtons & XB_A), B = Have && (S.Gamepad.wButtons & XB_B);
-    bool RT = Have && S.Gamepad.bRightTrigger > 77, LT = Have && S.Gamepad.bLeftTrigger > 77;   // trigger threshold 0.3
+    FUTSXPad S = {};
+    bool Have = gP1Pad && Pad >= 0 && Pad <= 3 && Input_XPad(Pad, &S);
+    float RX = Have ? S.RX / 32767.f : 0.f, RY = Have ? S.RY / 32767.f : 0.f;
+    bool A = Have && (S.Buttons & XB_A), B = Have && (S.Buttons & XB_B);
+    bool RT = Have && S.RT > 77, LT = Have && S.LT > 77;   // trigger threshold 0.3
     if (gT.Stick) { RX = gT.RX; RY = gT.RY; }
     if (gT.Btn)
     {

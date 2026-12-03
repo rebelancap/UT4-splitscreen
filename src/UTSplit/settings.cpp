@@ -39,7 +39,7 @@ int gLoggedFocus = -2;
 bool gVolFront = false;   // test driver -utsplit_volfront=1: treat the game window as in front (agent-launched windows never are)
 const size_t OFF_UGVC_ActiveSplitscreenType = 0x78;   // shipped Engine 0x1805673a0 and UT 0x1802b7910 both write [this+0x78]
 
-struct FVals { int TwoSide; int WideBottom; int JoinKey; int HoldMs; int Hint; int Max; int P1Pad; int MenuSize; int AimAllow; int Enabled; int Cursor; int Volume; };
+struct FVals { int TwoSide; int WideBottom; int JoinKey; int HoldMs; int Hint; int Max; int P1Pad; int MenuSize; int AimAllow; int Enabled; int Cursor; int Volume; int P1PadIdx; };
 FVals gFile, gLive;   // MenuSize = index into kMenuSizes; Enabled = "Splitscreen" (next launch, file only)
 struct FOver { bool TwoSide, WideBottom, JoinKey, HoldMs, Hint, Max, P1Pad, AimAllow; } gOver;
 bool gEnabled = false, gHookOk = false, gMigrated = false;
@@ -56,6 +56,8 @@ const wchar_t* const kThree[] = { L"Wide view on top", L"Wide view on bottom" };
 const wchar_t* const kHint[] = { L"Off", L"When a pad is used", L"10 s at start" };
 const wchar_t* const kMax[] = { L"2", L"3", L"4" };
 const wchar_t* const kP1[] = { L"Keyboard + mouse", L"Gamepad" };
+// 0.0.0.17 "Player 1 pad": 0 = the first pad to press Start or A, 1..4 = XInput slot 0..3
+const wchar_t* const kP1Pad[] = { L"First to press Start", L"Controller 1", L"Controller 2", L"Controller 3", L"Controller 4" };
 const float kMenuSizes[] = { 0.5f, 0.75f, 1.f, 1.25f, 1.5f };
 const wchar_t* const kMenuSizeNames[] = { L"0.50x", L"0.75x", L"1.00x", L"1.25x", L"1.50x" };
 const wchar_t* const kOffOnS[] = { L"Off", L"On" };
@@ -67,13 +69,13 @@ const wchar_t* const kVolNames[kNumVol] = { L"0 %", L"10 %", L"20 %", L"30 %", L
                                             L"90 %", L"100 % (UT's own)", L"110 %", L"120 %", L"130 %", L"140 %", L"150 %" };
 
 // Choice indices shown on the page (rebuilt from gLive each frame)
-int cTwo, cThree, cKey, cHold, cHint, cMax, cP1, cSize, cAim, cEnabled, cCursor, cVolume;
+int cTwo, cThree, cKey, cHold, cHint, cMax, cP1, cSize, cAim, cEnabled, cCursor, cVolume, cP1Pad;
 
 void Defaults(FVals& V)
 {
     // 0.0.0.10: Player 1 uses a gamepad by default (reference §1.3); keyboard + mouse still drive P1 at the same time.
     V.TwoSide = 0; V.WideBottom = 1; V.JoinKey = PK_A; V.HoldMs = 700; V.Hint = 1; V.Max = 4; V.P1Pad = 1;
-    V.MenuSize = 2; V.AimAllow = 1; V.Enabled = 1; V.Cursor = 2; V.Volume = 5;
+    V.MenuSize = 2; V.AimAllow = 1; V.Enabled = 1; V.Cursor = 2; V.Volume = 5; V.P1PadIdx = 0;
 }
 int SizeIndex(const wchar_t* Val)
 {
@@ -138,6 +140,7 @@ void Load()
         else if (!_wcsicmp(Kw, L"join_hint")) { if (!_wcsicmp(Val, L"off")) gFile.Hint = 0; else if (!_wcsicmp(Val, L"pad")) gFile.Hint = 1; else if (!_wcsicmp(Val, L"start")) gFile.Hint = 2; else Ok = false; }
         else if (!_wcsicmp(Kw, L"max_players")) { int V = _wtoi(Val); if (V >= 2 && V <= 4) gFile.Max = V; else Ok = false; }
         else if (!_wcsicmp(Kw, L"p1_uses")) { if (!_wcsicmp(Val, L"pad")) gFile.P1Pad = 1; else if (!_wcsicmp(Val, L"kbm")) { gFile.P1Pad = 0; SawKbm = true; } else Ok = false; }
+        else if (!_wcsicmp(Kw, L"p1_pad")) { if (!_wcsicmp(Val, L"first")) gFile.P1PadIdx = 0; else if (Val[0] >= L'0' && Val[0] <= L'3' && !Val[1]) gFile.P1PadIdx = 1 + (Val[0] - L'0'); else Ok = false; }
         else if (!_wcsicmp(Kw, L"cursor_speed")) { int I = CursorIndex(_wtoi(Val)); if (I >= 0) gFile.Cursor = I; else Ok = false; }
         else if (!_wcsicmp(Kw, L"game_volume")) { int V = _wtoi(Val); if (V >= 0 && V <= 150) gFile.Volume = (V + 5) / 10; else Ok = false; }
         else if (!_wcsicmp(Kw, L"settings_version")) gFileVersion = _wtoi(Val);
@@ -167,12 +170,13 @@ void Save()
                  L"// UTSplit splitscreen settings (host). One `keyword \"value\"` per line; command-line switches override them.\r\n"
                  L"two_players \"%s\"\r\nthree_players \"%s\"\r\njoin_button \"%s\"\r\njoin_hold_ms \"%d\"\r\njoin_hint \"%s\"\r\n"
                  L"max_players \"%d\"\r\np1_uses \"%s\"\r\nmenu_size \"%.2f\"\r\naim_assist_allowed \"%s\"\r\nsplitscreen \"%s\"\r\n"
-                 L"cursor_speed \"%d\"\r\ngame_volume \"%d\"\r\nsettings_version \"2\"\r\n",
+                 L"cursor_speed \"%d\"\r\ngame_volume \"%d\"\r\np1_pad \"%s\"\r\nsettings_version \"2\"\r\n",
                  gFile.TwoSide ? L"side_by_side" : L"top_bottom", gFile.WideBottom ? L"wide_bottom" : L"wide_top",
                  Input_KeyLabel(gFile.JoinKey), gFile.HoldMs, HintW[gFile.Hint < 0 || gFile.Hint > 2 ? 1 : gFile.Hint], gFile.Max,
                  gFile.P1Pad ? L"pad" : L"kbm", kMenuSizes[gFile.MenuSize], gFile.AimAllow ? L"on" : L"off",
                  gFile.Enabled ? L"enabled" : L"disabled", kCursorPct[(gFile.Cursor >= 0 && gFile.Cursor < 7) ? gFile.Cursor : 2],
-                 (gFile.Volume >= 0 && gFile.Volume < kNumVol ? gFile.Volume : 5) * 10);
+                 (gFile.Volume >= 0 && gFile.Volume < kNumVol ? gFile.Volume : 5) * 10,
+                 gFile.P1PadIdx == 1 ? L"0" : gFile.P1PadIdx == 2 ? L"1" : gFile.P1PadIdx == 3 ? L"2" : gFile.P1PadIdx == 4 ? L"3" : L"first");
     char Raw[4096];
     int N = WideCharToMultiByte(CP_UTF8, 0, T, (int)wcslen(T), Raw, sizeof(Raw), nullptr, nullptr);
     wchar_t Tmp[MAX_PATH * 2 + 8];
@@ -257,7 +261,7 @@ void Build(int Slot, int Page, FUTSExtPage& O)
     if (Slot != 1) wcscpy_s(O.Title, L"Splitscreen settings (host)");   // 0.0.0.10: a keyboard+mouse P1 has no pad menu
     cTwo = gLive.TwoSide; cThree = gLive.WideBottom; cKey = KeyIndex(gLive.JoinKey); cHold = HoldIndex(gLive.HoldMs);
     cHint = gLive.Hint; cMax = gLive.Max - 2; cP1 = gFile.P1Pad; cSize = gLive.MenuSize; cAim = gLive.AimAllow; cEnabled = gFile.Enabled;
-    cCursor = gLive.Cursor; cVolume = gLive.Volume;
+    cCursor = gLive.Cursor; cVolume = gLive.Volume; cP1Pad = gFile.P1PadIdx;
     FUTSExtRow* R = &UTSplit_ExtAdd(O, UTS_EXT_CHOICE, SA_Field, L"Game volume",
                                     pAppVolume ? L"Loudness of the whole game; 100 % = UT's own volume settings." : L"Not available in this build.");
     R->Choices = kVolNames; R->NumChoices = kNumVol; R->ChoiceVal = &cVolume;
@@ -278,6 +282,11 @@ void Build(int Slot, int Page, FUTSExtPage& O)
     R = &UTSplit_ExtAdd(O, UTS_EXT_CHOICE, SA_Field, L"Player 1 uses", gOver.P1Pad ? L"Takes effect at the next launch (this run: command line)."
                                                                         : L"Takes effect at the next launch.");
     R->Choices = kP1; R->NumChoices = 2; R->ChoiceVal = &cP1;
+    if (Players_P1PadMode())   // 0.0.0.17: which pad is player 1's
+    {
+        R = &UTSplit_ExtAdd(O, UTS_EXT_CHOICE, SA_Field, L"Player 1 pad", L"First to press: the first pad to press Start or A (again if it disconnects).");
+        R->Choices = kP1Pad; R->NumChoices = 5; R->ChoiceVal = &cP1Pad;
+    }
     R = &UTSplit_ExtAdd(O, UTS_EXT_CHOICE, SA_Field, L"Cursor speed", L"Player 1's right-stick cursor in UT's own menus (pad).");
     R->Choices = kCursorNames; R->NumChoices = 7; R->ChoiceVal = &cCursor;
     R = &UTSplit_ExtAdd(O, UTS_EXT_CHOICE, SA_Field, L"Allow aim assist (local games)", gOver.AimAllow ? L"Off for this run (command line)."
@@ -287,7 +296,7 @@ void Build(int Slot, int Page, FUTSExtPage& O)
         UTSplit_ExtAdd(O, UTS_EXT_SUBMENU, SA_Guest, L"Guest defaults (controls, buttons)", L"What every new Guest and new profile starts with.");
     // Player 1 profile: P1 never plays with one of our profiles in this build (UT's own settings, Esc menu). Hidden for a
     // keyboard+mouse P1 (reference §5); greyed for a pad P1.
-    if (!Players_EffectiveControllerId(0)) UTSplit_ExtAdd(O, UTS_EXT_DISABLED, 0, L"Player 1 profile", nullptr, L"UT's own (Esc menu)");
+    if (Players_P1PadMode()) UTSplit_ExtAdd(O, UTS_EXT_DISABLED, 0, L"Player 1 profile", nullptr, L"UT's own (Esc menu)");
     R = &UTSplit_ExtAdd(O, UTS_EXT_CHOICE, SA_Field, L"Splitscreen", L"Disabled: next launch UT runs as if UTSplit were not installed (-utsplit=1 turns it back on).");
     R->Choices = kEnabled; R->NumChoices = 2; R->ChoiceVal = &cEnabled;
     wchar_t T[64];
@@ -328,6 +337,12 @@ void Change(int Slot, int Page, int RowId, int Dir)
     {
         gFile.Enabled = cEnabled;
         UTSplit_Note(Slot, cEnabled ? L"Splitscreen stays on" : L"Splitscreen is off from the next launch", 3.f);
+    }
+    if (gFile.P1PadIdx != cP1Pad)
+    {
+        gFile.P1PadIdx = cP1Pad;
+        UTSplit_Log(L"settings: Player 1 pad -> %s", kP1Pad[cP1Pad]);
+        Players_SetP1PadChoice(cP1Pad - 1);
     }
     if (gFile.P1Pad != cP1) { gFile.P1Pad = cP1; gOver.P1Pad = false; UTSplit_Note(Slot, L"Player 1 input changes at the next launch", 3.f); }
     UTSplit_Log(L"settings: changed: two %s, three %s, join %s %d ms, hint %d, max %d, P1 next launch %s, menu size %s, aim assist allowed %s, "
@@ -373,6 +388,7 @@ void Settings_Init(const wchar_t* CmdLine)
 }
 
 bool Settings_P1UsesPad() { return gFile.P1Pad != 0; }
+int  Settings_P1PadChoice() { return (gFile.P1PadIdx >= 1 && gFile.P1PadIdx <= 4) ? gFile.P1PadIdx - 1 : -1; }
 bool Settings_Enabled() { return gFile.Enabled != 0; }
 void Settings_Disable() { gEnabled = false; }
 float Settings_MenuSize() { return gEnabled ? kMenuSizes[(gLive.MenuSize >= 0 && gLive.MenuSize < 5) ? gLive.MenuSize : 2] : 1.f; }
