@@ -2,104 +2,86 @@
 
 ## Current state
 
-**Build 0.0.0.11 on `main`, installed in `Plugins\UTSplit`.** M1-M3 complete (on by default; hold A on a free pad joins
-with a profile picker; per-player Start menus, profiles, Controls / Button bindings; match options with one restart;
-layouts; right-stick aim model + optional aim assist; LAN client split-join and listen host). 0.0.0.10 input fixes after
-Austin's first pad test: pad look up/down no longer inverted, RB = next / LB = previous weapon, "Player 1 uses" defaults
-to Gamepad (a 0.0.0.9 settings.txt is migrated once), a pad cursor for UT's own menus (P1's right stick, A/RT click, LT
-right click, B = Esc; only with a UT menu open and the game window in front), and "(host)" menu rows for the lowest pad
-player when P1 is keyboard+mouse. 0.0.0.10-mo match options (merged in 0.0.0.11): Quick match (random map; first row of the
-host's pause page and of Match options, `-utsplit_quick=1`, `utsplit.quick`), map list grouped Small / Medium / Large /
-Other, 14 new rows (weapons, spawn weapons, infinite ammo, health, self/fall damage, god mode, spawn protection,
-power-ups, weapon stay, low gravity, player speed, mercy, overtime). 0.0.0.11 fixes: the pad cursor always releases a
-button it pressed and never clicks outside UT's client area; Mercy rule "Default" (no forced `?MercyScore=0`); the
-plugin-held match extras stop when the game returns to the main menu. **Not agent-verified:** the pad cursor actually
-moving/clicking (the game window was never in front during agent runs), real pads on any 0.0.0.10/11 item.
+**Build 0.0.0.12 on `main`, installed in `Plugins\UTSplit` — compiled and reviewed by reading only; NOT run by an agent**
+(another game, `totk.exe`, ran on Austin's desktop for the whole 20-minute wait, so no launch was allowed). M1-M3 and
+0.0.0.10/11 as before: hold A on a free pad joins with a profile picker, per-player Start menus, profiles, Controls /
+Buttons, match options with one restart, Quick match, layouts, right-stick aim + aim assist, LAN split-join / listen
+host, pad cursor in UT's menus. Austin's second pad test (0.0.0.11) confirmed: settings migrated to P1 = pad; pads 1 and
+2 joined as P2/P3; P2's Start menu; the pad cursor moved and clicked in UT's menus. New in 0.0.0.12: Back+Start = that
+player's menu (UT's pause menu never opens from a pad), a "Splitscreen" page at UT's main menu (Quick match, Start
+match, Match options for the next match, Splitscreen settings, Player 1 controls, Profiles), a main-menu join hint and a
+one-time Start hint per pad player.
 
 **Known problem:** "GameThread timed out waiting for RenderThread after 30 s" (engine fatal) seen in M2 runs only; not
-seen since (M3, 0.0.0.10, 0.0.0.10-mo, 0.0.0.11 runs). Next steps 2.
+seen since. Next steps 2.
 
 ## Last round
 
-2026-11-13, three pieces, merged on `main` as **0.0.0.11** (merge commit 12b0fbf).
+2026-12-02, **0.0.0.12** (commits 72e8a51 code, 403afbf docs/drivers, then STATUS).
 
-- **Input fixes (0.0.0.10, `main`, evidence `work/m4/input/SHOTS.txt`):** pitch sign (the engine negates Gamepad_RightY;
-  aim.cpp undoes it: P2 stick up +15.31 deg), RB/LB swap for players whose input we rebuild (P1's live stock mappings
-  checked at 1 Hz), `p1_uses "pad"` default + `settings_version "2"` one-time migration, `cursor.cpp` (XInput for P1's
-  pad, `UUTLocalPlayer::AreMenusOpen` at 10 Hz, foreground check, SendInput absolute moves; `-utsplit_cursor=0|post|log`),
-  `Players_HostSlot()` "(host)" rows. Runs detected UT menus (main menu, end-of-match vote) but never emitted (window
-  not in front). Incidents: an agent run read Austin's pads while he played Sifu; Esc injections left UT on its chat
-  input; the two branch agents overwrote each other's installed build and one killed the other's UT -> launchers now
-  check BUILD-INFO, runs use `-utsplit_cursor=log`, no Esc injection.
-- **Match options (0.0.0.10-mo, branch `m4-matchopts`, evidence `work/m4/matchopts/SHOTS.txt` runA-C):** quick match
-  (menu / pause page / console; random small maps, current excluded), map size headers (asset registry player counts),
-  the 14 rows with runtime-reflected offsets and two hooks (ModifyDamage, CheckRelevance); each row verified by log
-  (health 50 on every spawn, god mode, gravity -2154 -> -1077, spawn weapons, UDamage removed, mercy 3 ...). Two crashes
-  found and fixed on the way. Not verified: falling damage, Overtime/Mercy ending a match, LAN host with the new rows.
-- **Integration (this round):** conflicts in CHANGELOG / STATUS only; overlay.cpp auto-merged and was then combined by
-  hand: Quick match is the first row of the **host slot** (P1, or `Players_HostSlot()` with a kbm P1), Start opens on
-  the row below it, and `MatchOpts_Quick` lets the "(host)" pad player act for P1. Review fixes: `cursor.cpp`
-  ReleaseAll always sends the up for a button we put down (in front or not); a press is skipped (and logged) when the
-  Windows cursor is outside the game window's client area or over another window. `matchopts.cpp`: Mercy "Default"
-  (-1: no `?MercyScore`, the row shows UT's CDO value, e.g. CTF 5); extras (`gForceOn`) cleared when the main menu is
-  reached outside our own travel (`-utsplit_map=last` keeps them through its one menu). DESIGN §2.1 / §6.6 updated.
-- **run1** (`work/m4/integration/SHOTS.txt`, 4 min, Austin's own settings.txt): migration "kbm -> pad" logged, "P1 uses
-  pad", net ready / offsets ok, "matchopts: hooks prepared: ModifyDamage 1, CheckRelevance 1"; `-utsplit_quick=1` ->
-  DM-Chiller (small); pad 0 Start -> Player 1 page with Quick match first and Resume selected (shot01); Match options
-  page (shot02); P2 joined by hold A; P2 NextWeapon=RB; P2 pitch +15.31 / -15.31; health 50 -> `utsplit.quick` (our
-  travel) -> every spawn 50, P1/P2 pawns Health 50 (shot04); `disconnect` -> "main menu: extras no longer in force". No
-  crash. Austin's Saved\UTSplit restored byte-identical afterwards (the matchopts.txt the run created was deleted).
-- **Not verified:** pad cursor moves/clicks and the two cursor fixes' emit paths (need the window in front), a match
-  started from UT's own menu after the extras were cleared, Mercy Default in a team mode (compile + DM run only), the
-  "(host)" Quick match row with a kbm P1 (code path only), real pads.
+- **Austin's 2nd test (0.0.0.11) diagnosed** (`Saved\Logs\UTSplit.log` 16:51): all three of his pad 0 Start presses were
+  with Back held -> the leave chord swallowed Start's *press* but passed its *release*; UT binds ShowMenu on
+  **IE_Released** (`UTBasePlayerController.cpp:89`), so UT's pause menu opened (and paused everyone).
+- **Fix (input.cpp):** a release follows its press (`gSwallowedDown` / `gPassedDown` per pad). Back+Start opens that
+  player's menu at once (an open menu stays open); P1 never arms the leave; P2..P4 still leave after holding 2 s with a
+  "Keep holding Back+Start to leave (2 s)" note. Back alone = UT's scoreboard (passed); when Start joins it UTSplit hands
+  UT the Back release at once (`Input_ReleaseToGame`). Log lines `chord: ...`, `leave: ...`.
+- **Main-menu page (overlay.cpp, DESIGN §4.6 / §5.2):** new draw path = hook `UUTGameViewportClient::PostRender(UCanvas*)`
+  (whole-window canvas every frame); draws player 1's overlay in the menu world through a stand-in HUD block (the AHUD
+  draw functions read only Canvas +0x3d0: capstone over the exports, `work/rea-m5.md` §2) and UT's SmallFont from the
+  AUTHUD class default object. Start / Back+Start on pad 0 (any pad with a kbm P1) opens "Splitscreen": Quick match,
+  Start match ("<map>, <game type>"), Match options in "next match" mode (first line + footer "Not in a game: they apply
+  to the next one.", Restart -> "Start match", leaving saves matchopts.txt), Splitscreen settings, Player 1 controls,
+  Profiles (list, New profile... keyboard, Delete), Close. `-utsplit_menu=1`, `utsplit.menu`, `utsplit.shot showui`,
+  `utsplit.cursormenus` (AreMenusOpen now) added for tests. Pads touched at the main menu: "Player N: joins in the match
+  (hold A when the game starts)".
+- **Start hint (players.cpp):** first pawn of each pad player per launch -> 5 s note (P1 without the leave part); none with
+  Join hint Off.
+- **UT4UU account selection (read-only, `work/rea-m5.md` §3):** UT4UU's login dialog has **"Toggle Default"** ("you will
+  automatically be signed into it when game boots up"); accounts live encrypted in `Saved\UU\SensitiveInfo.bin`. No ini
+  key / switch. UT's own remember-me path needs `LastEpicIDLogin` (empty on this box) and would bypass UT4UU's account
+  store, so **no plugin auto-login was built** (default off = nothing).
+- **Not verified (no run):** everything above at runtime. Prepared drivers: `work/m5/mkrun.py` (run1: main-menu page
+  shots incl. `showui`, B/Start, Match options footer + map change, Profiles create/delete "Test", Start match travel,
+  in-match Start / Back+Start with `utsplit.cursormenus`, P2 chord + 2.6 s leave; run2: Quick match from the page) and
+  `work/m5/launch.ps1` (VERSION guard; counts menu + match commands). Austin's `Saved\UTSplit` was backed up to
+  `work/m5/austin-saved-backup/` (gitignored) and is unchanged (hashes equal; no run touched it).
 
 ## Next steps
 
-1. **Austin, pad pass for 0.0.0.11 (about 60 min), ordered by what your first test hit.** Launch with your shortcut
-   (`-playoffline`), no other switches. Your settings.txt (still `p1_uses "kbm"` without a version) switches to
-   "Player 1 uses: Gamepad" on this first launch, once. If you turned **Invert** on in 0.0.0.9, turn it **off**.
-   - [ ] **Login:** UT4UU "account expired / Renew" = a stale token for the community master server
-     (master-ut4.timiimit.com): in the login dialog remove the account and re-add it with a fresh code from
-     ut4.timiimit.com ("Get Code"). Editing Engine.ini does not help. `-playoffline` skips the login for local play.
-   - [ ] **Pad cursor in UT's menus** (P1's right stick moves the mouse cursor, A or RT = click, LT = right click, B =
-     Esc): main menu -> start a game with the pad alone; pre-match lobby "Start"; end-of-match map vote / next-map
-     screen; "Play again". Cursor speed row (Splitscreen settings) 50 % / 200 %.
-   - [ ] **Cursor safety:** with UT's menu open, Alt-Tab to another window: the pad must not move the Windows cursor or
-     click; holding A while switching away must not leave the mouse button stuck; a click with the cursor on UT's title
-     bar / another monitor does nothing. In a match without a UT menu, and with our own Start menu open: no cursor.
-   - [ ] **Look up/down:** Invert Off -> stick up looks up for P1 (pad) and P2..P4; Invert On reverses it.
-   - [ ] **Shoulders:** RB = next weapon, LB = previous for every pad player (P1 too); "Reset buttons" keeps that.
-   - [ ] **P1 on pad + Match options:** pad 0 drives P1 (no idle top-left view); Start opens "Player 1" with Match
-     options and Splitscreen settings; keyboard + mouse still move P1; second / third pad hold A -> Player 2 / 3.
-     (Optional: "Player 1 uses: Keyboard + mouse", relaunch: pad 0's menu shows "Quick match", "Splitscreen settings
-     (host)", "Match options (host)"; switch back afterwards.)
-   - [ ] **Quick match:** Start -> first row "Quick match (random map)" (menu opens on Resume) -> a different small map,
-     same options, everyone stays.
-   - [ ] **New rows:** Weapons Random / one weapon only; Player weapons at spawn All; Infinite ammo; Player health 50
-     (HUD after a respawn, survives a Quick match); God mode P2; Self-damage Off (rocket jump); Falling damage Off; Low
-     gravity; Player speed 150 %; Spawn protection 5 s; Weapon stay Off; Power-ups Off (next map); TDM/CTF Mercy rule
-     3 ends at a 3 lead ("Default" shows UT's own value); Overtime Off -> a tie ends as a draw. Save / Select a set.
-     Then End game and start a match from UT's own menu: it plays vanilla (no health 50 etc.).
-   - [ ] **Map headers:** Change map list grouped Small / Medium / Large / Other; name any map in the wrong group.
-   - [ ] **Aim feel** (320/200 deg/s, curves, turn boost, zoom sensitivity, smoothing) and the weapon wheel on D-pad up.
-   - [ ] **Aim assist** Low / Standard (marker "+", slows near a visible bot, follow not too strong close up).
-   - [ ] **Leave / rejoin:** Leave game or Back+Start 2 s closes only that view; hold A rejoins with the last profile.
-   - [ ] **LAN, two PCs** (both with UTSplit 0.0.0.11, then PC B stock; firewall UDP 7777 on PC B): PC B hosts
-     (`open DM-Chill?listen?Game=DM`), this PC `open <PC B IP>`, hold A -> P2 joins PC B's match with its name; each
-     extra player moves/dies/respawns, Suicide works, Match options "host only"; P2 leave/rejoin; PC B map change ->
-     extra players come back with names; swap roles: this PC hosts, Match options change map with bots -> both travel.
-     Keep both PCs' `UnrealTournament.log` + `UTSplit.log` if anything drops.
-   - [ ] **Online community server try** (your call, see Open questions): 2 local players on one community server;
-     note what the server does and keep both logs.
-2. **Render-thread timeout** (`work/m2/t2t3/run1-hang`, `work/m2/integration/run1-hang`, `run2/watchdog.txt`): compare
+1. **Austin, pad pass for 0.0.0.12 (about 45 min).** Launch with your shortcut (`-playoffline` or logged in), no other
+   switches. Keep `Saved\Logs\UTSplit.log` + `UnrealTournament.log` if anything is off.
+   - [ ] **UT4UU login once:** in UT4UU's login dialog select "rebelancap", press **Toggle Default** ("Is Default:" ->
+     true), sign in. Next launch should sign in by itself (an expired account still needs "Renew").
+   - [ ] **Main menu, Splitscreen page:** at UT's main menu press Start (also try Back+Start) on pad 0 -> a "Splitscreen"
+     panel in the middle of the screen. Tell us if UT's own menu covers it (our drawing is under UT's menus). B closes,
+     Start reopens; UT's menu must not react to that Start; the pad cursor stays off while the page is open.
+   - [ ] **Match options from there:** footer "Not in a game: they apply to the next one."; change map / game type /
+     Health etc., B back -> the "Start match" row shows the new map -> A -> that map with those options.
+   - [ ] **Quick match** from the page -> a random small map. **Profiles:** New profile... -> type a name -> listed;
+     Delete it again (or keep names for your friends: the join picker lists them).
+   - [ ] **Main-menu hint:** touch pad 1 at the main menu -> "Player 2: joins in the match (hold A when the game starts)".
+   - [ ] **In a match, pad 0:** Start alone -> "Player 1"; **Back+Start -> "Player 1" and UT's pause menu does NOT open**,
+     nobody is paused; Back alone still shows the scoreboard; keyboard Esc still opens UT's menu.
+   - [ ] **Pad 1 (P2):** Back+Start -> P2's menu at once; hold it 2 s -> "Keep holding..." then P2 leaves; hold A rejoins.
+   - [ ] **Start hint:** the first spawn of each pad player shows "Start: your menu | Back+Start: your menu ..." for 5 s.
+   - [ ] Carried over (not yet confirmed by you): look up/down + Invert, RB = next / LB = previous weapon, the pad cursor
+     in UT's lobby / map vote / "Play again" and its Alt-Tab safety, the new match-option rows and map groups, aim feel /
+     aim assist, LAN two-PC pass (0.0.0.11 list in git history `aa7c7a9:STATUS.md`).
+2. **Agent run of 0.0.0.12** when no other game runs: `python work\m5\mkrun.py run1`, then
+   `powershell -File work\m5\launch.ps1 -Run run1 -MaxMin 4` (and run2); evidence + `work/m5/SHOTS.txt`. Check first:
+   the page draws at the main menu (`overlay: main-menu draw path ... ready`, shot01 vs shot02 `showui`), no crash in the
+   viewport PostRender hook, `chord:` lines and `menus: UT AreMenusOpen(P1) = 0` after the chord, P2 leave after 2.6 s.
+   If UT's main menu covers the panel: hide UT's menu while ours is open (`UUTLocalPlayer::HideMenu`, then `ShowMenu`).
+3. **Render-thread timeout** (`work/m2/t2t3/run1-hang`, `work/m2/integration/run1-hang`, `run2/watchdog.txt`): compare
    plugin-free vs. installed runs of 20+ min, full process dump at a stall (watchdog + `rundll32 comsvcs.dll,MiniDump`).
    If Austin's passes never show it, treat it as an agent-launch artefact.
-3. Optional agent re-runs, only when Austin is away (no game running, desktop idle): (a) pad cursor with emit on
+4. Optional agent re-runs, only when Austin is away (no game running, desktop idle): (a) pad cursor with emit on
    (`-utsplit_cursor=log` removed; `utsplit.cursortest`, `utsplit.cursorbtn a` on a main-menu button, a click with the
    cursor parked outside the client rect -> "click skipped"); retry `-utsplit_cursor=post` if SendInput does not reach
    Slate. (b) LAN pair (`work/m3/lan/launch.ps1`) for the net.cpp review fixes. (c) a TDM match with Mercy Default, and
    a match started from UT's own menu after `disconnect` (extras vanilla).
-4. Tuning after Austin's pass: assist bubble/strengths, the "+" position, flick threshold, cursor speed.
+5. Tuning after Austin's pass: assist bubble/strengths, the "+" position, flick threshold, cursor speed.
 
 ## Open questions
 
@@ -107,9 +89,7 @@ seen since (M3, 0.0.0.10, 0.0.0.10-mo, 0.0.0.11 runs). Next steps 2.
 - ~~Join only with `-utsplit=1`?~~ answered: **on by default** since 0.0.0.8.
 - ~~Player 1 input default~~: **decided 2026-11-13: Gamepad.** A settings.txt without `settings_version "2"` saying
   "kbm" is migrated once. *Default: keep; a keyboard-only player switches back in Splitscreen settings.*
-- **Austin's settings.txt** says `p1_uses "kbm"` (rewritten 17:16 by an agent run, then restored from his 0.0.0.9
-  backup). It has no `settings_version`, so the migration switches it to pad on his next launch; the integration round
-  left it unchanged. *Default: nothing to do.*
+- ~~Austin's settings.txt~~: migrated to "Player 1 uses: Gamepad" on his 2026-12-02 launch (log).
 - **Pads in the background:** UT reads XInput pads even when not in front (a UT behind Sifu reacted to its input).
   *Default: stock UE behaviour; agent runs only while no other game runs.*
 - **Pad cursor input method:** SendInput absolute moves, foreground only; unverified that Slate reacts. *Default:
@@ -128,20 +108,23 @@ seen since (M3, 0.0.0.10, 0.0.0.10-mo, 0.0.0.11 runs). Next steps 2.
 - **LAN host player cap:** raised to at least 10. *Default: keep.*
 - **Online servers:** nothing changed for Epic/online/hub play; a community-server try is in Austin's list. *Default:
   LAN/listen only until Austin decides.*
+- **Join at the main menu** (pick players before the match): *Default: no* — reference §1.1 needs P1 in a game; the
+  main menu shows a hint instead.
+- **Auto-login by the plugin:** *Default: off / not built* — UT4UU's own "Toggle Default" covers it.
+- **Our main-menu panel vs. UT's Slate menu:** drawn into the game viewport, under UT's menus. *Default: keep; hide UT's
+  menu while ours is open only if Austin reports it covered.*
+- **Pads at the main menu with a kbm P1:** any pad opens player 1's page. *Default: keep.*
 - **Keep UT4UU installed?** *Default: keep* (we only call AreMenusOpen; UT4UU hooks it).
 - **Leave `Plugins\UTSplit` installed between rounds?** *Default: yes* (`scripts\install.ps1 -Uninstall` removes it).
 - **Map list size:** up to 63 maps per game type on the list page. *Default: leave it.*
 
 ## Live claims
 
-- `Plugins\UTSplit` = **0.0.0.11** from `main` (BUILD-INFO "built 2026-11-13 17:46:41 from commit 12b0fbf"; later
-  commits change docs / `work/` only).
-- Nothing running: no UT process, SteamVR or scheduled task of this round (`utsplit-m4int` deleted). Worktree
-  `build\wt-mo` removed; branch `m4-matchopts` kept (merged).
-- `Documents\UnrealTournament\Saved\UTSplit`: Austin's settings.txt and profiles\_guest.txt as before the run (hashes
-  equal; backup `work/m4/integration/austin-saved-backup/`, gitignored); matchsets empty; no matchopts.txt.
-- **Agent coordination rule:** only one agent may install or launch the game at a time (one Plugins dir, one Saved dir,
-  one UTSplit.log). The guard is the launchers' VERSION check (`work/m4/input/launch.ps1`,
-  `work/m4/integration/launch.ps1` refuse to launch unless the installed BUILD-INFO matches `VERSION`, and refuse while
-  any UE4-Win64-Shipping.exe runs). A branch agent must not install or launch while another agent's build is installed
-  or running, and never kills a UT process it did not start.
+- `Plugins\UTSplit` = **0.0.0.12** (BUILD-INFO "built 2026-12-02 17:34:54 from commit 403afbf"; later commits are
+  STATUS only).
+- Nothing running from this round: no UT process, no scheduled task (`utsplit-m5` never created), no SteamVR.
+  `totk.exe` (Austin's, `C:\Users\austi\dev\totk-coop\builds\0.0.0.8`) was running throughout; not touched.
+- `Documents\UnrealTournament\Saved\UTSplit` unchanged (settings.txt / profiles\_guest.txt hashes equal to the backup in
+  `work/m5/austin-saved-backup/`, gitignored).
+- **Agent coordination rule:** only one agent may install or launch the game at a time; the launchers'
+  VERSION check (`work/m5/launch.ps1`) refuses unless BUILD-INFO matches `VERSION` and while any UE4-Win64-Shipping.exe runs.
