@@ -2,13 +2,19 @@
 
 ## Current state
 
-**Build 0.0.0.19 on `main`, installed in `Plugins\UTSplit`** (BUILD-INFO "from commit a7503b5"). Round 7 fixes from
-Austin's 0.0.0.18 pad test, agent-verified with Slate-level synthetic input (`work/m7/SHOTS.txt`): (1) **pads 2-4 reach the
+**Build 0.0.0.19 on `main`, installed in `Plugins\UTSplit`** (BUILD-INFO "from commit a249315"). Round 7 answers
+Austin's 0.0.0.18 pad test, agent-verified with Slate-level synthetic input (`work/m7/SHOTS.txt`, runs 1-7): (1) **pads 2-4 reach the
 game in a match** (Slate users 1-3 get focus on the game viewport at match start / when players change; any dropped Slate
 pad event of ids 1-3 is refocused and resent), so the join hint, hold-A picker and the joined player's own input work
 through the same path UE's XInput reader uses; a `pads: census` log line at each match start (slot / player / VID:PID /
 Steam); (2) **aim assist reaches real fight distances** (range 3000 UU, bubble radius 100 UU, Standard x0.40 / follow 0.75)
-and `utsplit.aimlog 1` says why there is no target. Everything from 0.0.0.18 as before. Real pads are still not verified
+and `utsplit.aimlog 1` says why there is no target; (3) **Player 1 has a profile**: Guest "Player 1" by default on a pad
+(UT's own by default with keyboard+mouse), any named profile, or "UT's own (<UT name>)" = the old behaviour; the choice is a
+`p1` line in `profiles\_padlast.txt`, written only on a menu pick; `_p1.txt` is migrated once to `_p1guest.txt`; (4)
+**"Controls" is now "Player Settings"**, and a Guest/named P1 gets the full Player Settings + Buttons pages applied to P1's
+live PlayerInput only (UT's GameActions, FOV, name and auto-switch are put back around every UT profile save); (5) the
+aim-assist **" +" goes on the name** for every slot whose name is ours; the corner glyph stays only for P1 on "UT's own"
+or on a LAN client. Everything from 0.0.0.18 as before. Real pads are still not verified
 by an agent (agent windows are never in front; no hands on pads).
 
 **Known problems:** "GameThread timed out waiting for RenderThread" (M2 runs only); run3 of 0.0.0.16 hung right after
@@ -16,9 +22,28 @@ by an agent (agent windows are never in front; no hands on pads).
 
 ## Last round
 
-2026-12-02 (6), **0.0.0.19** (code baea135, f6d6fd2, 40565f3; runs/SHOTS a7503b5; this STATUS), from Austin's 0.0.0.18 test
-(logs `work/m7/austin-test-0.0.0.18/`): P2 could not join and no join hint showed (zero `input: pad 1` lines); aim assist
-Standard did nothing.
+2026-12-02/03 (6), **0.0.0.19**, two parallel executors merged in c0ee33f, integration runs 5-7 to a249315. From Austin's
+0.0.0.18 test (logs `work/m7/austin-test-0.0.0.18/`): P2 could not join and no join hint showed (zero `input: pad 1`
+lines); aim assist Standard did nothing; P1's Profile/Controls rows said "UT's own"; "Controls" should read "Player
+Settings"; the "+" belongs on the name (Q3e).
+
+- **Branch B (worktree, b7ba156..30cd075):** P1 profile (profiles.cpp `AssignP1`/`WatchP1`/`VerifyP1`/`P1SaveSwap`,
+  `UTS_PROFILE_UT`), P1 live binds (controls.cpp `ApplyP1`: table written into UT's GameActions for the one
+  `ApplyInputSettings` call, then the 20 original FKeys put back; `LiveSig` re-applies when UT rebuilds the mappings;
+  `Controls_P1Restore`), names for slot 1 (UTSplit.cpp `gNames[0]`, `SetP1Name`, `HookGetNickname` id 0, never on a LAN
+  client), overlay rows ("Player Settings", "Profile: <name>", picker row "UT's own (<name>)", main page "Player 1
+  profile"), glyph only when `!UTSplit_SlotNameOurs`. DESIGN §3.6, §5, §9.
+- **Sonnet review** (c5d2a21..c0ee33f): no crash / merge fallout; 4 small items fixed in integration (ae83269 name
+  cache, 5cbe8ac mark not recorded without a PlayerState, ad603ed default Guest only for a pad P1, bbf3a3a `gWatch[1].LP`
+  validated against `GetFirstGamePlayer`).
+- **Integration bug (7a7b2b1):** `UUTLocalPlayer::SaveProfileSettings` does `PlayerName = GetNickname()`; run5 wrote
+  "Player 1 +" into `user_profile_2.local`. Now GetNickname returns UT's own name during P1's Save/SaveLocal (run6: the
+  saved file keeps "rebelancap", 6 bytes differ = timestamp). New driver `utsplit.p1save`. Also `work/m7/launch.ps1`
+  trigger moved to 2099 (the 23:59 trigger started a second copy of run5 at midnight; killed, ours).
+- Runs 5-7 (`work/m7/SHOTS.txt`): migration line, "player 1 plays as Guest", P1 menu/Player Settings/Buttons shots, FOV 90
+  applied, rebind Jump A->Y live only, switch to "UT's own (rebelancap)" and back, "Player 1 +" with no glyph vs glyph on
+  UT's own, P2 "Player 2 +", census, Slate focus, P2 join via Slate, 5.5 min no fatal; run7 `-utsplit_p1=kbm` defaults to
+  UT's own. Not verified: a save from UT's own Esc settings dialog (driver used the same exported function), real pads.
 
 - **Join root cause:** in a match a pad reaches `UGameViewportClient::InputKey` only through Slate:
   `FSlateApplication::OnControllerButtonPressed(key, id)` routes to the focus path of Slate *user* `id`; UT only puts user 0
@@ -93,7 +118,12 @@ must start without P1 pressing Enter.
      Start opens the "Player 2" menu, Back+Start held 2 s leaves.
    - [ ] If pad B does nothing: send the logs. Look for `pads: census (match start)` (how many slots, VID 28DE = Steam's
      virtual pad) and `slate: pad 1 ...` lines.
-   - [ ] **Aim assist:** P1 Controls -> Aim assist Standard (green "+" top right of your view). Fight bots at normal range
+   - [ ] **Player 1 profile:** your in-game name is "Player 1" (or "Player 1 +": your assist is Standard); Start menu shows
+     "Player Settings" (full page: crouch, FOV, auto switch, deadzones, Button bindings) and "Profile: Player 1". Profile ->
+     Switch -> "UT's own (rebelancap)" brings back your Epic name, binds and FOV; Guest comes back the same way.
+   - [ ] After a session played as Guest, UT's own menus still show "rebelancap" (and next launch). Optional: change a UT
+     setting from Esc while Guest; the name must still be rebelancap next launch.
+   - [ ] **Aim assist:** P1 Player Settings -> Aim assist Standard ("+" after your name, no corner glyph). Fight bots at normal range
      with small right-stick movements: the view should slow over an enemy and drag along with a strafing enemy. Too strong /
      too weak? Say which. Optional: console `utsplit.aimlog 1` logs the assist per frame and "no target: <why>"
      (`utsplit.aimlog 0` turns it off; it is chatty).
@@ -185,12 +215,11 @@ must start without P1 pressing Enter.
 
 ## Live claims
 
-- `Plugins\UTSplit` = **0.0.0.19** (BUILD-INFO "from commit a7503b5"; later commits are STATUS only).
-- Nothing running: run1-run4 instances stopped by `work/m7/launch.ps1` (ours only); scheduled task `utsplit-m7` deleted
-  (query: not found); no SteamVR.
-- `Documents\UnrealTournament\Saved\UTSplit` = Austin's files: settings.txt, profiles/_guest.txt, profiles/_p1.txt,
-  matchopts.txt hash-equal to `work/m7/austin-saved-backup/` (restored after the runs). `Saved\Logs` are from run3 (copies in
-  `work/m7/run3/`, gitignored); Austin's 0.0.0.18 logs are in `work/m7/austin-test-0.0.0.18/`.
-- Another agent works in a separate worktree (overlay / profiles / Controls naming); it adds its own 0.0.0.19 CHANGELOG lines.
+- `Plugins\UTSplit` = **0.0.0.19** (BUILD-INFO "from commit a249315" = HEAD code; later commits are STATUS only).
+- Nothing running: all `work/m7` instances stopped (ours only); scheduled task `utsplit-m7` deleted (query: not found).
+- `Documents\UnrealTournament\Saved\UTSplit` and `user_profile_2.local` / `Config` = Austin's files, byte-equal to
+  `work/m7/austin-saved-backup-int/` (no `_p1guest.txt` / `_padlast.txt` left: the migration happens on his first
+  launch). `Saved\Logs` are from run7; Austin's 0.0.0.18 logs are in `work/m7/austin-test-0.0.0.18/`.
+- Worktree branch `worktree-agent-aa028a21e7999641d` merged (c0ee33f); worktree and branch removed.
 - **Agent coordination rule:** only one agent may install or launch the game at a time; `work/m7/launch.ps1` refuses
   unless BUILD-INFO matches `VERSION` and while any UE4-Win64-Shipping.exe runs.
