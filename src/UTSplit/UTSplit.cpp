@@ -161,7 +161,8 @@ static int gAutoStart = -1;      // -utsplit_start=1: close the pre-match menu (
 static ULONGLONG gCountMs = 0;   // 0.0.0.17: countdown start (first frame of this world with a game state and the match not in progress)
 static int gCountLeft = -1;      // last whole second shown
 static bool gCountDone = false;  // countdown over (or immediate): ready-up allowed
-static wchar_t gNames[4][64];    // [1..3] names for ControllerId 1..3 (-utsplit_names=a,b,c): shown name = base + marker
+static wchar_t gNames[4][64];    // [1..3] names for ControllerId 1..3 (-utsplit_names=a,b,c): shown name = base + marker;
+                                 // 0.0.0.19: [0] = Player 1 on a Guest / named profile (standalone / listen host), "" = UT's own
 static wchar_t gBaseNames[4][64];// M3: the name without the aim-assist marker
 static bool    gNameMark[4];     // M3: " +" while that player's aim assist is on
 static const wchar_t* gEnableSource = L"default (installed = on)";
@@ -199,7 +200,7 @@ static ULONGLONG gWorldMs = 0;       // when the current world appeared
 static int       gNumCmds = 0;
 
 // PlayerState -> forced name (extra local players only)
-struct FNameFix { void* PS; int Slot; };
+struct FNameFix { void* PS; int Slot; };   // Slot = gNames index (0 = Player 1, 0.0.0.19; 1..3 = P2..P4)
 static FNameFix  gNameFix[8];
 static bool      gInNameFix = false;
 
@@ -325,6 +326,12 @@ static void ApplyPadMode(const wchar_t* When)
 static FString* HookGetNickname(const void* This, FString* Ret)
 {
     int Id = (gWantPlayers >= 1 && pGetControllerId) ? pGetControllerId((void*)This) : 0;
+    // 0.0.0.19: Player 1 (ControllerId 0) on a Guest / named profile logs in with that name (never on a LAN client)
+    if (gWantPlayers >= 1 && pGetControllerId && Id == 0 && gNames[0][0] && !Net_IsClient())
+    {
+        SetFString(*Ret, gNames[0]);
+        return Ret;
+    }
     int Slot = Id >= 1 ? Players_SlotForControllerId(Id) : 0;   // M1: name by slot ("Player N"), not by ControllerId
     int Ni = (Slot >= 2 && Slot <= 4) ? Slot - 1 : Id;
     if (Id >= 1 && Ni >= 1 && Ni <= 3 && gNames[Ni][0])
@@ -359,11 +366,13 @@ static void HookSetPlayerName(void* PS, const FString* Name)
     pOrigSetPlayerName(PS, Name);
     if (gWantPlayers < 1 || gInNameFix || !Name) return;
     const wchar_t* N = FStr(*Name);
-    int Slot = 0;
+    int Slot = -1;   // gNames index, -1 = not one of ours
     // URL options lose spaces ("Player 2" arrives as "Player2"): compare without spaces.
-    for (int i = 1; i <= 3; ++i) if (gNames[i][0] && SameIgnoringSpaces(gNames[i], N)) Slot = i;
+    // 0.0.0.19: [0] (Player 1) only for P1's own PlayerState: a LAN guest may well be called "Player 1" too.
+    for (int i = 0; i <= 3; ++i)
+        if (gNames[i][0] && SameIgnoringSpaces(gNames[i], N) && (i > 0 || PS == Profiles_SlotPS(1))) Slot = i;
     int Idx = NameFixFind(PS);
-    if (Slot)
+    if (Slot >= 0)
     {
         if (Idx < 0) Idx = NameFixFind(nullptr);
         if (Idx >= 0) { gNameFix[Idx].PS = PS; gNameFix[Idx].Slot = Slot; }
@@ -372,8 +381,8 @@ static void HookSetPlayerName(void* PS, const FString* Name)
     {
         gNameFix[Idx].PS = nullptr;   // renamed explicitly to something else: stop forcing
     }
-    Log(L"SetPlayerName(PS=%p, \"%s\")%s", PS, N, Slot ? L" [local extra player]" : L"");
-    if (Slot && wcscmp(gNames[Slot], N) != 0)
+    Log(L"SetPlayerName(PS=%p, \"%s\")%s", PS, N, Slot > 0 ? L" [local extra player]" : Slot == 0 ? L" [player 1 profile]" : L"");
+    if (Slot >= 0 && wcscmp(gNames[Slot], N) != 0)
     {
         FString Tmp = { gNames[Slot], (int32_t)wcslen(gNames[Slot]) + 1, (int32_t)wcslen(gNames[Slot]) + 1 };
         gInNameFix = true;
@@ -391,6 +400,7 @@ static FString* HookValidatePlayerName(void* PS, FString* Ret)
     int Idx = gWantPlayers >= 1 ? NameFixFind(PS) : -1;
     if (Idx < 0 || gInNameFix) return Ret;
     const wchar_t* Want = gNames[gNameFix[Idx].Slot];
+    if (!Want[0]) { gNameFix[Idx].PS = nullptr; return Ret; }   // 0.0.0.19: Player 1 went back to UT's own name
     if (wcscmp(FStr(*Ret), Want) != 0)
     {
         Log(L"ValidatePlayerName(PS=%p) gave \"%s\"; restoring \"%s\"", PS, FStr(*Ret), Want);
@@ -681,7 +691,9 @@ static void HookTick(void* This, float DeltaTime)
     MatchOpts_Tick(GI, World);       // M2: deferred match-options apply (one travel)
     if (gWantPlayers < 1) return;
     Cursor_Tick(World, DeltaTime);   // 0.0.0.10: P1's pad cursor + clicks in UT's own menus (foreground window only)
-    Controls_P1Tick();               // 0.0.0.10: P1 on a pad gets RB = next weapon, LB = previous
+    Controls_P1Tick();               // 0.0.0.10: P1 on a pad gets RB = next weapon, LB = previous; 0.0.0.19: P1's profile applied
+    // 0.0.0.19: Player 1's aim-assist " +" goes on the name when we own that name (else overlay.cpp draws the corner glyph)
+    if (gUTSplitAssistMark) UTSplit_SetSlotMark(1, gUTSplitAssistMark(1) != 0 && UTSplit_SlotNameOurs(1), Profiles_SlotPS(1));
 
     void* LP0 = pGetFirstGamePlayer(GI);
     if (!LP0) return;
@@ -819,16 +831,73 @@ static void ComposeName(int i)
     _snwprintf_s(gNames[i], _countof(gNames[i]), _TRUNCATE, gNameMark[i] ? L"%.18s +" : L"%.20s", gBaseNames[i]);   // UT clamps names at 20: base cut to 18 when " +" is appended
 }
 
+// 0.0.0.19: UT's own name for Player 1 = the original UUTLocalPlayer::GetNickname (Epic login / UT profile), cached 0.5 s.
+const wchar_t* UTSplit_P1UTName()
+{
+    static wchar_t Cache[64];
+    static ULONGLONG CacheMs = 0;
+    ULONGLONG Now = GetTickCount64();
+    if (Cache[0] && Now - CacheMs < 500) return Cache;
+    CacheMs = Now;
+    void* GI = (gViewportClient && pVPGetGameInstance) ? pVPGetGameInstance(gViewportClient) : nullptr;
+    void* LP0 = (GI && pGetFirstGamePlayer) ? pGetFirstGamePlayer(GI) : nullptr;
+    if (!LP0 || !pOrigGetNickname) return Cache;
+    FString R = {};
+    pOrigGetNickname(LP0, &R);
+    _snwprintf_s(Cache, _countof(Cache), _TRUNCATE, L"%.20s", FStr(R));
+    FreeFString(R);
+    return Cache;
+}
+
+// Whose shown name we set: P2..P4 always; Player 1 only on a Guest / named profile and not on a LAN client.
+bool UTSplit_SlotNameOurs(int Slot)
+{
+    if (Slot >= 2 && Slot <= 4) return true;
+    return Slot == 1 && gBaseNames[0][0] && !Net_IsClient();
+}
+
 void UTSplit_SetSlotMark(int Slot, bool On, void* PlayerState)
 {
-    if (Slot < 2 || Slot > 4 || gNameMark[Slot - 1] == On) return;
+    if (Slot < 1 || Slot > 4 || gNameMark[Slot - 1] == On) return;
+    if (Slot == 1 && On && !UTSplit_SlotNameOurs(1)) return;   // UT's own / LAN client: the overlay draws the corner "+" instead
     gNameMark[Slot - 1] = On;
     Log(L"name: P%d aim assist marker %s", Slot, On ? L"on (\" +\")" : L"off");
+    if (Slot == 1 && !gBaseNames[0][0]) return;
     UTSplit_SetSlotName(Slot, gBaseNames[Slot - 1], PlayerState);
+}
+
+// 0.0.0.19: Player 1. Name null/"" (UT's own) or a LAN client (the server owns P1's name): the name goes back to UT.
+static void SetP1Name(const wchar_t* Name, void* PlayerState)
+{
+    if (!Name || !Name[0] || Net_IsClient())
+    {
+        if (!gBaseNames[0][0]) return;
+        gBaseNames[0][0] = 0; gNames[0][0] = 0; gNameMark[0] = false;
+        for (FNameFix& F : gNameFix) if (F.PS && F.Slot == 0) F.PS = nullptr;
+        const wchar_t* UT = UTSplit_P1UTName();
+        Log(L"name: P1 back to UT's own name \"%s\"%s", UT, Net_IsClient() ? L" (LAN client: the server owns it)" : L"");
+        if (PlayerState && UT[0] && !Net_IsClient())
+        {
+            FString Tmp = { (wchar_t*)UT, (int32_t)wcslen(UT) + 1, (int32_t)wcslen(UT) + 1 };
+            HookSetPlayerName(PlayerState, &Tmp);
+        }
+        return;
+    }
+    wchar_t Old[64];
+    wcscpy_s(Old, gNames[0]);
+    if (Name != gBaseNames[0]) _snwprintf_s(gBaseNames[0], _countof(gBaseNames[0]), _TRUNCATE, L"%.20s", Name);
+    ComposeName(0);
+    if (wcscmp(Old, gNames[0]) != 0) Log(L"name: P1 \"%s\" -> \"%s\"", Old[0] ? Old : L"(UT's own)", gNames[0]);
+    if (PlayerState)
+    {
+        FString Tmp = { gNames[0], (int32_t)wcslen(gNames[0]) + 1, (int32_t)wcslen(gNames[0]) + 1 };
+        HookSetPlayerName(PlayerState, &Tmp);
+    }
 }
 
 void UTSplit_SetSlotName(int Slot, const wchar_t* Name, void* PlayerState)
 {
+    if (Slot == 1) { SetP1Name(Name, PlayerState); return; }
     if (Slot < 2 || Slot > 4 || !Name || !Name[0]) return;
     wchar_t Old[64];
     wcscpy_s(Old, gNames[Slot - 1]);

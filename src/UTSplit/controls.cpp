@@ -89,8 +89,10 @@ ULONGLONG gP1CheckMs = 0; void* gP1SwapPI = nullptr; int gP1SwapLogged = -1;
 bool   gDefOk = false;
 bool   gActPresent[UTS_BIND_ACTIONS];
 
-struct FApplied { void* PI; void* Obj; uint32_t Hash; void* DzPI; float Dz; };
+struct FApplied { void* PI; void* Obj; uint32_t Hash; void* DzPI; float Dz; uint32_t Live; };   // Live: P1 only (0.0.0.19)
 FApplied gApplied[UTS_MAX_SLOTS + 1];
+// 0.0.0.19: Player 1's own stick deadzones (UT's, per PlayerInput) before we first changed them, for "UT's own" again
+void* gP1BaseDzPI = nullptr; float gP1BaseDz[4]; bool gP1BaseDzHave[4];
 
 int  gCapture[UTS_MAX_SLOTS + 1];     // action being captured on the Buttons page, -1 none
 bool gCaptureGuest[UTS_MAX_SLOTS + 1];
@@ -299,7 +301,12 @@ void ShownTable(int Slot, bool Guest, int8_t* T)
     const FUTSProfile* D = Guest ? Profiles_GuestDefaults() : Profiles_SlotData(Slot);
     if (D->HasBinds) { memcpy(T, D->Bind, UTS_BIND_ACTIONS); return; }
     void* Obj = Guest ? nullptr : ProfileObjOf(Profiles_SlotLP(Slot));
-    if (Obj && ResolveLayout()) { ReadTable(Obj, T); return; }
+    if (Obj && ResolveLayout())
+    {
+        ReadTable(Obj, T);
+        if (Slot == 1) SwapShoulders(T);   // 0.0.0.19: P1's GameActions stay UT's; the live table is UT's with RB next / LB previous
+        return;
+    }
     if (gDefOk) { memcpy(T, gDefBind, UTS_BIND_ACTIONS); return; }
     for (int a = 0; a < UTS_BIND_ACTIONS; ++a) T[a] = -1;
 }
@@ -339,7 +346,8 @@ void LogTables(const wchar_t* Why)
     {
         int8_t B[UTS_BIND_ACTIONS]; ReadTable(Obj1, B); TableText(B, T, _countof(T));
         LiveWeapons(P1LP(), W, _countof(W));
-        UTSplit_Log(L"controls: [%s] P1 GameActions (obj %p, UT's own, not touched): %s; P1 live pad mappings:%s", Why, Obj1, T, W);
+        UTSplit_Log(L"controls: [%s] P1 GameActions (obj %p, UT's own, never saved with ours): %s; P1 live pad mappings:%s; P1 plays as %s", Why,
+                    Obj1, T, W, Profiles_SlotUTOwn(1) ? L"UT's own" : Profiles_SlotName(1));
     }
     for (int s = 2; s <= UTS_MAX_SLOTS; ++s)
     {
@@ -361,10 +369,10 @@ bool IsGuestPage(int Page) { return Page == UTS_PAGE_CONTROLS_GUEST || Page == U
 void BuildControls(int Slot, bool Guest, FUTSExtPage& O)
 {
     FUTSProfile* D = EditData(Slot, Guest);
-    if (Guest) _snwprintf_s(O.Title, _countof(O.Title), _TRUNCATE, L"Guest defaults - Controls");
-    else _snwprintf_s(O.Title, _countof(O.Title), _TRUNCATE, L"Player %d - Controls", Slot);
+    if (Guest) _snwprintf_s(O.Title, _countof(O.Title), _TRUNCATE, L"Guest defaults - Player Settings");
+    else _snwprintf_s(O.Title, _countof(O.Title), _TRUNCATE, L"Player %d - Player Settings", Slot);
     if (Guest) UTSplit_ExtAdd(O, UTS_EXT_TEXT, 0, L"New Guests and new profiles start from these.");
-    const bool P1 = !Guest && Slot == 1;   // player 1 on a pad: aim rows only (the rest is UT's own, Esc menu)
+    const bool P1 = !Guest && Slot == 1 && Profiles_SlotUTOwn(1);   // P1 on "UT's own": aim rows only (the rest is UT's, Esc menu)
     gUiZoom[Slot] = D->ZoomSens * 100.f; gUiDzIn[Slot] = D->DeadZone * 100.f; gUiDzOut[Slot] = D->DeadZoneOuter * 100.f;
     FUTSExtRow* R = &UTSplit_ExtAdd(O, UTS_EXT_SLIDER, CA_Field, L"Look speed horizontal", L"Turn speed at full right stick, degrees per second.");
     R->SliderVal = &D->YawSpeed; R->Min = 60.f; R->Max = 900.f; R->Step = 20.f; R->Fmt = L"%.0f";
@@ -407,7 +415,8 @@ void BuildControls(int Slot, bool Guest, FUTSExtPage& O)
     if (P1)
     {
         UTSplit_ExtAdd(O, UTS_EXT_DISABLED, 0, L"Crouch, field of view, buttons", nullptr, L"UT's own (Esc menu)");
-        UTSplit_ExtAdd(O, UTS_EXT_ACTION, CA_ResetCtl, L"Reset controls to defaults", L"Look speeds, curve, boost, zoom, deadzones, aim assist.");
+        UTSplit_ExtAdd(O, UTS_EXT_TEXT, 0, L"Pick Guest or a profile (Profile > Switch) for all of them.");
+        UTSplit_ExtAdd(O, UTS_EXT_ACTION, CA_ResetCtl, L"Reset player settings to defaults", L"Look speeds, curve, boost, zoom, deadzones, aim assist.");
         return;
     }
     R = &UTSplit_ExtAdd(O, UTS_EXT_CHOICE, CA_Field, L"Crouch", L"Toggle: press to crouch, press again to stand.");
@@ -417,7 +426,7 @@ void BuildControls(int Slot, bool Guest, FUTSExtPage& O)
     R = &UTSplit_ExtAdd(O, UTS_EXT_CHOICE, CA_Field, L"Auto weapon switch", L"Switch to a better weapon when you pick it up.");
     R->Choices = kOffOn; R->NumChoices = 2; R->ChoiceVal = &D->AutoSwitch;
     UTSplit_ExtAdd(O, UTS_EXT_SUBMENU, CA_Buttons, L"Button bindings", L"Which pad button does what.");
-    UTSplit_ExtAdd(O, UTS_EXT_ACTION, CA_ResetCtl, L"Reset controls to defaults", L"Look, aim, deadzones, crouch, field of view, auto switch.");
+    UTSplit_ExtAdd(O, UTS_EXT_ACTION, CA_ResetCtl, L"Reset player settings to defaults", L"Look, aim, deadzones, crouch, field of view, auto switch.");
 }
 
 void BuildButtons(int Slot, bool Guest, FUTSExtPage& O)
@@ -459,11 +468,11 @@ void PageAction(int Slot, int Page, int RowId)
     {
     case CA_Buttons: UTSplit_OverlayPush(Slot, Guest ? UTS_PAGE_BUTTONS_GUEST : UTS_PAGE_BUTTONS, 1); break;
     case CA_ResetCtl:
-        if (Guest || Slot != 1) { D->CrouchToggle = 0; D->Fov = 100.f; D->AutoSwitch = 1; }
+        if (Guest || !Profiles_SlotUTOwn(Slot)) { D->CrouchToggle = 0; D->Fov = 100.f; D->AutoSwitch = 1; }
         D->LookSens = 1.f; D->InvertLook = 0; D->DeadZone = 0.15f; Controls_AimDefaults(*D);
         UTSplit_Log(L"controls: %s%d controls reset to defaults", Guest ? L"guest defaults (by P" : L"P", Slot);
         Commit(Slot, Guest);
-        UTSplit_Note(Slot, L"Controls reset to defaults", 3.f);
+        UTSplit_Note(Slot, L"Player settings reset to defaults", 3.f);
         break;
     case CA_Bind:
         gCapture[Slot] = Arg; gCaptureGuest[Slot] = Guest;
@@ -697,9 +706,122 @@ void Controls_SaveText(const FUTSProfile& P, wchar_t* Out, size_t Count)
     }
 }
 
+namespace
+{
+// Signature of the pad mappings of our actions in a PlayerInput (name + key, in order): lets the 1 Hz check see that UT
+// rebuilt P1's mappings from its own GameActions (ApplyAllSettings, its settings menu) without re-applying every second.
+uint32_t LiveSig(void* PI)
+{
+    FArray* AM = (FArray*)((uint8_t*)PI + OFF_UPlayerInput_ActionMappings);
+    if (!AM->Data || AM->Num <= 0 || AM->Num > 4096 || AM->Max < AM->Num) return 0;
+    uint32_t H = 2166136261u;
+    auto Mix = [&](uint32_t V) { H = (H ^ V) * 16777619u; };
+    for (int i = 0; i < AM->Num; ++i)
+    {
+        uint8_t* E = AM->Data + (size_t)i * gAkmStride;
+        int K = PadKeyOf(*(uint64_t*)(E + oActKey));
+        if (K < 0) continue;
+        uint64_t Nm = *(uint64_t*)(E + oActName);
+        Mix((uint32_t)Nm); Mix((uint32_t)(Nm >> 32)); Mix((uint32_t)K);
+    }
+    Mix((uint32_t)AM->Num);
+    return H;
+}
+
+void P1BaseDz(void* PI)
+{
+    if (PI == gP1BaseDzPI) return;
+    gP1BaseDzPI = PI;
+    for (int i = 0; i < 4; ++i)
+    {
+        FInputAxisProperties P = {};
+        FKeyAbi K = { gAxisName[i], nullptr, nullptr };
+        gP1BaseDzHave[i] = gAxisName[i] && pGetAxis(PI, &K, &P);
+        gP1BaseDz[i] = P.DeadZone;
+    }
+}
+
+// 0.0.0.19: Player 1 on a Guest / named profile. Obj is UT's REAL profile (UT saves it), so the pad table goes into its
+// GameActions only for the one ApplyInputSettings call that rebuilds P1's PlayerInput, and the original FKey bytes (name +
+// details pointer) are put back right after (looked up again by action tag, in case the call reallocated the array).
+// Crouch toggle and the deadzone are PlayerInput state only. Re-applied when the PI / object / table changes or when UT
+// rebuilt the mappings itself (LiveSig).
+void ApplyP1(void* LP, void* Obj, void* PC, void* PI, const wchar_t* Why)
+{
+    if (!Obj || !ResolveLayout()) return;
+    LoadDefaults(Obj);
+    FUTSProfile* D = Profiles_SlotData(1);
+    FApplied& A = gApplied[1];
+    int8_t Want[UTS_BIND_ACTIONS];
+    bool Swapped = false;
+    if (D->HasBinds) memcpy(Want, D->Bind, UTS_BIND_ACTIONS);
+    else { ReadTable(Obj, Want); Swapped = SwapShoulders(Want); }
+    uint32_t H = TableHash(D);
+    for (int a = 0; a < kNumActs; ++a) H = (H ^ (uint32_t)(uint8_t)Want[a]) * 16777619u;
+    if (A.PI != PI || A.Obj != Obj || A.Hash != H || LiveSig(PI) != A.Live)
+    {
+        P1BaseDz(PI);
+        FKeyAbi Saved[UTS_BIND_ACTIONS]; bool Have[UTS_BIND_ACTIONS];
+        for (int a = 0; a < kNumActs; ++a)
+        {
+            uint8_t* E = FindAction(Obj, a);
+            Have[a] = E != nullptr;
+            if (E) memcpy(&Saved[a], E + oPadKey, sizeof(FKeyAbi));
+        }
+        WriteTable(Obj, Want);
+        int Back = RenameCrouch(PI, gNameToggleCrouch, gNameCrouch);
+        pApplyInput(Obj, LP);   // rebuilds P1's PlayerInput from the table above
+        int Restored = 0;
+        for (int a = 0; a < kNumActs; ++a)
+            if (uint8_t* E = Have[a] ? FindAction(Obj, a) : nullptr) { memcpy(E + oPadKey, &Saved[a], sizeof(FKeyAbi)); ++Restored; }
+        int Tog = 0;
+        if (D->CrouchToggle) { Tog = RenameCrouch(PI, gNameCrouch, gNameToggleCrouch); pRebuild(PI, false); }
+        A.PI = PI; A.Obj = Obj; A.Hash = H; A.Live = LiveSig(PI);
+        A.DzPI = nullptr;   // ApplyInputSettings may have rewritten the axis config: deadzone again below
+        wchar_t Txt[1024], W[256]; TableText(Want, Txt, _countof(Txt)); LiveWeapons(LP, W, _countof(W));
+        UTSplit_Log(L"controls: P1 applied (%s): live mappings only (ApplyInputSettings with the table, then UT's %d GameActions keys put "
+                    L"back) -> PC %p PlayerInput %p; %s table; crouch %s (%d -> ToggleCrouch, %d restored); table: %s; live:%s", Why, Restored,
+                    PC, PI, D->HasBinds ? L"profile" : Swapped ? L"default (UT's, shoulders swapped: RB next)" : L"UT's (kept)",
+                    D->CrouchToggle ? L"toggle" : L"hold", Tog, Back, Txt, W);
+    }
+    if (A.DzPI != PI || fabsf(A.Dz - D->DeadZone) > 1e-4f)
+    {
+        P1BaseDz(PI);
+        SetDeadZone(PI, D->DeadZone);
+        A.DzPI = PI; A.Dz = D->DeadZone;
+        UTSplit_Log(L"controls: P1 deadzone %.2f on both sticks (PlayerInput %p; UT's own was %.2f)", D->DeadZone, PI, gP1BaseDz[0]);
+    }
+}
+} // namespace
+
+// 0.0.0.19: Player 1 back on "UT's own": UT's GameActions (never changed) rebuild P1's PlayerInput, UT's deadzones back.
+void Controls_P1Restore(void* LP, void* Obj, void* PC, void* PI)
+{
+    gApplied[1] = FApplied{};
+    gP1SwapPI = nullptr; gP1SwapLogged = -1; gP1CheckMs = 0;   // the shoulder check runs again at once
+    if (!gReady || !LP || !PI || !ResolveLayout()) return;
+    int Back = RenameCrouch(PI, gNameToggleCrouch, gNameCrouch);
+    if (Obj) pApplyInput(Obj, LP);
+    if (PI == gP1BaseDzPI)
+        for (int i = 0; i < 4; ++i)
+        {
+            if (!gP1BaseDzHave[i]) continue;
+            FInputAxisProperties P = {};
+            FKeyAbi K = { gAxisName[i], nullptr, nullptr };
+            if (!pGetAxis(PI, &K, &P)) continue;
+            P.DeadZone = gP1BaseDz[i];
+            FKeyAbi K2 = { gAxisName[i], nullptr, nullptr };
+            pSetAxis(PI, &K2, &P);
+        }
+    UTSplit_Log(L"controls: P1 back to UT's own binds (ApplyInputSettings with UT's GameActions, %d ToggleCrouch restored) and deadzone "
+                L"%.2f; PC %p PlayerInput %p", Back, gP1BaseDz[0], PC, PI);
+    gP1BaseDzPI = nullptr;
+}
+
 void Controls_Apply(int Slot, void* LP, void* Obj, void* PC, void* PI, const wchar_t* Why)
 {
-    if (!gReady || Slot < 2 || Slot > UTS_MAX_SLOTS || !LP || !PC || !PI) return;
+    if (!gReady || Slot < 1 || Slot > UTS_MAX_SLOTS || !LP || !PC || !PI) return;
+    if (Slot == 1) { if (!Profiles_SlotUTOwn(1)) ApplyP1(LP, Obj, PC, PI, Why); return; }
     if (Obj) LoadDefaults(Obj);
     FUTSProfile* D = Profiles_SlotData(Slot);
     FApplied& A = gApplied[Slot];
@@ -746,6 +868,9 @@ void Controls_Apply(int Slot, void* LP, void* Obj, void* PC, void* PI, const wch
 void Controls_P1Tick()
 {
     if (!gReady || !ResolveLayout() || oPCInput <= 0 || !gNameNextWeapon || !gNamePrevWeapon) return;
+    // 0.0.0.19: Player 1's profile (Guest / named / UT's own): applied and re-checked by profiles.cpp (every frame, cheap)
+    if (void* LP1 = P1LP()) Profiles_Watch(1, LP1, LP1, false);
+    if (!Profiles_SlotUTOwn(1)) return;   // Guest / named: the whole pad table (with its shoulders) is ApplyP1's
     ULONGLONG Now = GetTickCount64();
     if (Now - gP1CheckMs < 1000) return;
     gP1CheckMs = Now;

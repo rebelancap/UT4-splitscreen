@@ -2,6 +2,12 @@
 // See profiles.h and docs/DESIGN.md §3. Header-free: UE pieces by decorated export; object fields by UE reflection
 // (UStruct::FindPropertyByName + UProperty::GetOffset_ForInternal), so no hard-coded member offsets except
 // UObjectBase::ClassPrivate (+0x10) and UPlayer::PlayerController (+0x30, S1).
+//
+// 0.0.0.19 Player 1: Guest (default) / named profile / UT's own. P1's CurrentProfileSettings is UT's real profile, which UT
+// saves to user_profile_2.local: for P1 we write only live state (PC ConfigDefaultFOV + camera DefaultFOV, PlayerInput
+// mappings and axis deadzones, the PlayerState name) and bAutoWeaponSwitch on the profile object, which the save guards put
+// back to UT's own value around every P1 save. Never PlayerFOV, PlayerName or GameActions (controls.cpp writes GameActions
+// only for the duration of one ApplyInputSettings call and restores them).
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -28,6 +34,11 @@ static FUTSProfile gProf[UTS_MAX_PROFILES];
 static int         gNumProf = 0;
 static FUTSProfile gGuest;
 static wchar_t     gPadLast[8][UTS_NAME_MAX + 1];   // XInput slot -> key ("" = none / Guest)
+// 0.0.0.19 Player 1: gSlotP[1].Guest = P1's Guest settings (kept in _p1guest.txt, not reset like other Guests);
+// gP1Own = the aim rows used with "UT's own" (_p1.txt, as before); gP1Choice = `p1` line of _padlast.txt.
+static FUTSProfile gP1Own;
+static bool        gP1UT = false;
+static wchar_t     gP1Choice[UTS_NAME_MAX + 1] = L"guest";   // "guest" | "ut" | profile key
 
 struct FSlotProf { bool Assigned; int Index; FUTSProfile Guest; wchar_t GuestName[16]; };
 static FSlotProf gSlotP[UTS_MAX_SLOTS + 1];
@@ -221,6 +232,8 @@ static void LoadPadLast()
         int Pad = -1; wchar_t Key[64] = L"";
         if (swscanf_s(L, L"pad \"%d\" \"%63[^\"]\"", &Pad, Key, (unsigned)_countof(Key)) == 2 && Pad >= 0 && Pad < 8)
             wcsncpy_s(gPadLast[Pad], Key, _TRUNCATE);
+        else if (swscanf_s(L, L"p1 \"%63[^\"]\"", Key, (unsigned)_countof(Key)) == 1 && Key[0])   // 0.0.0.19
+            wcsncpy_s(gP1Choice, Key, _TRUNCATE);
     }
 }
 
@@ -235,7 +248,41 @@ static void SavePadLast()
             _snwprintf_s(L, _countof(L), _TRUNCATE, L"pad \"%d\" \"%s\"\r\n", p, gPadLast[p]);
             wcscat_s(T, L);
         }
+    wchar_t L1[96];   // 0.0.0.19: Player 1's profile: "guest", "ut" (UT's own) or a profile key
+    _snwprintf_s(L1, _countof(L1), _TRUNCATE, L"p1 \"%s\"\r\n", gP1Choice);
+    wcscat_s(T, L1);
     WriteText(Path, T);
+}
+
+static void P1Path(const wchar_t* File, wchar_t* Out, size_t Count) { _snwprintf_s(Out, Count, _TRUNCATE, L"%s\\%s", gDir, File); }
+
+static void SaveP1Guest()
+{
+    if (!gStoreOk) return;
+    wchar_t Path[MAX_PATH * 2];
+    P1Path(L"_p1guest.txt", Path, _countof(Path));
+    bool Ok = SaveFile(Path, gSlotP[1].Guest, true);
+    UTSplit_Log(L"profiles: saved player 1 Guest settings -> %s%s", Path, Ok ? L"" : L" FAILED");
+}
+
+static void SaveP1Own()
+{
+    if (!gStoreOk) return;
+    wchar_t Path[MAX_PATH * 2];
+    P1Path(L"_p1.txt", Path, _countof(Path));
+    bool Ok = SaveFile(Path, gP1Own, true);
+    UTSplit_Log(L"profiles: saved player 1 (UT's own) aim settings -> %s%s", Path, Ok ? L"" : L" FAILED");
+}
+
+// the `p1` line of _padlast.txt follows the live choice
+static void SaveP1Choice()
+{
+    const FSlotProf& S = gSlotP[1];
+    const wchar_t* C = gP1UT ? L"ut" : (S.Index >= 0 && S.Index < gNumProf) ? gProf[S.Index].Key : L"guest";
+    if (!wcscmp(gP1Choice, C)) return;
+    wcsncpy_s(gP1Choice, C, _TRUNCATE);
+    if (gStoreOk) SavePadLast();
+    UTSplit_Log(L"profiles: player 1 choice saved: p1 \"%s\"", gP1Choice);
 }
 
 void Profiles_Init()
@@ -290,14 +337,40 @@ void Profiles_Init()
         return _wcsicmp(((const FUTSProfile*)A)->Name, ((const FUTSProfile*)B)->Name);
     });
     LoadPadLast();
-    // M3: a pad P1 has no profile of ours; its aim settings live in _p1.txt (starts from the guest defaults)
+    // Player 1 (0.0.0.19). "UT's own" keeps the M3 aim rows of _p1.txt (gP1Own). Guest settings live in _p1guest.txt; the
+    // first time it is missing it is seeded once from _p1.txt, so the aim settings (aim assist etc.) made before carry over.
     {
         FSlotProf& S1 = gSlotP[1];
-        S1.Assigned = true; S1.Index = -1; S1.Guest = gGuest;
+        S1.Assigned = true; S1.Index = -1;
+        gP1Own = gGuest;
         _snwprintf_s(Path, _countof(Path), _TRUNCATE, L"%s\\_p1.txt", gDir);
-        if (ParseFile(Path, &ProfileKV, &S1.Guest)) UTSplit_Log(L"profiles: player 1 pad settings from %s", Path);
-        Controls_ParseDone(S1.Guest);
+        bool HaveOwn = ParseFile(Path, &ProfileKV, &gP1Own);
+        if (HaveOwn) UTSplit_Log(L"profiles: player 1 (UT's own) aim settings from %s", Path);
+        Controls_ParseDone(gP1Own);
+        gP1Own.Name[0] = 0; gP1Own.Key[0] = 0; gP1Own.DirtyMs = 0;
+        S1.Guest = gGuest;
+        _snwprintf_s(Path, _countof(Path), _TRUNCATE, L"%s\\_p1guest.txt", gDir);
+        if (ParseFile(Path, &ProfileKV, &S1.Guest))
+        {
+            Controls_ParseDone(S1.Guest);
+            UTSplit_Log(L"profiles: player 1 Guest settings from %s", Path);
+        }
+        else if (HaveOwn)
+        {
+            S1.Guest = gP1Own;
+            UTSplit_Log(L"profiles: MIGRATED _p1.txt -> _p1guest.txt (player 1 Guest starts with the old player 1 pad settings: yaw %.0f "
+                        L"pitch %.0f curve %d assist %d deadzone %.2f/%.2f)", S1.Guest.YawSpeed, S1.Guest.PitchSpeed, S1.Guest.AimCurve,
+                        S1.Guest.AimAssist, S1.Guest.DeadZone, S1.Guest.DeadZoneOuter);
+            SaveFile(Path, S1.Guest, true);
+        }
         S1.Guest.Name[0] = 0; S1.Guest.Key[0] = 0; S1.Guest.DirtyMs = 0;
+        if (!_wcsicmp(gP1Choice, L"ut")) gP1UT = true;
+        else if (_wcsicmp(gP1Choice, L"guest") != 0)
+        {
+            S1.Index = FindKey(gP1Choice);
+            if (S1.Index < 0) { UTSplit_Log(L"profiles: player 1's profile \"%s\" is gone; Guest", gP1Choice); wcscpy_s(gP1Choice, L"guest"); }
+        }
+        UTSplit_Log(L"profiles: player 1 plays as %s", gP1UT ? L"UT's own profile" : S1.Index >= 0 ? gProf[S1.Index].Name : L"Guest (\"Player 1\")");
     }
     UTSplit_Log(L"profiles: store %s: %d profile(s); guest defaults invert %d fov %.0f sens %.2f autoswitch %d", gDir, gNumProf,
                 gGuest.InvertLook, gGuest.Fov, gGuest.LookSens, gGuest.AutoSwitch);
@@ -351,6 +424,11 @@ bool Profiles_Delete(int Index)
     }
     for (int i = Index; i + 1 < gNumProf; ++i) gProf[i] = gProf[i + 1];
     --gNumProf;
+    if (!gP1UT && gSlotP[1].Index < 0 && _wcsicmp(gP1Choice, L"guest") != 0)   // 0.0.0.19: P1's own profile: P1 goes on as its Guest
+    {
+        SaveP1Guest();
+        SaveP1Choice();
+    }
     return true;
 }
 
@@ -384,14 +462,21 @@ static FSlotProf& SP(int Slot)
 }
 
 int Profiles_SlotIndex(int Slot) { return SP(Slot).Index; }
+bool Profiles_SlotUTOwn(int Slot) { return Slot == 1 && gP1UT; }
 FUTSProfile* Profiles_SlotData(int Slot)
 {
     FSlotProf& S = SP(Slot);
+    if (Slot == 1 && gP1UT) return &gP1Own;
     return (S.Index >= 0 && S.Index < gNumProf) ? &gProf[S.Index] : &S.Guest;
 }
 const wchar_t* Profiles_SlotName(int Slot)
 {
     FSlotProf& S = SP(Slot);
+    if (Slot == 1 && gP1UT)
+    {
+        const wchar_t* N = UTSplit_P1UTName();
+        return N[0] ? N : L"UT profile";
+    }
     return (S.Index >= 0 && S.Index < gNumProf) ? gProf[S.Index].Name : S.GuestName;
 }
 int Profiles_SlotUsing(int Index)
@@ -401,13 +486,38 @@ int Profiles_SlotUsing(int Index)
     return 0;
 }
 
+static void* SlotPSOf(void* LP);
+
+// 0.0.0.19: Player 1: Guest (its own kept settings), a named profile, or UTS_PROFILE_UT. The UT side follows on the next
+// Profiles_Watch(1) (the overlay forces one at once).
+static void AssignP1(int Index, bool KeepSettings)
+{
+    FSlotProf& S = SP(1);
+    if (S.Index >= 0 && S.Index < gNumProf && gProf[S.Index].DirtyMs) SaveProfile(S.Index);
+    FUTSProfile Cur = *Profiles_SlotData(1);
+    if (Index == UTS_PROFILE_UT) { gP1UT = true; S.Index = -1; }
+    else
+    {
+        gP1UT = false;
+        if (Index >= gNumProf || Index < -1) Index = -1;
+        S.Index = Index;
+        if (Index < 0 && KeepSettings) { S.Guest = Cur; S.Guest.Name[0] = 0; S.Guest.Key[0] = 0; S.Guest.DirtyMs = 0; SaveP1Guest(); }
+    }
+    UTSplit_Log(L"profiles: P1 plays as %s%s", gP1UT ? L"UT's own profile" : Index >= 0 ? gProf[Index].Name : L"Guest",
+                (!gP1UT && Index < 0 && KeepSettings) ? L" (keeps its settings)" : L"");
+    SaveP1Choice();
+    void* LP = gWatch[1].LP;
+    UTSplit_SetSlotName(1, gP1UT ? nullptr : Profiles_SlotName(1), LP ? SlotPSOf(LP) : nullptr);
+}
+
 void Profiles_AssignSlot(int Slot, int Index, bool KeepSettings)
 {
     if (Slot < 1 || Slot > UTS_MAX_SLOTS) return;
+    if (Slot == 1) { AssignP1(Index, KeepSettings); return; }
     FSlotProf& S = SP(Slot);
     if (S.Index >= 0 && S.Index < gNumProf && gProf[S.Index].DirtyMs) SaveProfile(S.Index);   // switching saves the old one first
     FUTSProfile Cur = *Profiles_SlotData(Slot);
-    if (Index >= gNumProf) Index = -1;
+    if (Index >= gNumProf || Index < -1) Index = -1;
     S.Index = Index;
     if (Index < 0) { S.Guest = KeepSettings ? Cur : gGuest; S.Guest.Name[0] = 0; S.Guest.Key[0] = 0; S.Guest.DirtyMs = 0; }
     UTSplit_Log(L"profiles: P%d plays as %s%s", Slot, Index >= 0 ? gProf[Index].Name : L"Guest",
@@ -417,7 +527,7 @@ void Profiles_AssignSlot(int Slot, int Index, bool KeepSettings)
 
 void Profiles_SlotFreed(int Slot)
 {
-    if (Slot < 1 || Slot > UTS_MAX_SLOTS) return;
+    if (Slot < 2 || Slot > UTS_MAX_SLOTS) return;   // 0.0.0.19: Player 1's choice lives for the whole run
     FSlotProf& S = gSlotP[Slot];
     if (S.Assigned && S.Index >= 0 && S.Index < gNumProf && gProf[S.Index].DirtyMs) SaveProfile(S.Index);
     S = FSlotProf{};
@@ -479,6 +589,14 @@ static bool gUTReady = false, gFieldsTried = false, gFieldsOk = false;
 // reflected offsets
 static int   oPlayerName = -1, oPlayerFOV = -1, oCfgFOV = -1, oCam = -1, oPI = -1, oPS = -1, oDefFOV = -1;
 static void* propAutoSwitch = nullptr;
+static int   gAutoByte = -1;            // 0.0.0.19: byte offset + mask of bAutoWeaponSwitch in the object (probed, see ResolveFields)
+static uint8_t gAutoMask = 0;
+// 0.0.0.19 Player 1 live overrides (UT's real profile object: see the save guards)
+static void* gP1AutoObj = nullptr;      // profile object whose bAutoWeaponSwitch carries our value
+static int   gP1UTAuto = -1, gP1OurAuto = -1;   // UT's own value / ours on it (-1 = no override)
+static bool  gP1Ours = false;           // the last P1 apply was a Guest / named profile (false = UT's own, nothing of ours)
+static ULONGLONG gP1CheckMs = 0;
+static float gP1FovLogged = -1.f;
 static uint64_t gKeyRightX = 0, gKeyRightY = 0;
 static int   gBlockedLogs = 0;
 
@@ -536,6 +654,21 @@ static bool ResolveFields()
     oPI = Off(CPC, L"PlayerInput");
     oPS = Off(CPC, L"PlayerState");
     oDefFOV = Off(CCam, L"DefaultFOV");
+    // 0.0.0.19: the bool's storage byte and mask, header-free: set it on a zeroed scratch "container" through the exported
+    // UBoolProperty::SetPropertyValue_InContainer and see which bit it touched (GetOffset_ForInternal is the storage start).
+    if (propAutoSwitch)
+    {
+        static uint8_t Scratch[0x4000 + 16];
+        int O = pPropOffset(propAutoSwitch);
+        if (O > 0 && O < 0x4000)
+        {
+            memset(Scratch, 0, sizeof(Scratch));
+            pBoolSet(propAutoSwitch, Scratch, true, 0);
+            for (int b = O; b < O + 8 && b < (int)sizeof(Scratch); ++b)
+                if (Scratch[b]) { gAutoByte = b; gAutoMask = Scratch[b]; break; }
+        }
+        UTSplit_Log(L"profiles: bAutoWeaponSwitch storage +0x%x mask 0x%02x (probed)", gAutoByte, gAutoMask);
+    }
     gKeyRightX = NameOf(L"Gamepad_RightX");
     gKeyRightY = NameOf(L"Gamepad_RightY");
     UTSplit_Log(L"profiles: reflected offsets: UUTProfileSettings PlayerName 0x%x PlayerFOV 0x%x bAutoWeaponSwitch %p; "
@@ -549,6 +682,26 @@ static bool ResolveFields()
 
 static bool IsExtraPlayer(void* LP) { return LP && pGetCid && pGetCid(LP) != 0; }
 
+static int ReadAuto(void* Obj) { return (Obj && gAutoByte > 0) ? ((((uint8_t*)Obj)[gAutoByte] & gAutoMask) ? 1 : 0) : -1; }
+
+// 0.0.0.19: Player 1 on a Guest / named profile: our auto weapon switch sits on UT's real profile object. Around every P1
+// save UT's own value goes back in (Swap true), then ours again (Swap false), so user_profile_2.local never gets ours.
+// A value that is neither ours nor UT's was set in UT's own menu: it becomes UT's own (ours comes back on the next check).
+static void P1SaveSwap(void* LP, bool Before)
+{
+    if (gP1OurAuto < 0 || !gP1AutoObj || !propAutoSwitch || !LP || !gUTReady) return;
+    void* Obj = *(void**)((uint8_t*)LP + gOffCurProfile);
+    if (Obj != gP1AutoObj) return;
+    if (Before)
+    {
+        int Cur = ReadAuto(Obj);
+        if (Cur >= 0 && Cur != gP1OurAuto) gP1UTAuto = Cur;
+        pBoolSet(propAutoSwitch, Obj, gP1UTAuto != 0, 0);
+        UTSplit_Log(L"profiles: P1 save: UT's own auto weapon switch %d put back for the save (ours %d)", gP1UTAuto, gP1OurAuto);
+    }
+    else pBoolSet(propAutoSwitch, Obj, gP1OurAuto != 0, 0);
+}
+
 // UUTLocalPlayer::SaveProfileSettings / SaveLocalProfileSettings: one file (user_profile_2.local) for every local
 // player, so only ControllerId 0 (P1) may save. Our own values persist in our text files.
 static void HookSaveProfile(void* LP)
@@ -558,7 +711,9 @@ static void HookSaveProfile(void* LP)
         if (gBlockedLogs < 20) { ++gBlockedLogs; UTSplit_Log(L"profiles: SaveProfileSettings blocked for ControllerId %d (user_profile_2 is P1's)", pGetCid(LP)); }
         return;
     }
+    P1SaveSwap(LP, true);
     pOrigSaveProfile(LP);
+    P1SaveSwap(LP, false);
 }
 static void HookSaveLocalProfile(void* LP)
 {
@@ -567,7 +722,9 @@ static void HookSaveLocalProfile(void* LP)
         if (gBlockedLogs < 20) { ++gBlockedLogs; UTSplit_Log(L"profiles: SaveLocalProfileSettings blocked for ControllerId %d", pGetCid(LP)); }
         return;
     }
+    P1SaveSwap(LP, true);
     pOrigSaveLocalProfile(LP);
+    P1SaveSwap(LP, false);
 }
 
 int Profiles_PrepareHooks(funchook* Hooks)
@@ -680,7 +837,18 @@ static void ApplyFields(int Slot, void* LP, bool Name, const wchar_t* Why)
     const wchar_t* Nm = Profiles_SlotName(Slot);
     void* Obj = *(void**)((uint8_t*)LP + gOffCurProfile);
     bool ObjOk = Obj && IsA(Obj, pClsProfile);
-    if (ObjOk)
+    const bool P1 = Slot == 1;   // 0.0.0.19: UT's real profile: no PlayerFOV / PlayerName writes, auto switch under the save guard
+    if (ObjOk && P1)
+    {
+        if (propAutoSwitch && gAutoByte > 0)
+        {
+            if (Obj != gP1AutoObj || gP1OurAuto < 0) { gP1AutoObj = Obj; gP1UTAuto = ReadAuto(Obj); }   // a new object: UT's own value
+            else if (ReadAuto(Obj) != gP1OurAuto) gP1UTAuto = ReadAuto(Obj);                            // changed in UT's menu
+            gP1OurAuto = D->AutoSwitch ? 1 : 0;
+            pBoolSet(propAutoSwitch, Obj, gP1OurAuto != 0, 0);
+        }
+    }
+    else if (ObjOk)
     {
         if (oPlayerFOV > 0) *(float*)((uint8_t*)Obj + oPlayerFOV) = D->Fov;
         if (propAutoSwitch) pBoolSet(propAutoSwitch, Obj, D->AutoSwitch != 0, 0);
@@ -693,7 +861,7 @@ static void ApplyFields(int Slot, void* LP, bool Name, const wchar_t* Why)
     void* Cam = (PC && oCam > 0) ? *(void**)((uint8_t*)PC + oCam) : nullptr;
     if (Cam && IsA(Cam, pClsCam) && oDefFOV > 0) { *(float*)((uint8_t*)Cam + oDefFOV) = D->Fov; CamFOV = D->Fov; }
     void* PI = (PC && oPI > 0) ? *(void**)((uint8_t*)PC + oPI) : nullptr;
-    if (PI && gKeyRightX && gKeyRightY)
+    if (PI && gKeyRightX && gKeyRightY && !P1)   // P1: the pad's right stick is aim.cpp's; the mouse stays UT's own
     {
         FAxisBase* B = AxisBase(PI);
         if (B->HaveX) { SX = B->SensX * D->LookSens; SetAxis(PI, gKeyRightX, SX, -1); B->AppliedX = SX; B->Applied = true; }
@@ -746,8 +914,95 @@ static void Attach(int Slot, void* LP, void* LP0)
     }
 }
 
+static void* SlotPSOf(void* LP)
+{
+    if (!LP || !gUTReady) return nullptr;
+    ResolveFields();
+    void* PC = *(void**)((uint8_t*)LP + OFF_UPlayer_PlayerController);
+    return (PC && oPS > 0) ? *(void**)((uint8_t*)PC + oPS) : nullptr;
+}
+
+// 0.0.0.19: back to UT's own: FOV from UT's profile (PlayerFOV), UT's auto switch, UT's name, UT's binds and deadzones.
+static void RestoreP1(void* LP, const wchar_t* Why)
+{
+    ResolveFields();
+    void* Obj = *(void**)((uint8_t*)LP + gOffCurProfile);
+    bool ObjOk = Obj && IsA(Obj, pClsProfile);
+    void* PC = *(void**)((uint8_t*)LP + OFF_UPlayer_PlayerController);
+    float Fov = (ObjOk && oPlayerFOV > 0) ? *(float*)((uint8_t*)Obj + oPlayerFOV) : -1.f;
+    if (Fov >= 60.f && Fov <= 170.f && PC)
+    {
+        if (IsA(PC, pClsUTPC) && oCfgFOV > 0) *(float*)((uint8_t*)PC + oCfgFOV) = Fov;
+        void* Cam = oCam > 0 ? *(void**)((uint8_t*)PC + oCam) : nullptr;
+        if (Cam && IsA(Cam, pClsCam) && oDefFOV > 0) *(float*)((uint8_t*)Cam + oDefFOV) = Fov;
+    }
+    if (gP1OurAuto >= 0 && gP1AutoObj == Obj && ObjOk && gP1UTAuto >= 0) pBoolSet(propAutoSwitch, Obj, gP1UTAuto != 0, 0);
+    gP1OurAuto = -1; gP1AutoObj = nullptr; gP1FovLogged = -1.f;
+    UTSplit_SetSlotName(1, nullptr, SlotPSOf(LP));
+    void* PI = (PC && oPI > 0) ? *(void**)((uint8_t*)PC + oPI) : nullptr;
+    Controls_P1Restore(LP, ObjOk ? Obj : nullptr, PC, PI);
+    UTSplit_Log(L"profiles: P1 back to UT's own (%s): FOV %.0f (UT profile), auto weapon switch %d, name \"%s\", UT's binds", Why, Fov,
+                gP1UTAuto, UTSplit_P1UTName());
+}
+
+// 0.0.0.19: once a second while P1 plays as Guest / named: UT re-applies its own settings now and then (ApplyAllSettings on
+// login / its settings menu): put our FOV and auto switch back; controls.cpp re-checks the live bind table itself.
+static void VerifyP1(void* LP)
+{
+    FUTSProfile* D = Profiles_SlotData(1);
+    void* PC = *(void**)((uint8_t*)LP + OFF_UPlayer_PlayerController);
+    if (!PC) return;
+    bool Fix = false;
+    if (IsA(PC, pClsUTPC) && oCfgFOV > 0 && fabsf(*(float*)((uint8_t*)PC + oCfgFOV) - D->Fov) > 0.01f) Fix = true;
+    void* Obj = *(void**)((uint8_t*)LP + gOffCurProfile);
+    if (gAutoByte > 0 && Obj && (Obj != gP1AutoObj || ReadAuto(Obj) != (D->AutoSwitch ? 1 : 0))) Fix = true;
+    if (Fix)
+    {
+        if (gP1FovLogged != D->Fov)   // first time for this value: the full apply (logged); after that silent writes only
+        {
+            UTSplit_Log(L"profiles: P1: UT re-applied its own settings; ours again (FOV %.0f, auto switch %d)", D->Fov, D->AutoSwitch);
+            gP1FovLogged = D->Fov;
+            ApplyFields(1, LP, false, L"check");
+            return;
+        }
+        if (IsA(PC, pClsUTPC) && oCfgFOV > 0) *(float*)((uint8_t*)PC + oCfgFOV) = D->Fov;
+        void* Cam = oCam > 0 ? *(void**)((uint8_t*)PC + oCam) : nullptr;
+        if (Cam && IsA(Cam, pClsCam) && oDefFOV > 0) *(float*)((uint8_t*)Cam + oDefFOV) = D->Fov;
+        if (gAutoByte > 0 && Obj && IsA(Obj, pClsProfile))
+        {
+            if (Obj != gP1AutoObj || gP1OurAuto < 0) { gP1AutoObj = Obj; gP1UTAuto = ReadAuto(Obj); }
+            else if (ReadAuto(Obj) != gP1OurAuto) gP1UTAuto = ReadAuto(Obj);
+            gP1OurAuto = D->AutoSwitch ? 1 : 0;
+            pBoolSet(propAutoSwitch, Obj, gP1OurAuto != 0, 0);
+        }
+    }
+    void* PI = oPI > 0 ? *(void**)((uint8_t*)PC + oPI) : nullptr;
+    Controls_Apply(1, LP, (Obj && IsA(Obj, pClsProfile)) ? Obj : nullptr, PC, PI, L"check");
+}
+
+static void WatchP1(void* LP, bool Force)
+{
+    FWatch& W = gWatch[1];
+    void* PC = *(void**)((uint8_t*)LP + OFF_UPlayer_PlayerController);
+    if (!PC) return;   // travel: wait for the new PC
+    const bool Ours = !gP1UT;
+    if (LP != W.LP || PC != W.PC || Force || Ours != gP1Ours)
+    {
+        const wchar_t* Why = Ours != gP1Ours ? L"profile switch" : LP != W.LP ? L"player 1" : PC != W.PC ? L"new PC (travel)" : L"profile switch";
+        bool Was = gP1Ours;
+        W.LP = LP; W.PC = PC; gP1Ours = Ours;
+        if (Ours) ApplyFields(1, LP, true, Why);
+        else if (Was) RestoreP1(LP, Why);
+        gP1CheckMs = GetTickCount64();
+        return;
+    }
+    ULONGLONG Now = GetTickCount64();
+    if (Ours && Now - gP1CheckMs >= 1000) { gP1CheckMs = Now; VerifyP1(LP); }
+}
+
 void Profiles_Watch(int Slot, void* LP, void* LP0, bool Force)
 {
+    if (Slot == 1) { if (LP && gUTReady) WatchP1(LP, Force); return; }
     if (Slot < 2 || Slot > UTS_MAX_SLOTS || !LP || !gUTReady) return;
     FWatch& W = gWatch[Slot];
     void* PC = *(void**)((uint8_t*)LP + OFF_UPlayer_PlayerController);
@@ -765,20 +1020,15 @@ void Profiles_Watch(int Slot, void* LP, void* LP0, bool Force)
     }
 }
 
-static void* LPForSlot(int Slot) { return (Slot >= 2 && Slot <= UTS_MAX_SLOTS) ? gWatch[Slot].LP : nullptr; }
+static void* LPForSlot(int Slot) { return (Slot >= 1 && Slot <= UTS_MAX_SLOTS) ? gWatch[Slot].LP : nullptr; }
 void* Profiles_SlotLP(int Slot) { return LPForSlot(Slot); }
+void* Profiles_SlotPS(int Slot) { return SlotPSOf(LPForSlot(Slot)); }
 
 void Profiles_Edited(int Slot)
 {
     FSlotProf& S = SP(Slot);
-    if (Slot == 1 && S.Index < 0 && gStoreOk)   // M3: player 1's pad settings (_p1.txt)
-    {
-        wchar_t Path[MAX_PATH * 2];
-        _snwprintf_s(Path, _countof(Path), _TRUNCATE, L"%s\\_p1.txt", gDir);
-        bool Ok = SaveFile(Path, S.Guest, true);
-        UTSplit_Log(L"profiles: saved player 1 pad settings -> %s%s", Path, Ok ? L"" : L" FAILED");
-        return;
-    }
+    if (Slot == 1 && gP1UT) { SaveP1Own(); return; }   // "UT's own": aim rows only (_p1.txt); nothing else of ours is applied
+    if (Slot == 1 && S.Index < 0) SaveP1Guest();      // 0.0.0.19: Player 1's Guest settings are kept (_p1guest.txt)
     if (S.Index >= 0 && S.Index < gNumProf && !gProf[S.Index].DirtyMs) gProf[S.Index].DirtyMs = GetTickCount64();
     void* LP = LPForSlot(Slot);
     if (LP) ApplyFields(Slot, LP, false, L"edit");

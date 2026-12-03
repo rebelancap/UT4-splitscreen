@@ -45,6 +45,9 @@ struct FUTSProfile
 void UTSplit_SetSlotName(int Slot, const wchar_t* Name, void* PlayerState);
 // M3: aim assist marker on the scoreboard name (" +" appended to the shown name only; the profile name never has it).
 void UTSplit_SetSlotMark(int Slot, bool On, void* PlayerState);
+// 0.0.0.19: slot 1 = Player 1: a name sets P1's shown name (standalone / listen host only); null = back to UT's own name.
+const wchar_t* UTSplit_P1UTName();                 // UT's own login name of Player 1 (original GetNickname), "" = none yet
+bool           UTSplit_SlotNameOurs(int Slot);     // we set that slot's shown name (P2..P4; P1 on Guest / named, not a LAN client)
 
 // ---- Store ----
 void               Profiles_Init();
@@ -61,6 +64,12 @@ int                Profiles_PadLast(int Pad);      // index or -1
 void               Profiles_SetPadLast(int Pad, int Index);   // -1 = Guest
 
 // ---- Per player (slot 1..4) ----
+// 0.0.0.19: Player 1 plays as Guest (default, "Player 1", settings kept in _p1guest.txt), a named profile, or UT's own
+// (Profiles_AssignSlot(1, UTS_PROFILE_UT): UT's login name, UT profile and binds; aim rows from _p1.txt). The choice is the
+// `p1 "<key>|guest|ut"` line of _padlast.txt.
+enum { UTS_PROFILE_UT = -2 };
+bool           Profiles_SlotUTOwn(int Slot);       // true only for Player 1 on "UT's own"
+void*          Profiles_SlotPS(int Slot);          // that player's PlayerState (P1: the first local player's), null = none
 int            Profiles_SlotIndex(int Slot);       // -1 = Guest
 FUTSProfile*   Profiles_SlotData(int Slot);        // live settings (the guest copy or the store record)
 const wchar_t* Profiles_SlotName(int Slot);        // "Ann" / "Player N"
@@ -74,5 +83,8 @@ void           Profiles_Tick();
 int  Profiles_PrepareHooks(funchook* Hooks);       // SaveProfileSettings / SaveLocalProfileSettings guards
 // Each tick for every used slot 2..4: duplicates P1's UUTProfileSettings for a new LP and applies the profile; re-applies
 // the per-PC part when the PC changes (travel). Force = apply now (after a join or profile switch).
+// 0.0.0.19: slot 1 = Player 1 (from Controls_P1Tick every frame): applies the Guest / named profile as live state only
+// (FOV on the PC + camera, auto switch with a save guard, name, binds, deadzone), re-checked once a second; going back to
+// UT's own restores UT's values.
 void Profiles_Watch(int Slot, void* LP, void* LP0, bool Force);
-void* Profiles_SlotLP(int Slot);                   // M2: the LP last applied to (slots 2..4), else null
+void* Profiles_SlotLP(int Slot);                   // M2: the LP last applied to (slots 1..4 since 0.0.0.19), else null

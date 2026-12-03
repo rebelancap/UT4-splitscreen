@@ -300,7 +300,7 @@ void Build(int Slot, int Page, FUTSExtPage& O)
                                                                           : L"Players can turn on their own aim assist (pads, local matches).");
     R->Choices = kOffOnS; R->NumChoices = 2; R->ChoiceVal = &cAim;
     if (UTSplit_PageRegistered(UTS_PAGE_CONTROLS_GUEST))
-        UTSplit_ExtAdd(O, UTS_EXT_SUBMENU, SA_Guest, L"Guest defaults (controls, buttons)", L"What every new Guest and new profile starts with.");
+        UTSplit_ExtAdd(O, UTS_EXT_SUBMENU, SA_Guest, L"Guest defaults (player settings, buttons)", L"What every new Guest and new profile starts with.");
     // Player 1 profile: P1 never plays with one of our profiles in this build (UT's own settings, Esc menu). Hidden for a
     // keyboard+mouse P1 (reference §5); greyed for a pad P1.
     if (Players_P1PadMode()) UTSplit_ExtAdd(O, UTS_EXT_DISABLED, 0, L"Player 1 profile", nullptr, L"UT's own (Esc menu)");
