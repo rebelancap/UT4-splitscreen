@@ -36,6 +36,7 @@ GetUnfocusedVol_t pGetUnfocusedVol;   // FApp::GetUnfocusedVolumeMultiplier (Cor
 float* pAppVolume;                    // &FApp::VolumeMultiplier (Core data export); null = lever off (never written)
 float gLoggedVolume = -1.f;
 int gLoggedFocus = -2;
+bool gVolFront = false;   // test driver -utsplit_volfront=1: treat the game window as in front (agent-launched windows never are)
 const size_t OFF_UGVC_ActiveSplitscreenType = 0x78;   // shipped Engine 0x1805673a0 and UT 0x1802b7910 both write [this+0x78]
 
 struct FVals { int TwoSide; int WideBottom; int JoinKey; int HoldMs; int Hint; int Max; int P1Pad; int MenuSize; int AimAllow; int Enabled; int Cursor; int Volume; };
@@ -224,7 +225,7 @@ float VolumeScale() { return (gLive.Volume >= 0 && gLive.Volume < kNumVol ? gLiv
 void ApplyVolume(const wchar_t* Why)
 {
     if (!pAppVolume || !gEnabled) return;
-    const int Fg = Cursor_GameWindowForeground();   // -1 (no window yet, nothing plays): stock startup value 1.0
+    const int Fg = gVolFront ? 2 : Cursor_GameWindowForeground();   // -1 (no window yet, nothing plays): stock startup value 1.0
     const float Unfocused = pGetUnfocusedVol ? pGetUnfocusedVol() : 0.f;
     const float Scale = VolumeScale();
     const float V = Scale * (Fg != 0 ? 1.f : Unfocused);
@@ -232,7 +233,7 @@ void ApplyVolume(const wchar_t* Why)
     if (V != gLoggedVolume || (Fg != 0) != (gLoggedFocus != 0))
     {
         UTSplit_Log(L"volume (%s): Game volume %d %% x %s %.3f -> FApp::VolumeMultiplier %.3f", Why, (int)(Scale * 100.f + 0.5f),
-                    Fg > 0 ? L"in front" : Fg < 0 ? L"no window yet" : L"in background (unfocused multiplier)",
+                    Fg > 1 ? L"in front (-utsplit_volfront test)" : Fg > 0 ? L"in front" : Fg < 0 ? L"no window yet" : L"in background (unfocused multiplier)",
                     Fg != 0 ? 1.f : Unfocused, V);
         gLoggedVolume = V; gLoggedFocus = Fg;
     }
@@ -365,6 +366,7 @@ void Settings_Init(const wchar_t* CmdLine)
     if (gOver.TwoSide) { SwitchStr(CmdLine, L"-utsplit_layout2", V, _countof(V)); gLive.TwoSide = !_wcsicmp(V, L"side") ? 1 : 0; }
     gOver.WideBottom = HasSwitch(CmdLine, L"-utsplit_layout3");
     if (gOver.WideBottom) { SwitchStr(CmdLine, L"-utsplit_layout3", V, _countof(V)); gLive.WideBottom = !_wcsicmp(V, L"top") ? 0 : 1; }
+    if (HasSwitch(CmdLine, L"-utsplit_volfront")) { SwitchStr(CmdLine, L"-utsplit_volfront", V, _countof(V)); gVolFront = _wtoi(V) != 0; }
     gOver.AimAllow = HasSwitch(CmdLine, L"-utsplit_aimassist");   // M3: -utsplit_aimassist=0 forces the host switch off for this run
     if (gOver.AimAllow) { SwitchStr(CmdLine, L"-utsplit_aimassist", V, _countof(V)); gLive.AimAllow = _wtoi(V) != 0 ? 1 : 0; }
     if (gPath[0] && (GetFileAttributesW(gPath) == INVALID_FILE_ATTRIBUTES || gMigrated)) Save();   // first run / migrated: write it
