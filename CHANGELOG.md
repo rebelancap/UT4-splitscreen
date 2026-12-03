@@ -7,6 +7,7 @@
 - On Guest or a profile, Player 1 gets the full **Player Settings** page (crouch, field of view, auto switch, deadzones) and the **Buttons** page, and the name shown in game is the profile's. UT's own saved profile is never changed by it.
 - "Controls" is now called **Player Settings** in every menu ("Player 1 settings" on the main-menu page).
 - Aim assist "+" now goes on the player's name (as in Quake3e) instead of the corner of the view; the corner "+" is only left for Player 1 on "UT's own" or on a LAN client.
+- Guest is the Player 1 default only with a pad; a keyboard + mouse Player 1 keeps "UT's own" (Epic name, field of view, binds) until a profile is picked. When UT saves its profile while Player 1 is a Guest or a profile, UT's own name (not "Player 1") is what gets saved.
 
 ## 0.0.0.18
 - Auto-start only on the pre-match screen: a match that was already running when first seen no longer gets a "Match starts in..." countdown or a forced ready-up on its end-of-match screen (one countdown per match, never after it ends).

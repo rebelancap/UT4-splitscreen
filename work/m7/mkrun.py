@@ -63,7 +63,7 @@ elif run == "run5":   # integration (merged 0.0.0.19): P1 Guest profile (migrati
 elif run == "run6":   # integration: P1 Guest -> UT's own -> Guest; aim-only page on UT's own; corner glyph; P2 suffix
     K = lambda k, n=1: X(2, k, n)
     M += K("Start") + K("A")
-    C += ["utsplit.players", "utsplit.binds"]
+    C += ["utsplit.players", "utsplit.binds", "utsplit.p1save"]               # UT save on Guest: UT's own name + auto switch
     C += K("Start") + K("Down", 2) + K("A") + K("A") + ["utsplit.shot"]       # 01 picker: Guest (you) / UT's own (<name>)
     C += K("Down") + K("A") + ["utsplit.shot", "utsplit.players", "utsplit.binds"]   # 02 UT's own picked (profile page)
     C += K("B") + ["utsplit.shot"]                                             # 03 pause: Profile: UT's own
@@ -75,6 +75,10 @@ elif run == "run6":   # integration: P1 Guest -> UT's own -> Guest; aim-only pag
     C += ["utsplit.aimset 2 aim_assist 2", "utsplit.players", "utsplit.shot"]  # 06 P2 joined, assist on: name suffix only
     C += K("Start") + K("Down", 2) + K("A") + K("A") + K("Up") + K("A")        # back to Guest
     C += ["utsplit.players", "utsplit.binds"] + K("B") + K("B") + ["utsplit.shot", "utsplit.players"]   # 07 P1 Guest again
+elif run == "run7":   # review fix: keyboard + mouse P1 with no saved p1 line -> default UT's own (Austin's pre-run store as-is)
+    C += ["utsplit.players", "utsplit.binds", "utsplit.p1save", "utsplit.players"]
+    extra = "-utsplit_p1=kbm -utsplit_start=1"
+    M += ["utsplit.quick"]
 assert all(',' not in c for c in M + C)
 exe = r"C:\Users\austi\Applications\PC\UnrealTournament4\UnrealTournament\Engine\Binaries\Win64"
 line = ("cd /d " + exe + "\r\nstart \"\" UE4-Win64-Shipping.exe UnrealTournament -epicapp=UnrealTournamentDev -epicenv=Prod "
