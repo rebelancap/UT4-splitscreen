@@ -59,9 +59,20 @@ quicker than a fresh Ghidra import of the 28 MB engine DLL, same evidence: exact
 - Readers (import of the data symbol): Engine `FActiveSound::UpdateWaveInstances` +0x1e5 (`movss xmm6,[VolumeMultiplier]` ...
   `mulss` into the wave volume) and UE4-XAudio2 @0x18000f677 (compares it to 0). No module other than Core writes it;
   nothing imports `SetVolumeMultiplier`.
-- Writer: Core `FWindowsPlatformMisc::PumpMessages(bool)` @0x1801c60f0, main-loop branch: after the message pump,
-  `VolumeMultiplier = <app has focus> ? 1.0 : GetUnfocusedVolumeMultiplier()` - **every frame**. So a one-time
-  `SetVolumeMultiplier` would be overwritten at once.
-- UTSplit hooks `?PumpMessages@FWindowsPlatformMisc@@SAX_N@Z`, runs it, then multiplies the value it wrote by the
-  "Game volume" scale. The engine's unfocused behaviour stays (scaled too); UT's audio settings (GameUserSettings /
-  sound class volumes) are not touched. 100 % leaves the value untouched.
+- Writer: Core `FWindowsPlatformMisc::PumpMessages(bool)` @0x1801c60f0 (re-read 2026-12-02 for 0.0.0.16, capstone):
+  `bFromMainLoop == false` -> PeekMessage loop and return, **no write**. `bFromMainLoop == true` -> pump, then
+  `focus = UseVRFocus ? HasVRFocus : (GetWindowThreadProcessId(GetForegroundWindow()) == GetCurrentProcessId())`, and
+  **unconditionally** `VolumeMultiplier = focus ? 1.0 : FApp::GetUnfocusedVolumeMultiplier()` (@0x1801234e0: reads the
+  config value once, guarded by a static flag, then returns the data export `?UnfocusedVolumeMultiplier@FApp@@0MA`
+  @0x1802f2328; ini key `[Audio] UnfocusedVolumeMultiplier`, engine default 0.0). So every main-loop pump writes it;
+  nested/modal pumps with `false` do not. The 0.0.0.14 compounding came from rescaling after those non-writing calls;
+  the 0.0.0.15 "written only at startup/loading" reading (headless `vol-nullrhi`) was wrong: its log only printed changes.
+- Exports present in this build (all Core): `?VolumeMultiplier@FApp@@0MA`, `?UnfocusedVolumeMultiplier@FApp@@0MA`,
+  `?GetVolumeMultiplier@FApp@@SAMXZ`, `?SetVolumeMultiplier@FApp@@SAXM@Z`, `?GetUnfocusedVolumeMultiplier@FApp@@SAMXZ`,
+  `?SetUnfocusedVolumeMultiplier@FApp@@SAXM@Z`.
+- **UTSplit lever (0.0.0.16):** never reads the value back. It writes
+  `VolumeMultiplier = GameVolume/100 * (game window in front ? 1.0 : GetUnfocusedVolumeMultiplier())` from the viewport
+  Tick (every frame, after that frame's pump) and after every `PumpMessages` call (hooked only for ordering: closes the
+  gap between the engine's write and our Tick, and covers loading screens). "In front" = `GetForegroundWindow()` is UT's
+  `UnrealWindow` or a window it owns (cursor.cpp lookup); no window yet = 1.0 (stock start value). 100 % in front = 1.0
+  exactly. Plugin disabled (`Settings_Disable`, `-utsplit=0`): no hook, no write. UT's audio settings are not touched.

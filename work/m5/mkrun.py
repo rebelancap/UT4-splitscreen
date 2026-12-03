@@ -33,6 +33,15 @@ elif run == "run2":   # Quick match from the main-menu page; 0.0.0.14 Game volum
     C += P1("B") + P1("Start")
     C += ["utsplit.volume 100", "utsplit.volume 0", "utsplit.volume 50"]   # 100 % = the engine value untouched
     extra = "-utsplit_menu=1 -utsplit_start=1"
+elif run == "run3":   # 0.0.0.16: Quick match from the main-menu page (log the pick); volume stays 0.50 across travels and ~2 min
+    M += ["utsplit.volume"] + P1("A")                                       # page opens on Quick match -> random small map
+    C += ["utsplit.players", "utsplit.volume", "utsplit.shot"]              # 01 in the match
+    C += P1("Start") + P1("Down", 4) + P1("A") + ["utsplit.shot"]           # 02 Splitscreen settings: Game volume row 50 %
+    C += P1("B") + P1("B") + ["utsplit.volume"]                             # close the menu (no row changed: nothing saved)
+    C += ["utsplit.volume 100", "utsplit.volume 50"]                        # 1.00 then 0.50
+    C += ["utsplit.quick"]                                                  # second travel (match -> random map)
+    C += ["utsplit.players"] + ["utsplit.volume"] * 34                      # ~100 s of samples after the travel: no decay
+    extra = "-utsplit_menu=1 -utsplit_start=1"
 assert all(',' not in c for c in M + C)
 exe = r"C:\Users\austi\Applications\PC\UnrealTournament4\UnrealTournament\Engine\Binaries\Win64"
 line = ("cd /d " + exe + "\r\nstart \"\" UE4-Win64-Shipping.exe UnrealTournament -epicapp=UnrealTournamentDev -epicenv=Prod "
