@@ -113,6 +113,7 @@ struct SplitState { SplitPlayer P[5]; SplitSettings Host; MatchOptions Srv; }
 
 | 0.0.0.12: `AHUD::Canvas` is the only field `AHUD::DrawRect/DrawText/DrawLine/GetTextSize` read | +0x3d0 (`__PPO__Canvas`) | capstone over the exports @0x180587dd0 / 0x180587e80 / 0x180587800 / 0x18059eae0 + `IsCanvasValid_WarnIfNot` @0x1805a7770 (`work/rea-m5.md` §2): the main-menu path draws through a zeroed stand-in block with only +0x3d0 set |
 | 0.0.0.12: `AUTHUD` font fields (read by `GetFontFromSizeIndex` @0x1802daa40, e.g. +0x508 = size 3) | called on the AUTHUD class default object | fonts set in AUTHUD's constructor (UTHUD.cpp:56-59) |
+| 0.0.0.17: `FSlateApplication` FGenericApplicationMessageHandler sub-object (the `this` of the exported `OnControllerButtonPressed/Released` / `OnControllerAnalog` hooks; `utsplit.slatekey` calls them with `CurrentApplication.Object + 0xB8`) | +0xB8 | dumpbin /disasm of UE4-Slate `OnControllerButtonPressed` @0x18005c0b0 (`lea rcx,[r14-0B8h]` before `ProcessKeyDownEvent` @0x18006c910; same in `OnControllerAnalog` @0x18005bee0). Signatures: `(this, FName by value in rdx, int32 ControllerId, bool IsRepeat)` / `(…, float Value in xmm3)`: rdx goes straight into `FKey::FKey(FName)`, r8d = id, r9b / xmm3 kept |
 
 Rule: prefer an exported getter; where only a field exists, prefer the
 `__PPO__<Field>` export (UT builds export these for reflected properties);
@@ -153,6 +154,27 @@ Ghidra last.
   system-wide). A press is emitted only while the Windows cursor is inside the game window's client area and the point
   belongs to the game window (else the click is skipped and logged; its release is skipped too). No move or press is
   emitted while another window is in front.
+- **0.0.0.17: dynamic Player 1 pad ("first pad to press a button is Player 1", reference §1.3/§1.4).** Austin's pad was
+  XInput slot 2 (slot 0 = an idle pad, most likely Steam Input's virtual controller), so "pad 0 = P1" gave P1 to nobody.
+  Pad mode only (`bOffsetPlayerGamepadIds` off, unchanged). players.cpp keeps a slot map raw XInput slot -> ControllerId
+  (`gCidOfSlot`, identity at launch). Until a pad presses **Start or A** (main menu, poll; or in a match, hooks) no pad is
+  P1: the slot that holds id 0 is treated as a pad without a player (owner none, swallowed in a match, no join). The first
+  Start/A press on a slot without a player takes id 0 (P1); the slot that had 0 gets the presser's old id (ids of joined
+  players never move). The InputKey/InputAxis hooks hand the engine the mapped id (`Players_EngineControllerId`; pad keys
+  only, keyboard/mouse untouched), so the engine routes P1's pad to the first local player (id 0); `Input_ReleaseToGame`
+  maps too. Our tables (`FPadState`, release tracking, join state, `Profiles_PadLast`) stay indexed by the raw slot;
+  `Players_EffectiveControllerId(raw)` / `Players_OwnerSlot(raw)` / `Players_SlotPad(slot)` (inverse map; -1 for P1 with no
+  pad) translate, so aim (`Players_SlotPad` -> that slot's axes), Controls_P1Tick, the cursor (P1's slot) and joins use
+  the same ids. "P1 is on a pad" checks use `Players_P1PadMode()` (was `Players_EffectiveControllerId(0) == 0`). Log
+  `P1 pad = XInput slot N (first to press Start)` + a 3 s note "Player 1: controller N+1"; the main-menu page footer says
+  "Player 1: controller N+1" or "Player 1: press Start on your pad". While unassigned, the hint at the main menu (and for a
+  touched pad in a match) is "Press Start to play as Player 1". Re-assignment: when the XInput poll sees P1's slot
+  disconnect (logged, note "Player 1's pad is gone: press Start on a pad"), or by the Splitscreen settings row **Player 1
+  pad** (First to press Start | Controller 1..4 = XInput slot 0..3, `p1_pad` in settings.txt; a fixed slot is assigned at
+  launch and kept through disconnects; `-utsplit_p1pad=<0..3|first>` for one run). Keyboard + mouse drive P1 as before;
+  other pads join by hold A (P2..P4 in press order). Host = P1 when it has a pad, else the lowest joined pad player.
+  Kbm mode is unchanged (pad n -> n+1, the engine adds the offset). Force feedback still follows the engine id (P1's
+  rumble goes to the slot that was mapped to 0 originally): not addressed.
 - UE4's XInput device gives ControllerId 0..3 = XInput slot; no GUID, no
   device path. Pad identity = slot. "Replugged pad returns to its player"
   holds as long as Windows keeps the slot (it usually does); duplicate
@@ -163,9 +185,8 @@ Ghidra last.
   mapping: **on** (default, `-utsplit_p1=kbm`): keyboard/mouse = Controller
   0 = P1, pad n → ControllerId n+1; **off** (`-utsplit_p1=pad`): pad 0 and
   keyboard/mouse both = Controller 0 = P1. UT's menus and console stay with
-  P1 either way. The reference's "first pad to press a button becomes P1"
-  cannot be expressed (ids are fixed by slot), so P1-input is a host
-  setting only.
+  P1 either way. (Before 0.0.0.17 "first pad to press a button becomes P1"
+  was not expressed; it is now the slot map above, pad mode only.)
 - Verified: `UGameViewportClient::InputKey(FViewport*, int ControllerId,
   FKey, EInputEvent, float, bool bGamepad)` and `InputAxis(FViewport*, int
   ControllerId, FKey, float Delta, float DeltaTime, int NumSamples, bool
@@ -417,6 +438,30 @@ SmallFont from the AUTHUD class default object. Our drawing goes into the game v
 on top of it where they overlap. `-utsplit_menu=1` opens the page ~2 s after the menu is up (test driver);
 `utsplit.menu` opens it from the console.
 
+**0.0.0.17 input path at the main menu.** Austin's third test (2026-12-02) showed that at UT's main menu no pad event
+reaches `UGameViewportClient::InputKey/InputAxis`: UT's focused Slate widgets consume them first, so Start never opened
+the page. Two pieces:
+1. **XInput poll** (`Input_XTick`, input.cpp, from Players_Tick every frame): `XInputGetState` on slots 0..3 (an empty slot
+   is probed once a second). In the menu world the press/release edges of the 14 buttons + LT/RT (threshold 30) and the
+   left stick (deadzone 0.24, sent on a change > 0.04) go into the same `HandleKey` / `HandleAxis` as the hooks (raw slot
+   = pad id), so Start / Back+Start open the page, d-pad and stick navigate it (the overlay's own 400 ms / 100 ms repeat),
+   A / B act, and the first Start/A press claims P1 (§2.1). Feeding starts with the buttons held at that moment (no
+   edges) and, on leaving the menu world, releases what it pressed. Real pads count only while the game window (or a
+   window it owns) is the foreground window (agent runs while someone plays another game stay clean); synthetic state
+   from `utsplit.xkey <slot> <button> <0|1|2=tap|ms>` / `utsplit.xaxis <slot> <LX|LY|RX|RY> <v> [ms]` / `utsplit.xclear`
+   always counts. In a match the poll does not feed the handler (UE's XInput reader -> hooks does); synthetic XInput is
+   then sent through the engine path (`Input_SyntheticKey(...,ViaEngine)` / `Input_InjectPadAxis`, `utsplit.injectaxis`).
+   The poll also reports (dis)connection (P1 re-assignment) and is the pad cursor's source (`Input_XPad`, P1's slot).
+   In the menu world a real (non-injected) pad event that still reaches the viewport hooks is not handled again (except
+   the release of a key pressed in a match) and is swallowed while our page is open.
+2. **Slate gate** (input.cpp): hooks on the exported `FSlateApplication::OnControllerButtonPressed / Released /
+   OnControllerAnalog` (UE's XInput reader calls them for every pad event before any widget; §1.5 for `this`). In the
+   menu world, for ids 0..3: a button press is kept from UT while our page is open, and the Start press that opens it is
+   kept from UT too (so UT's focused button does not also act on A/B/d-pad); a release is kept iff its press was;
+   analog events are kept while the page is open. Everything else goes to UT unchanged. Logged ("slate: pad N … -> UT /
+   kept from UT"), so Austin's log shows whether the hook sees his pad. `utsplit.slatekey <id> <button> <0|1>` calls the
+   real entry (through the hook) for tests.
+
 ---------------------------------------------------------------------------
 ## 5. Pause menu (reference §3, pruned)
 
@@ -431,13 +476,12 @@ keeps UT's own menu. Page "Player N" rows, in order:
    thunk is the safe call); it picks the next team index. Reference's
    "Join red/blue/auto" collapses to this plus "Spectate" (not in M1).
 2. **Resume**
-3. **Game menu** (P1 only) — UT's `ShowMenu` via Exec `ShowMenu`; for
-   P2..P4 the row is absent (their Esc/Start never reaches UT).
+3. ~~**Game menu**~~ (dropped in 0.0.0.17: it was a greyed "Player 1 uses Esc" row; UT's own menu is keyboard Esc).
 4. **Controls >** (M2; M1 shows FOV and Invert only)
 5. **Profile: <name> >** (switch / rename / save as / delete; M1: switch)
 6. (P1) **Splitscreen settings >** (§7)
 7. (P1, standalone) **Match options >** (§6); greyed "host only" on a LAN
-   client (M3).
+   client (M3). 0.0.0.17: absent (not greyed) on non-host players' pages, like Quick match and Splitscreen settings.
 8. **Suicide** — `AUTPlayerController::Suicide()` exec (exported?
    UNVERIFIED — else Exec string `Suicide` through the PC's `ConsoleCommand`
    (exported `APlayerController::ConsoleCommand(FString, bool)`), which
@@ -446,8 +490,8 @@ keeps UT's own menu. Page "Player N" rows, in order:
    (confirm → `RemoveLocalPlayer`).
 
 ### 5.2 Main-menu "Splitscreen" page (0.0.0.12, reference §3.4 "Start at the main menu", §4, §5)
-Start (or Back+Start) on pad 0 at UT's main menu (pad mode; with a keyboard+mouse P1 any pad, since no pad has a player
-there) opens player 1's page in a centred panel (Menu size applies); Start / B / "Close" close it; while it is open the
+Start (or Back+Start) on any pad at UT's main menu (read by the XInput poll since 0.0.0.17, §4.6; the first pad to press
+Start or A becomes player 1's, §2.1) opens player 1's page in a centred panel (Menu size applies); Start / B / "Close" close it; while it is open the
 pad is swallowed (press and release) and the pad cursor is off (cursor.cpp: our P1 overlay open). Rows:
 Quick match (random map) (`MatchOpts_Quick`, small maps), Start match (value = the pending "<map>, <game type>"; one travel
 with the pending options: the Match options page's pending set, else `matchopts.txt`, else defaults; a map that does not
@@ -678,6 +722,7 @@ using a bool (`matchopts: bool <name>: offset ... mask ...`), else the row is gr
 | Join hint | Off, When a pad is used, 10 s at start | When a pad is used | ours |
 | Max players | 2..4 | 4 | ours |
 | Player 1 uses | Keyboard + mouse, Gamepad | **Gamepad** (0.0.0.10; was Keyboard + mouse) | `bOffsetPlayerGamepadIds` CDO byte at module load (next launch after a change); §2.1 |
+| Player 1 pad (Gamepad only) | First to press Start, Controller 1..4 | First to press Start | ours (0.0.0.17, `p1_pad "first"|"0".."3"`): slot map, live; a fixed controller is P1's at once and from launch; First to press keeps the current P1 pad until it disconnects; §2.1 |
 | Cursor speed | 50, 75, 100, 125, 150, 175, 200 % | 100 % | ours (0.0.0.10, `cursor_speed`; P1's pad cursor in UT's menus, §2.1) |
 | Allow aim assist (local games) | Off/On | On | ours (M3; `-utsplit_aimassist=0` forces Off for a run) |
 | Splitscreen | Enabled / Disabled (next launch) | Enabled | ours (M3, §2.1) |
@@ -685,6 +730,8 @@ using a bool (`matchopts: bool <name>: offset ... mask ...`), else the row is gr
 | Player 1 profile > | | | ours |
 
 Who sees it: P1, or with a keyboard+mouse P1 the lowest joined pad player ("Splitscreen settings (host)", §2.1).
+0.0.0.17: non-host players' pause pages no longer list the host rows (Quick match, Match options, Splitscreen settings)
+at all (Match options was a greyed "host only" row); P1's greyed "Game menu … Player 1 uses Esc" row is dropped.
 Stored in `Saved\UTSplit\settings.txt` (`settings_version "2"` since 0.0.0.10). Dropped: Fill screen vs Equal
 grid, wide-view player, HUD shape, session mode (no engine equivalents).
 

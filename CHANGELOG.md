@@ -1,3 +1,9 @@
+## 0.0.0.17
+- **Your pad is Player 1:** with "Player 1 uses: Gamepad", the first pad to press **Start or A** becomes Player 1 (a note says "Player 1: controller N"), whichever slot Windows/Steam gave it. Other pads still join with hold A. If Player 1's pad disconnects, the next pad to press Start takes over. New Splitscreen settings row "Player 1 pad" (First to press Start, or a fixed Controller 1-4). Until then the hint reads "Press Start to play as Player 1".
+- **Splitscreen page at UT's main menu works with a pad now:** UT's menu swallowed every pad button before the plugin saw it; the plugin now reads the pads itself there (only while UT is the active window). Start opens the page, d-pad/stick/A/B drive it, and while it is open UT's menu behind it no longer reacts to the pad.
+- Other players' menus no longer show Player 1's rows (Quick match, Match options, Splitscreen settings) at all; the confusing greyed "Game menu ... Player 1 uses Esc" row is gone. Notes now also show while a menu is open.
+- Pad cursor in UT's menus follows Player 1's pad (was always slot 0). Test drivers: `utsplit.xkey`, `utsplit.xaxis`, `utsplit.xclear`, `utsplit.xstate`, `utsplit.injectaxis`, `utsplit.slatekey`, `-utsplit_p1pad=`.
+
 ## 0.0.0.16
 - Game volume reworked so it can never fade to silence: the plugin no longer reads the engine's volume back; every frame it writes Game volume x (UT window in front ? 1.0 : the engine's background volume, 0 by default). 100 % in front = exactly UT's own volume; a setting change applies at once; with Splitscreen disabled nothing is hooked or written. Test switch `-utsplit_volfront=1` (treat the window as in front). Run evidence: STATUS / `work/m5/SHOTS.txt` run3, run3b.
 
