@@ -1178,11 +1178,7 @@ void DrawSlot(void* HUD, int Slot)
         D.Rect(C, CX - Sz, CY - T * 0.5f, 2.f * Sz, T);
         D.Rect(C, CX - T * 0.5f, CY - Sz, T, 2.f * Sz);
     }
-    if (UI.Open && UI.Depth > 0)
-    {
-        DrawMenu(Slot, D, 0.f, 0.f, CW, CH, U);
-        if (NoteOn) DrawPlateText(D, Note, CW, 8.f * U, U, kAccent, 0.9f);   // 0.0.0.17: notes stay visible above an open menu
-    }
+    if (UI.Open && UI.Depth > 0) DrawMenu(Slot, D, 0.f, 0.f, CW, CH, U);   // (an open menu shows notes in its footer)
     else if (NoteOn) DrawPlateText(D, Note, CW, CH * 0.62f, U, kAccent, 0.9f);
     if (Hint && Hint[0] && !UI.Open) DrawPlateText(D, Hint, CW, CH - D.LineH * 0.8f - 10.f * U - 16.f * U, U, kWhite, 0.8f);
 }

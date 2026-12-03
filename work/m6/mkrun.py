@@ -23,12 +23,19 @@ if run == "run1":   # slot 2 claims P1 at the main menu; page by XInput; Slate g
     C += X(2, "Start") + X(2, "Down", 2) + X(2, "A") + X(2, "Down", 9) + ["utsplit.shot"]   # 03 Splitscreen settings: "Player 1 pad"
     C += X(2, "B", 2) + ["utsplit.players", "utsplit.aim"]
     extra = "-utsplit_start=1"
-elif run == "run2":   # regression: slot 0 presses first -> P1 = slot 0 (as before); slot 2 holds A -> P2
+elif run == "run2":   # regression: slot 0 presses first -> P1 = slot 0 (as before); slot 2 holds A -> P2; P1 respawn + move
     M += X(0, "Start") + ["utsplit.shot showui", "utsplit.players"] + X(0, "A")
-    C += ["utsplit.players", "utsplit.aim", "utsplit.xaxis 0 LY 1 1500", "utsplit.aim"]
+    C += ["utsplit.players", "utsplit.hold 0 200 RT", "utsplit.aim", "utsplit.xaxis 0 LY 1 1500", "utsplit.aim"]
     C += X(0, "Start") + ["utsplit.shot"] + X(0, "B")
     C += ["utsplit.hold 2 900 A", "utsplit.hold 2 100 A", "utsplit.players", "utsplit.hold 2 100 Start", "utsplit.shot", "utsplit.hold 2 100 B"]
-    C += ["utsplit.players"] + ["utsplit.aim"] * 6                             # stay up a while (stability)
+    C += ["utsplit.players"]
+    extra = "-utsplit_start=1"
+elif run == "run3":   # slot 2 = P1: respawn by slot 2 RT, slot 2 left stick walks P1 (engine id 0), keyboard W too; stay up >= 3 min
+    M += X(2, "Start") + X(2, "A")
+    C += ["utsplit.players", "utsplit.hold 2 200 RT", "utsplit.aim", "utsplit.xaxis 2 LY 1 1500", "utsplit.aim"]
+    C += ["utsplit.kinject W 1", "utsplit.kinject W 0", "utsplit.aim"]
+    C += ["utsplit.hold 2 200 RT", "utsplit.aim", "utsplit.injectaxis 2 LY 1", "utsplit.aim", "utsplit.injectaxis 2 LY 0", "utsplit.aim"]
+    C += ["utsplit.players"] + ["utsplit.aim"] * 30
     extra = "-utsplit_start=1"
 assert all(',' not in c for c in M + C)
 exe = r"C:\Users\austi\Applications\PC\UnrealTournament4\UnrealTournament\Engine\Binaries\Win64"
