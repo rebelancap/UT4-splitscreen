@@ -1,3 +1,6 @@
+## 0.0.0.20
+- **One-file install:** `UTSplit-<version>-setup.exe` finds Unreal Tournament (Epic launcher, or the folder it is in) or asks for the game folder, and adds only `UnrealTournament\Plugins\UTSplit\` (with an `INSTALL-LOG.txt`). Run it again to Update or Remove; `/quiet`, `/uninstall`, `/dir=`. The release zip (`UTSplit\` folder + README.txt) is the manual alternative. Built by `scripts\package.ps1`.
+
 ## 0.0.0.19
 - **A real second pad can join as Player 2:** in a match UE hands each pad to its own Slate "user", and UT only ever pointed user 0 (Player 1) at the game, so every button and stick of pads 2-4 was dropped before the plugin saw it (no "Player 2: hold A to join" hint, no join). Now users 1-3 are pointed at the game when a match starts and when players join/leave, and any pad event that still gets dropped is re-sent (logged as "slate: pad N ... did not reach the game").
 - The log now gets one "pads: census" line at every match start: per controller slot connected or not, which player it is, vendor/product id (a Steam virtual pad shows as Valve 28DE), and whether Steam / the Steam overlay is running.
