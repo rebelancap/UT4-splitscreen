@@ -638,7 +638,9 @@ was wrong; players.cpp's re-add path is only a fallback). `-utsplit_start=1` re-
 "Now" rows — exported setters exist (DESIGN said none): Time limit and Goal score in DM/TDM/Duel
 (`AUTGameState::SetTimeLimit` + `SetRemainingTime` keeping the elapsed time, `SetGoalScore`, plus the game mode's
 reflected `TimeLimit`/`GoalScore`), Bots (`AUTGameMode::SetBotCount`, BotFillCount = NumPlayers + n) — only while the
-pending game type is the running one. Everything else is on exit. Last used options:
+pending game type is the running one. **0.0.0.20:** Bot skill, Force respawn, Respawn wait, Start with armor and (team
+games) Balance teams / Team damage are written on the running authority game mode too (table in §6.6). Everything else
+(Map, Game type, Instagib, Weapons, Game speed, Big head, Power-ups) is on exit. Last used options:
 `Saved\UTSplit\matchopts.txt`; `-utsplit_map=last` opens them. Saved sets: `Saved\UTSplit\matchsets\<key>.txt`.
 
 ### 6.5 Map list and map sizes (0.0.0.10-mo, verified run1)
@@ -679,6 +681,13 @@ the sets (`mercy`, `spawnweapons`, `infiniteammo`, `selfdamage`, `falldamage`, `
 
 | Row | Values (default) | Lever (verified offset at runtime, `matchopts: reflected (0.0.0.10)` line) | Applies |
 |---|---|---|---|
+| Bot skill (0.0.0.20) | Novice..Godlike, **Mixed** (`skill "mixed"`; URL `?Difficulty=3`) | `AUTGameMode::GameDifficulty` + exported `AUTBot::InitializeSkill(float)` (only AUTBot implements it; writes `AUTBot::Skill` +0x4c0, `work/rea-m8.md`) on every bot of `PlayerArray` (PS Owner IsA AUTBot): level + the bot's own character adjust (Skill - GameDifficulty at first sight). Mixed: a random level 0..7 per bot controller, stable for the world; new bots get one on the next poll (30 ticks), kept over our travels / UT's map changes, off in the main menu | now (same game type) / on exit |
+| Force respawn (0.0.0.20) | Off, On | `AUTGameMode::bForceRespawn` (native bool; DefaultTimer reads it) | now (same game type) / on exit |
+| Respawn wait (0.0.0.20) | 0..10 s | `AUTGameMode::RespawnWaitTime` + exported `AUTGameState::SetRespawnWaitTime` (UT copies it at InitGameState; clients read the game state's) | now (same game type) / on exit |
+| Start with armor (0.0.0.20) | Off, On | `AUTGameMode::bPlayersStartWithArmor` (read at each spawn) | next spawn (same game type) / on exit |
+| Balance teams (0.0.0.20, team) | Off, On | `AUTTeamGameMode::bBalanceTeams` | now (same team game type) / on exit |
+| Team damage (0.0.0.20, team) | Off, 50 %, 100 % | `AUTTeamGameMode::TeamDamagePct` (no URL option: also written after our travel; DefaultTimer sets bTeamProjHits) | now (same team game type) / after travel |
+| Map, Game type, Instagib, Weapons, Game speed, Big head | | URL / mutators: need a new match | on exit |
 | Quick match (random map) | action | random map of the pending/current game type; Small maps when 2+ local players or from the menu; never the current map | now (one travel) |
 | Weapons | Default, Random, "<X> only" x12 | `Mutator=WeaponArena?ArenaWeaponPath=` (built M2); Random = a new X (not hammer / redeemer) at each of our travels | on exit |
 | Player weapons at spawn | Default, All weapons | append 9 weapon classes (DM's own DefaultInventory is empty: the Enforcer comes from the character) (`StaticLoadClass`) to `AUTGameMode::DefaultInventory` (TArray, grown with `FMemory::Realloc`); Default = original count; greyed with Instagib / a Weapons choice | next spawn |
@@ -713,7 +722,7 @@ using a bool (`matchopts: bool <name>: offset ... mask ...`), else the row is gr
 | Q3 8 Player weapons at spawn; AQ All weapons | Default / All weapons | built (new). "Gauntlet only" ~ Weapons "Impact hammer only" |
 | Q3 9 / AQ Infinite ammo | Infinite ammo | built (new) |
 | Q3 10 / AQ Bots | Bots Auto / Off / 1..15 | built (M2) |
-| Q3 11 / AQ Bot difficulty | Bot skill (8 levels) | built; "Random per bot": no lever (one GameDifficulty) |
+| Q3 11 / AQ Bot difficulty | Bot skill (8 levels + Mixed) | built; Mixed (random per bot) via `AUTBot::InitializeSkill` (0.0.0.20) |
 | Q3 12 / AQ Friendly fire | Team damage | built (M2) |
 | Q3 13 Self-damage | Self-damage | built (new, hook) |
 | AQ Falling damage | Falling damage | built (new, hook) |
@@ -741,6 +750,11 @@ using a bool (`matchopts: bool <name>: offset ... mask ...`), else the row is gr
 ---------------------------------------------------------------------------
 ## 7. Splitscreen settings page (P1; at the main menu from the Splitscreen page, §5.2)
 
+**0.0.0.20: no Max players row** (as Quake3e: fixed): UE 4.15's XInput reader handles exactly 4 pads, so the local cap is
+`UTS_MAX_SLOTS` = 4. A `max_players` line in an old settings.txt is ignored (logged once) and dropped at the next save;
+`-utsplit_max=<1..4>` stays as a hidden test switch. A pad beyond the cap: no hint, `join refused (pad N): all 4 players
+are in`. The LAN host's player cap for split-joins (net.cpp) is unrelated.
+
 | Row | Values | Default | Mechanism |
 |---|---|---|---|
 | Game volume | 0..150 % in steps of 10 (100 % = UT's own) | **50 %** | ours (0.0.0.14, reworked 0.0.0.16, `game_volume`): writes `FApp::VolumeMultiplier` = Game volume x (game window in front ? 1.0 : `FApp::GetUnfocusedVolumeMultiplier()`) every frame from the viewport Tick and after every `FWindowsPlatformMisc::PumpMessages` (which writes 1.0 / unfocused on each main-loop call); never reads it back, so nothing compounds. Engine (`FActiveSound::UpdateWaveInstances`) and XAudio2 read it, so every sound follows; UT's saved audio settings are not touched (`work/rea-m5.md` §4). Off with Splitscreen Disabled (no hook, no write) |
@@ -751,12 +765,12 @@ using a bool (`matchopts: bool <name>: offset ... mask ...`), else the row is gr
 | Join button | A, B, X, Y, LB, RB, Back, Start | A | ours |
 | Join by | Press, Hold 0.3/0.5/0.7/1/1.5 s | Hold 0.7 s | ours |
 | Join hint | Off, When a pad is used, 10 s at start | When a pad is used | ours |
-| Max players | 2..4 | 4 | ours |
 | Player 1 uses | Keyboard + mouse, Gamepad | **Gamepad** (0.0.0.10; was Keyboard + mouse) | `bOffsetPlayerGamepadIds` CDO byte at module load (next launch after a change); §2.1 |
 | Player 1 pad (Gamepad only) | First to press Start, Controller 1..4 | First to press Start | ours (0.0.0.17, `p1_pad "first"|"0".."3"`): slot map, live; a fixed controller is P1's at once and from launch; First to press keeps the current P1 pad until it disconnects; §2.1 |
 | Cursor speed | 50, 75, 100, 125, 150, 175, 200 % | 100 % | ours (0.0.0.10, `cursor_speed`; P1's pad cursor in UT's menus, §2.1) |
 | Allow aim assist (local games) | Off/On | On | ours (M3; `-utsplit_aimassist=0` forces Off for a run) |
 | Splitscreen | Enabled / Disabled (next launch) | Enabled | ours (M3, §2.1) |
+| Player 1 profile: <name> (0.0.0.20) | submenu: Guest / profiles / UT's own | Guest (pad P1) | same page as the main-menu Splitscreen page's row; greyed "UT's own (keyboard + mouse)" when the host pad player opened the page, "(LAN client)" on a client |
 | Guest defaults > | controls/buttons template | | ours |
 | Player 1 profile > | | | ours |
 
@@ -876,7 +890,9 @@ reference's numbers, applied after the curve inside the same model; gated on net
   (P2..P4; P1 on Guest / named, standalone / listen host), as in Quake3e: the name is where the other players look
   (scoreboard, kill feed), and one marker is enough. The corner glyph (green Standard / yellow Low "+", top right of the
   player's cell) stays only for a player whose name we cannot mark: P1 on "UT's own" or on a LAN client
-  (`UTSplit_SlotNameOurs`). The profile name is never changed.
+  (`UTSplit_SlotNameOurs`). The profile name is never changed. **0.0.0.20:** the level shows (UT names carry no colour):
+  Low = " +", Standard = " ++" (base name cut to 18 / 17 characters: UT clamps names at 20); the corner glyph draws one
+  yellow "+" (Low) or two green "++" (Standard). `UTSplit_SetSlotMark(Slot, Level 0..2, PS)`.
 - UT's own right-stick rows (sensitivity, invert in UT's menu) no longer affect pad players; the old `look_sens` profile
   key is read once and migrated to yaw = 320 x look_sens, pitch = 200 x look_sens (then dropped on save).
 

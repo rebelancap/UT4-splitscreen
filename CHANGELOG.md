@@ -1,3 +1,10 @@
+## 0.0.0.20
+- **Aim assist level on the name:** Low shows "Player 1 +", Standard shows "Player 1 ++" (UT names cannot be coloured like Quake3e's). The corner mark (Player 1 on "UT's own") is a yellow "+" for Low and a green "++" for Standard.
+- **More match options apply at once** instead of "when you leave": Bot skill (every bot in the match changes level right away), Force respawn, Respawn wait, Start with armor (from the next spawn), and in team games Balance teams and Team damage. Map, game type, instagib, weapons, game speed, big head and power-ups still restart the match.
+- **Bot skill "Mixed":** each bot gets its own random level (Novice to Godlike); new bots too, and it stays for the next matches.
+- **No "Max players" setting any more:** up to 4 players can always play (the game reads at most 4 pads). An old setting is ignored.
+- Splitscreen settings in a match: the "Player 1 profile" row now works (Guest, your profiles or UT's own), as on the main-menu Splitscreen page.
+
 ## 0.0.0.19
 - **A real second pad can join as Player 2:** in a match UE hands each pad to its own Slate "user", and UT only ever pointed user 0 (Player 1) at the game, so every button and stick of pads 2-4 was dropped before the plugin saw it (no "Player 2: hold A to join" hint, no join). Now users 1-3 are pointed at the game when a match starts and when players join/leave, and any pad event that still gets dropped is re-sent (logged as "slate: pad N ... did not reach the game").
 - The log now gets one "pads: census" line at every match start: per controller slot connected or not, which player it is, vendor/product id (a Steam virtual pad shows as Valve 28DE), and whether Steam / the Steam overlay is running.
