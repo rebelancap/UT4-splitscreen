@@ -723,8 +723,24 @@ static bool SlateInMatch(int Cid, int Idx, int Event, float Value, F Orig)
     return R;
 }
 
+// 0.0.0.20 test switch -utsplit_realpads=0: every real pad event UE's XInput reader hands Slate is dropped (only
+// utsplit.slatekey / slateaxis and the engine-path drivers count), so an agent run beside someone playing another game with
+// the pads is not driven by them (UE reads XInput even in the background). Off by default; never in a shipped launch.
+static bool gSlateSynth = false;
+static int  gRealPadsOff = -1;
+static bool DropRealPad()
+{
+    if (gRealPadsOff < 0)
+    {
+        gRealPadsOff = wcsstr(GetCommandLineW(), L"-utsplit_realpads=0") ? 1 : 0;
+        if (gRealPadsOff) UTSplit_Log(L"slate: -utsplit_realpads=0: real pad events are dropped (test switch)");
+    }
+    return gRealPadsOff == 1 && !gSlateSynth;
+}
+
 static bool HookSlateDown(void* This, uint64_t KeyName, int Cid, bool IsRepeat)
 {
+    if (DropRealPad()) return true;
     int Idx = SlateKey(KeyName);
     if (Idx >= PK_NUM_AXES && SlateGate(Cid))
     {
@@ -747,6 +763,7 @@ static bool HookSlateDown(void* This, uint64_t KeyName, int Cid, bool IsRepeat)
 
 static bool HookSlateUp(void* This, uint64_t KeyName, int Cid, bool IsRepeat)
 {
+    if (DropRealPad()) return true;
     int Idx = SlateKey(KeyName);
     if (Idx >= PK_NUM_AXES && Cid >= 0 && Cid < UTS_MAX_PADS && (gSlateSwallowed[Cid] & (1ull << Idx)))
     {
@@ -760,6 +777,7 @@ static bool HookSlateUp(void* This, uint64_t KeyName, int Cid, bool IsRepeat)
 
 static bool HookSlateAxis(void* This, uint64_t KeyName, int Cid, float Value)
 {
+    if (DropRealPad()) return true;
     int Idx = SlateKey(KeyName);
     if (Idx >= 0 && Idx < PK_NUM_AXES && SlateGate(Cid) && UTSplit_OverlayIsOpen(1)) return true;
     if (Idx >= 0 && Idx < PK_NUM_AXES && SlateMatchRoute(Cid))
@@ -875,7 +893,9 @@ bool Input_Exec(const wchar_t* Rest)
         void* App = pSlateApp ? *pSlateApp : nullptr;
         if (Key < PK_NUM_AXES || !App || !pSlateDownEntry) { UTSplit_Log(L"usage: utsplit.slatekey <id> <button> <0|1> (Slate app %p)", App); return true; }
         uint64_t N = 0; memcpy(&N, &gKeyFNames[Key], sizeof(N));
+        gSlateSynth = true;
         bool R = (V != 0.f ? pSlateDownEntry : pSlateUpEntry)((uint8_t*)App + OFF_SlateApp_MsgHandler, N, Slot, false);
+        gSlateSynth = false;
         UTSplit_Log(L"slate: synthetic %s %s (id %d) -> %d", kNames[Key], V != 0.f ? L"pressed" : L"released", Slot, R ? 1 : 0);
         return true;
     }
@@ -889,7 +909,9 @@ bool Input_Exec(const wchar_t* Rest)
         void* App = pSlateApp ? *pSlateApp : nullptr;
         if (Key < 0 || Key >= PK_NUM_AXES || !App || !pSlateAxisEntry) { UTSplit_Log(L"usage: utsplit.slateaxis <id> <LX|LY|RX|RY|LT|RT> <value> (XInput sign: + = up; Slate app %p)", App); return true; }
         uint64_t N = 0; memcpy(&N, &gKeyFNames[Key], sizeof(N));
+        gSlateSynth = true;
         bool R = pSlateAxisEntry((uint8_t*)App + OFF_SlateApp_MsgHandler, N, Slot, V);
+        gSlateSynth = false;
         UTSplit_Log(L"slate: synthetic %s %.2f (id %d) -> %d", kNames[Key], V, Slot, R ? 1 : 0);
         return true;
     }

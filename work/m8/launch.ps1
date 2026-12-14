@@ -2,7 +2,7 @@
 # game to exit (or -MaxMin minutes, then kill the instance we started), copy the logs + new screenshots into <Run>\ and
 # delete the task. Stops 8 s after the last scripted command logged "cmd: ... -> " (count = -utsplit_cmds entries).
 # Usage: launch.ps1 -Run run1 [-MaxMin 4]  (0.0.0.12: work\m5; counts -utsplit_cmds + -utsplit_menucmds)
-param([Parameter(Mandatory)][string]$Run, [int]$MaxMin = 4)
+param([Parameter(Mandatory)][string]$Run, [int]$MaxMin = 4, [switch]$AllowOtherGame)   # -AllowOtherGame: Austin OK'd a muted, off-screen run beside his game
 $ErrorActionPreference = 'Stop'
 $Here = $PSScriptRoot
 $Dir = Join-Path $Here $Run
@@ -14,7 +14,7 @@ if (Get-Process UE4-Win64-Shipping -ErrorAction SilentlyContinue) { throw 'UE4-W
 # exes, known games). UE reads XInput even in the background, so a parallel run also sees the player's real pads.
 $Games = Get-Process -ErrorAction SilentlyContinue | Where-Object {
   ($_.Path -and $_.Path -match '\\steamapps\\common\\') -or ($_.Name -match '^(DOOMEternal|h1_|iw\d|t6|quake3e|aqtion|q2pro|NucleusCoop.*game)') }
-if ($Games) { throw ('another game is running (not ours): ' + (($Games | ForEach-Object { $_.Name }) -join ', ') + ': wait') }
+if ($Games -and -not $AllowOtherGame) { throw ('another game is running (not ours): ' + (($Games | ForEach-Object { $_.Name }) -join ', ') + ': wait') }
 # 2026-11-13: another agent's branch build can be installed in the same Plugins dir: refuse to test anything but ours
 $Info = 'C:\Users\austi\Applications\PC\UnrealTournament4\UnrealTournament\UnrealTournament\Plugins\UTSplit\BUILD-INFO.txt'
 $Want = (Get-Content (Join-Path $Here '..\..\VERSION') -Raw).Trim()

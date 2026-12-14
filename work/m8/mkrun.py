@@ -1,7 +1,8 @@
 # Usage: python mkrun.py <run> -> writes <run>/run.cmd (m8 runs). Launch: powershell -File launch.ps1 -Run <run> [-MaxMin N].
 # Conventions as work/m7/mkrun.py: Austin's own Saved\UTSplit (backed up in austin-saved-backup/, restored after),
 # synthetic XInput (utsplit.xkey) for P1's pad = XInput slot 2 (slot 0 has a real, drifting pad on this box), Slate drivers
-# (utsplit.slatekey / slateaxis, as UE's XInput reader) for joiners in the match.
+# (utsplit.slatekey / slateaxis, as UE's XInput reader) for joiners in the match. Austin OK'd (2026-12-14) running beside
+# his own game: window off screen (-WinX=-3000), -nosound, and -utsplit_realpads=0 so his real pads do not drive the run.
 import os, sys
 X = lambda slot, k, n=1: ["utsplit.xkey %d %s 2" % (slot, k)] * n          # tap (100 ms)
 K = lambda k, n=1: X(2, k, n)
@@ -51,7 +52,8 @@ elif run == "run3":    # cap: keyboard + mouse P1 (pad n -> ControllerId n+1): p
 assert all(',' not in c for c in M + C)
 exe = r"C:\Users\austi\Applications\PC\UnrealTournament4\UnrealTournament\Engine\Binaries\Win64"
 line = ("cd /d " + exe + "\r\nstart \"\" UE4-Win64-Shipping.exe UnrealTournament -epicapp=UnrealTournamentDev -epicenv=Prod "
-        "-EpicPortal -windowed -ResX=1280 -ResY=720 -log -playoffline -nosound -utsplit_cursor=log " + extra +
+        "-EpicPortal -windowed -ResX=1280 -ResY=720 -WinX=-3000 -WinY=100 -log -playoffline -nosound -utsplit_cursor=log "
+        "-utsplit_realpads=0 " + extra +
         " \"-utsplit_menucmds=" + ",".join(M) + "\" -utsplit_menucmddelay=12 -utsplit_menucmdgap=2"
         + (" \"-utsplit_cmds=" + ",".join(C) + "\" -utsplit_cmddelay=10 -utsplit_cmdgap=3" if C else "") + "\r\n")
 out = os.path.join(os.path.dirname(os.path.abspath(__file__)), run, "run.cmd")
