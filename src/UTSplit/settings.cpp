@@ -16,6 +16,8 @@
 #include "input.h"
 #include "overlay.h"
 #include "cursor.h"
+#include "net.h"
+#include "profiles.h"
 
 namespace
 {
@@ -54,7 +56,6 @@ const wchar_t* const kHoldNames[] = { L"Press", L"Hold 0.3 s", L"Hold 0.5 s", L"
 const wchar_t* const kTwo[] = { L"Top / bottom", L"Side by side" };
 const wchar_t* const kThree[] = { L"Wide view on top", L"Wide view on bottom" };
 const wchar_t* const kHint[] = { L"Off", L"When a pad is used", L"10 s at start" };
-const wchar_t* const kMax[] = { L"2", L"3", L"4" };
 const wchar_t* const kP1[] = { L"Keyboard + mouse", L"Gamepad" };
 // 0.0.0.17 "Player 1 pad": 0 = the first pad to press Start or A, 1..4 = XInput slot 0..3
 // 0.0.0.17 "Auto-start match": seconds before a match we host starts by itself
@@ -72,12 +73,12 @@ const wchar_t* const kVolNames[kNumVol] = { L"0 %", L"10 %", L"20 %", L"30 %", L
                                             L"90 %", L"100 % (UT's own)", L"110 %", L"120 %", L"130 %", L"140 %", L"150 %" };
 
 // Choice indices shown on the page (rebuilt from gLive each frame)
-int cTwo, cThree, cKey, cHold, cHint, cMax, cP1, cSize, cAim, cEnabled, cCursor, cVolume, cP1Pad, cAuto;
+int cTwo, cThree, cKey, cHold, cHint, cP1, cSize, cAim, cEnabled, cCursor, cVolume, cP1Pad, cAuto;
 
 void Defaults(FVals& V)
 {
     // 0.0.0.10: Player 1 uses a gamepad by default (reference §1.3); keyboard + mouse still drive P1 at the same time.
-    V.TwoSide = 0; V.WideBottom = 1; V.JoinKey = PK_A; V.HoldMs = 700; V.Hint = 1; V.Max = 4; V.P1Pad = 1;
+    V.TwoSide = 0; V.WideBottom = 1; V.JoinKey = PK_A; V.HoldMs = 700; V.Hint = 1; V.Max = UTS_MAX_SLOTS; V.P1Pad = 1;
     V.MenuSize = 2; V.AimAllow = 1; V.Enabled = 1; V.Cursor = 2; V.Volume = 5; V.P1PadIdx = 0; V.AutoStart = 0;
 }
 int SizeIndex(const wchar_t* Val)
@@ -141,7 +142,11 @@ void Load()
         else if (!_wcsicmp(Kw, L"join_button")) { int K = Input_KeyFromName(Val); bool In = false; for (int k : kJoinKeys) In |= k == K; if (In) gFile.JoinKey = K; else Ok = false; }
         else if (!_wcsicmp(Kw, L"join_hold_ms")) { int V = _wtoi(Val); if (V >= 0 && V <= 5000) gFile.HoldMs = V; else Ok = false; }
         else if (!_wcsicmp(Kw, L"join_hint")) { if (!_wcsicmp(Val, L"off")) gFile.Hint = 0; else if (!_wcsicmp(Val, L"pad")) gFile.Hint = 1; else if (!_wcsicmp(Val, L"start")) gFile.Hint = 2; else Ok = false; }
-        else if (!_wcsicmp(Kw, L"max_players")) { int V = _wtoi(Val); if (V >= 2 && V <= 4) gFile.Max = V; else Ok = false; }
+        else if (!_wcsicmp(Kw, L"max_players"))   // 0.0.0.20: no Max players setting (fixed at 4, as Quake3e); an old line is ignored
+        {
+            static bool Logged = false;
+            if (!Logged) { Logged = true; UTSplit_Log(L"settings: max_players \"%s\" ignored (0.0.0.20: always %d players; dropped at the next save)", Val, (int)UTS_MAX_SLOTS); }
+        }
         else if (!_wcsicmp(Kw, L"p1_uses")) { if (!_wcsicmp(Val, L"pad")) gFile.P1Pad = 1; else if (!_wcsicmp(Val, L"kbm")) { gFile.P1Pad = 0; SawKbm = true; } else Ok = false; }
         else if (!_wcsicmp(Kw, L"auto_start")) { if (!_wcsicmp(Val, L"5")) gFile.AutoStart = 0; else if (!_wcsicmp(Val, L"10")) gFile.AutoStart = 1; else if (!_wcsicmp(Val, L"off")) gFile.AutoStart = 2; else Ok = false; }
         else if (!_wcsicmp(Kw, L"p1_pad")) { if (!_wcsicmp(Val, L"first")) gFile.P1PadIdx = 0; else if (Val[0] >= L'0' && Val[0] <= L'3' && !Val[1]) gFile.P1PadIdx = 1 + (Val[0] - L'0'); else Ok = false; }
@@ -173,10 +178,10 @@ void Save()
     _snwprintf_s(T, _countof(T), _TRUNCATE,
                  L"// UTSplit splitscreen settings (host). One `keyword \"value\"` per line; command-line switches override them.\r\n"
                  L"two_players \"%s\"\r\nthree_players \"%s\"\r\njoin_button \"%s\"\r\njoin_hold_ms \"%d\"\r\njoin_hint \"%s\"\r\n"
-                 L"max_players \"%d\"\r\np1_uses \"%s\"\r\nmenu_size \"%.2f\"\r\naim_assist_allowed \"%s\"\r\nsplitscreen \"%s\"\r\n"
+                 L"p1_uses \"%s\"\r\nmenu_size \"%.2f\"\r\naim_assist_allowed \"%s\"\r\nsplitscreen \"%s\"\r\n"
                  L"cursor_speed \"%d\"\r\ngame_volume \"%d\"\r\np1_pad \"%s\"\r\nauto_start \"%s\"\r\nsettings_version \"2\"\r\n",
                  gFile.TwoSide ? L"side_by_side" : L"top_bottom", gFile.WideBottom ? L"wide_bottom" : L"wide_top",
-                 Input_KeyLabel(gFile.JoinKey), gFile.HoldMs, HintW[gFile.Hint < 0 || gFile.Hint > 2 ? 1 : gFile.Hint], gFile.Max,
+                 Input_KeyLabel(gFile.JoinKey), gFile.HoldMs, HintW[gFile.Hint < 0 || gFile.Hint > 2 ? 1 : gFile.Hint],
                  gFile.P1Pad ? L"pad" : L"kbm", kMenuSizes[gFile.MenuSize], gFile.AimAllow ? L"on" : L"off",
                  gFile.Enabled ? L"enabled" : L"disabled", kCursorPct[(gFile.Cursor >= 0 && gFile.Cursor < 7) ? gFile.Cursor : 2],
                  (gFile.Volume >= 0 && gFile.Volume < kNumVol ? gFile.Volume : 5) * 10,
@@ -265,7 +270,7 @@ void Build(int Slot, int Page, FUTSExtPage& O)
     if (Slot != Players_HostSlot()) { UTSplit_ExtAdd(O, UTS_EXT_TEXT, 0, L"Only player 1 can change these."); return; }
     if (Slot != 1) wcscpy_s(O.Title, L"Splitscreen settings (host)");   // 0.0.0.10: a keyboard+mouse P1 has no pad menu
     cTwo = gLive.TwoSide; cThree = gLive.WideBottom; cKey = KeyIndex(gLive.JoinKey); cHold = HoldIndex(gLive.HoldMs);
-    cHint = gLive.Hint; cMax = gLive.Max - 2; cP1 = gFile.P1Pad; cSize = gLive.MenuSize; cAim = gLive.AimAllow; cEnabled = gFile.Enabled;
+    cHint = gLive.Hint; cP1 = gFile.P1Pad; cSize = gLive.MenuSize; cAim = gLive.AimAllow; cEnabled = gFile.Enabled;
     cCursor = gLive.Cursor; cVolume = gLive.Volume; cP1Pad = gFile.P1PadIdx; cAuto = gLive.AutoStart;
     FUTSExtRow* R = &UTSplit_ExtAdd(O, UTS_EXT_CHOICE, SA_Field, L"Game volume",
                                     pAppVolume ? L"Loudness of the whole game; 100 % = UT's own volume settings." : L"Not available in this build.");
@@ -284,8 +289,6 @@ void Build(int Slot, int Page, FUTSExtPage& O)
     R->Choices = kHoldNames; R->NumChoices = 6; R->ChoiceVal = &cHold;
     R = &UTSplit_ExtAdd(O, UTS_EXT_CHOICE, SA_Field, L"Join hint", L"The \"hold A to join\" line in player 1's view.");
     R->Choices = kHint; R->NumChoices = 3; R->ChoiceVal = &cHint;
-    R = &UTSplit_ExtAdd(O, UTS_EXT_CHOICE, SA_Field, L"Max players", L"Players beyond this cannot join (the ones in stay).");
-    R->Choices = kMax; R->NumChoices = 3; R->ChoiceVal = &cMax;
     R = &UTSplit_ExtAdd(O, UTS_EXT_CHOICE, SA_Field, L"Player 1 uses", gOver.P1Pad ? L"Takes effect at the next launch (this run: command line)."
                                                                         : L"Takes effect at the next launch.");
     R->Choices = kP1; R->NumChoices = 2; R->ChoiceVal = &cP1;
@@ -301,9 +304,17 @@ void Build(int Slot, int Page, FUTSExtPage& O)
     R->Choices = kOffOnS; R->NumChoices = 2; R->ChoiceVal = &cAim;
     if (UTSplit_PageRegistered(UTS_PAGE_CONTROLS_GUEST))
         UTSplit_ExtAdd(O, UTS_EXT_SUBMENU, SA_Guest, L"Guest defaults (player settings, buttons)", L"What every new Guest and new profile starts with.");
-    // Player 1 profile: P1 never plays with one of our profiles in this build (UT's own settings, Esc menu). Hidden for a
-    // keyboard+mouse P1 (reference §5); greyed for a pad P1.
-    if (Players_P1PadMode()) UTSplit_ExtAdd(O, UTS_EXT_DISABLED, 0, L"Player 1 profile", nullptr, L"UT's own (Esc menu)");
+    // 0.0.0.20: Player 1 profile, the same working row as the main-menu Splitscreen page (Guest / a profile / UT's own) when
+    // player 1 opened this page and is not a LAN client; greyed otherwise (keyboard + mouse P1: the host pad player has
+    // the page; LAN client: the server owns P1's name).
+    if (Slot == 1 && !Net_IsClient())
+    {
+        wchar_t L[64];
+        if (Profiles_SlotUTOwn(1)) wcscpy_s(L, L"Player 1 profile: UT's own");
+        else _snwprintf_s(L, _countof(L), _TRUNCATE, L"Player 1 profile: %s", Profiles_SlotName(1));
+        UTSplit_ExtAdd(O, UTS_EXT_SUBMENU, SA_P1Profile, L, L"Guest, one of your profiles, or UT's own.");
+    }
+    else UTSplit_ExtAdd(O, UTS_EXT_DISABLED, 0, L"Player 1 profile", nullptr, Net_IsClient() ? L"UT's own (LAN client)" : L"UT's own (keyboard + mouse)");
     R = &UTSplit_ExtAdd(O, UTS_EXT_CHOICE, SA_Field, L"Splitscreen", L"Disabled: next launch UT runs as if UTSplit were not installed (-utsplit=1 turns it back on).");
     R->Choices = kEnabled; R->NumChoices = 2; R->ChoiceVal = &cEnabled;
     wchar_t T[64];
@@ -320,6 +331,7 @@ void Accept(int Slot, int Page, int RowId)
 {
     (void)Page;
     if (RowId == SA_Guest) UTSplit_OverlayPush(Slot, UTS_PAGE_CONTROLS_GUEST, 1);
+    else if (RowId == SA_P1Profile && Slot == 1) UTSplit_OverlayPushProfile(1);
 }
 
 void Change(int Slot, int Page, int RowId, int Dir)
@@ -328,14 +340,13 @@ void Change(int Slot, int Page, int RowId, int Dir)
     if (Slot != Players_HostSlot()) return;
     FVals Old = gLive;
     gLive.TwoSide = cTwo; gLive.WideBottom = cThree; gLive.JoinKey = kJoinKeys[cKey]; gLive.HoldMs = kHolds[cHold];
-    gLive.Hint = cHint; gLive.Max = cMax + 2; gLive.MenuSize = cSize; gLive.AimAllow = cAim; gLive.Cursor = cCursor; gLive.Volume = cVolume;
+    gLive.Hint = cHint; gLive.MenuSize = cSize; gLive.AimAllow = cAim; gLive.Cursor = cCursor; gLive.Volume = cVolume;
     // an edited value is saved and no longer overridden by the command line
     if (Old.TwoSide != gLive.TwoSide) { gFile.TwoSide = gLive.TwoSide; gOver.TwoSide = false; }
     if (Old.WideBottom != gLive.WideBottom) { gFile.WideBottom = gLive.WideBottom; gOver.WideBottom = false; }
     if (Old.JoinKey != gLive.JoinKey) { gFile.JoinKey = gLive.JoinKey; gOver.JoinKey = false; }
     if (Old.HoldMs != gLive.HoldMs) { gFile.HoldMs = gLive.HoldMs; gOver.HoldMs = false; }
     if (Old.Hint != gLive.Hint) { gFile.Hint = gLive.Hint; gOver.Hint = false; }
-    if (Old.Max != gLive.Max) { gFile.Max = gLive.Max; gOver.Max = false; }
     if (Old.MenuSize != gLive.MenuSize) gFile.MenuSize = gLive.MenuSize;
     if (Old.Cursor != gLive.Cursor) gFile.Cursor = gLive.Cursor;
     if (Old.Volume != gLive.Volume) { gFile.Volume = gLive.Volume; UTSplit_Log(L"settings: Game volume -> %d %%", gLive.Volume * 10); ApplyVolume(L"settings page"); }
@@ -412,7 +423,8 @@ void Settings_ApplyToPlayers()
     if (gOver.JoinKey) gLive.JoinKey = O.JoinKey; else O.JoinKey = gLive.JoinKey;
     if (gOver.HoldMs) gLive.HoldMs = O.JoinHoldMs; else O.JoinHoldMs = gLive.HoldMs;
     if (gOver.Hint) gLive.Hint = O.HintMode; else O.HintMode = gLive.Hint;
-    if (gOver.Max) gLive.Max = O.MaxPlayers < 2 ? 2 : O.MaxPlayers; else O.MaxPlayers = gLive.Max;
+    // 0.0.0.20: no user setting: always UTS_MAX_SLOTS (4 = what UE 4.15's XInput reader supports); -utsplit_max= is a test switch
+    if (gOver.Max) gLive.Max = O.MaxPlayers < 1 ? 1 : O.MaxPlayers; else O.MaxPlayers = gLive.Max = UTS_MAX_SLOTS;
     Players_SetOptions(O);
     UTSplit_Log(L"settings: live: menu size %s, aim assist allowed %s%s, splitscreen %s, cursor speed %s", kMenuSizeNames[gLive.MenuSize],
                 kOffOnS[gLive.AimAllow], gOver.AimAllow ? L" (cmdline)" : L"", kEnabled[gFile.Enabled], kCursorNames[gLive.Cursor]);

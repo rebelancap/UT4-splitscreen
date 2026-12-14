@@ -164,7 +164,7 @@ static bool gCountDone = false;  // countdown over (or immediate): ready-up allo
 static wchar_t gNames[4][64];    // [1..3] names for ControllerId 1..3 (-utsplit_names=a,b,c): shown name = base + marker;
                                  // 0.0.0.19: [0] = Player 1 on a Guest / named profile (standalone / listen host), "" = UT's own
 static wchar_t gBaseNames[4][64];// M3: the name without the aim-assist marker
-static bool    gNameMark[4];     // M3: " +" while that player's aim assist is on
+static int     gNameMark[4];     // M3: aim assist level on the name: 0 none, 1 Low " +", 2 Standard " ++" (0.0.0.20)
 static const wchar_t* gEnableSource = L"default (installed = on)";
 enum { UTS_MAX_CMDS = 192, UTS_CMDLIST_CHARS = 16384 };   // M2: scripted-run limits (one place)
 static wchar_t gCmdList[UTS_CMDLIST_CHARS];  // -utsplit_cmds=cmd1,cmd2,...  (run after the match is in progress; held during travel)
@@ -698,7 +698,7 @@ static void HookTick(void* This, float DeltaTime)
     Cursor_Tick(World, DeltaTime);   // 0.0.0.10: P1's pad cursor + clicks in UT's own menus (foreground window only)
     Controls_P1Tick();               // 0.0.0.10: P1 on a pad gets RB = next weapon, LB = previous; 0.0.0.19: P1's profile applied
     // 0.0.0.19: Player 1's aim-assist " +" goes on the name when we own that name (else overlay.cpp draws the corner glyph)
-    if (gUTSplitAssistMark) UTSplit_SetSlotMark(1, gUTSplitAssistMark(1) != 0 && UTSplit_SlotNameOurs(1), Profiles_SlotPS(1));
+    if (gUTSplitAssistMark) UTSplit_SetSlotMark(1, UTSplit_SlotNameOurs(1) ? gUTSplitAssistMark(1) : 0, Profiles_SlotPS(1));
 
     void* LP0 = pGetFirstGamePlayer(GI);
     if (!LP0) return;
@@ -833,7 +833,8 @@ bool  UTSplit_RemovePlayer(void* GI, int ControllerId) { return RemovePlayer(GI,
 // SetPlayerName hook, which also remembers the state so ValidatePlayerName cannot replace it.
 static void ComposeName(int i)
 {
-    _snwprintf_s(gNames[i], _countof(gNames[i]), _TRUNCATE, gNameMark[i] ? L"%.18s +" : L"%.20s", gBaseNames[i]);   // UT clamps names at 20: base cut to 18 when " +" is appended
+    // UT clamps names at 20: base cut to 18 for " +" (Low), 17 for " ++" (Standard)
+    _snwprintf_s(gNames[i], _countof(gNames[i]), _TRUNCATE, gNameMark[i] >= 2 ? L"%.17s ++" : (gNameMark[i] ? L"%.18s +" : L"%.20s"), gBaseNames[i]);
 }
 
 // 0.0.0.19: UT's own name for Player 1 = the original UUTLocalPlayer::GetNickname (Epic login / UT profile), cached 0.5 s.
@@ -861,13 +862,15 @@ bool UTSplit_SlotNameOurs(int Slot)
     return Slot == 1 && gBaseNames[0][0] && !Net_IsClient();
 }
 
-void UTSplit_SetSlotMark(int Slot, bool On, void* PlayerState)
+void UTSplit_SetSlotMark(int Slot, int Level, void* PlayerState)
 {
-    if (Slot < 1 || Slot > 4 || gNameMark[Slot - 1] == On) return;
+    if (Level < 0 || Level > 2) Level = 0;
+    const bool On = Level != 0;
+    if (Slot < 1 || Slot > 4 || gNameMark[Slot - 1] == Level) return;
     if (Slot == 1 && On && !UTSplit_SlotNameOurs(1)) return;   // UT's own / LAN client: the overlay draws the corner "+" instead
     if (Slot == 1 && !PlayerState) return;   // no PlayerState yet (travel): not recorded; the per-frame call applies it once one exists
-    gNameMark[Slot - 1] = On;
-    Log(L"name: P%d aim assist marker %s", Slot, On ? L"on (\" +\")" : L"off");
+    gNameMark[Slot - 1] = Level;
+    Log(L"name: P%d aim assist marker %s", Slot, Level == 2 ? L"Standard (\" ++\")" : (Level ? L"Low (\" +\")" : L"off"));
     if (Slot == 1 && !gBaseNames[0][0]) return;
     UTSplit_SetSlotName(Slot, gBaseNames[Slot - 1], PlayerState);
 }
@@ -878,7 +881,7 @@ static void SetP1Name(const wchar_t* Name, void* PlayerState)
     if (!Name || !Name[0] || Net_IsClient())
     {
         if (!gBaseNames[0][0]) return;
-        gBaseNames[0][0] = 0; gNames[0][0] = 0; gNameMark[0] = false;
+        gBaseNames[0][0] = 0; gNames[0][0] = 0; gNameMark[0] = 0;
         for (FNameFix& F : gNameFix) if (F.PS && F.Slot == 0) F.PS = nullptr;
         const wchar_t* UT = UTSplit_P1UTName();
         Log(L"name: P1 back to UT's own name \"%s\"%s", UT, Net_IsClient() ? L" (LAN client: the server owns it)" : L"");

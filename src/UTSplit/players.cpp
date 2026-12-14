@@ -40,7 +40,7 @@ static int  gPadOffset = 1;
 static int  gJoinHoldMs = 700;      // -utsplit_joinhold=<ms> (0 = a press joins)
 static int  gJoinKey = PK_A;        // -utsplit_joinbutton=<EKeys name or A/B/X/Y/LB/RB/Back/Start>
 static int  gLeaveHoldMs = 2000;    // -utsplit_leavehold=<ms>
-static int  gMaxPlayers = 4;        // -utsplit_max=<2..4>
+static int  gMaxPlayers = UTS_MAX_SLOTS;   // 0.0.0.20: fixed at 4 (UE 4.15 XInput reads 4 pads); -utsplit_max=<1..4> is a hidden test switch
 static int  gHintMode = 1;          // -utsplit_joinhint=0 off | 1 when a pad is used (default) | 2 for 10 s at level start
 
 struct FSlotInfo
@@ -164,7 +164,7 @@ void Players_Init(const wchar_t* CmdLine, int WantPlayers, int PadOffset)
     gLeaveHoldMs = ParseInt(CmdLine, L"-utsplit_leavehold", 2000);
     if (gLeaveHoldMs < 250) gLeaveHoldMs = 250;
     if (gLeaveHoldMs > 10000) gLeaveHoldMs = 10000;
-    gMaxPlayers = ParseInt(CmdLine, L"-utsplit_max", 4);
+    gMaxPlayers = ParseInt(CmdLine, L"-utsplit_max", UTS_MAX_SLOTS);
     if (gMaxPlayers < 1) gMaxPlayers = 1;
     if (gMaxPlayers > UTS_MAX_SLOTS) gMaxPlayers = UTS_MAX_SLOTS;
     gHintMode = ParseInt(CmdLine, L"-utsplit_joinhint", 1);
@@ -517,7 +517,7 @@ static void DoJoin(int Pad)
     int s = LowestFreeSlot();
     if (!s)
     {
-        UTSplit_Log(L"join refused (pad %d): max players (%d)", Pad, gMaxPlayers);
+        UTSplit_Log(L"join refused (pad %d): all %d players are in", Pad, gMaxPlayers);
         return;
     }
     const wchar_t* Why = nullptr;

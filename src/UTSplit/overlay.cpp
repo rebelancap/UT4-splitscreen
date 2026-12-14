@@ -309,7 +309,7 @@ void BuildPage(int Slot, int PageId, FPage& P)
         {
             if (FindProv(UTS_PAGE_SETTINGS))
                 Add(MakeRow(RK_Submenu, SubHost ? L"Splitscreen settings (host)" : L"Splitscreen settings", A_ExtOpen,
-                            L"Layout, joining, max players, guest defaults.", nullptr, UTS_PAGE_SETTINGS));
+                            L"Layout, joining, guest defaults.", nullptr, UTS_PAGE_SETTINGS));
             else
                 Add(MakeRow(RK_Disabled, L"Splitscreen settings", A_None, nullptr, L"coming soon"));
         }
@@ -461,7 +461,7 @@ void BuildPage(int Slot, int PageId, FPage& P)
         Add(MakeRow(Why ? RK_Disabled : RK_Submenu, L"Match options", A_ExtOpen,
                     L"Map, game type, bots, mutators; they apply to the next match.", Why, UTS_PAGE_MATCH));
         Add(MakeRow(FindProv(UTS_PAGE_SETTINGS) ? RK_Submenu : RK_Disabled, L"Splitscreen settings", A_ExtOpen,
-                    L"Layout, joining, max players, guest defaults.", L"not available", UTS_PAGE_SETTINGS));
+                    L"Layout, joining, guest defaults.", L"not available", UTS_PAGE_SETTINGS));
         const bool P1UT = Profiles_SlotUTOwn(1);
         if (FindProv(UTS_PAGE_CONTROLS) && (!P1UT || Players_P1PadMode()))
             Add(MakeRow(RK_Submenu, L"Player 1 settings", A_ExtOpen, P1UT ? L"Right-stick aim: look speeds, curve, boost, zoom, aim assist."
@@ -1190,14 +1190,19 @@ void DrawSlot(void* HUD, int Slot)
     MakeDraw(HUD, fminf(CH, CW * 0.75f), D, U);   // M2: narrow (side-by-side) cells scale by width
     if (Mark)
     {
-        // small "+" in the top-right corner of this player's own cell: yellow = Low, green = Standard
+        // small "+" (Low, yellow) or "++" (Standard, green) in the top-right corner of this player's own cell
         FLinearColor C = Mark == 1 ? FLinearColor{ 1.f, 0.9f, 0.1f, 0.95f } : FLinearColor{ 0.2f, 1.f, 0.3f, 0.95f };
         float Sz = fmaxf(8.f, 10.f * CH / 450.f), T = fmaxf(2.f, Sz * 0.28f);
-        float CX = CW - Sz * 2.2f, CY = Sz * 2.2f;
-        D.Rect(FLinearColor{ 0.f, 0.f, 0.f, 0.5f }, CX - Sz - 2.f, CY - T * 0.5f - 2.f, 2.f * Sz + 4.f, T + 4.f);
-        D.Rect(FLinearColor{ 0.f, 0.f, 0.f, 0.5f }, CX - T * 0.5f - 2.f, CY - Sz - 2.f, T + 4.f, 2.f * Sz + 4.f);
-        D.Rect(C, CX - Sz, CY - T * 0.5f, 2.f * Sz, T);
-        D.Rect(C, CX - T * 0.5f, CY - Sz, T, 2.f * Sz);
+        float CY = Sz * 2.2f;
+        const int NPlus = Mark >= 2 ? 2 : 1;
+        for (int k = 0; k < NPlus; ++k)
+        {
+            float CX = CW - Sz * 2.2f - (NPlus - 1 - k) * Sz * 2.4f;   // the second "+" right of the first
+            D.Rect(FLinearColor{ 0.f, 0.f, 0.f, 0.5f }, CX - Sz - 2.f, CY - T * 0.5f - 2.f, 2.f * Sz + 4.f, T + 4.f);
+            D.Rect(FLinearColor{ 0.f, 0.f, 0.f, 0.5f }, CX - T * 0.5f - 2.f, CY - Sz - 2.f, T + 4.f, 2.f * Sz + 4.f);
+            D.Rect(C, CX - Sz, CY - T * 0.5f, 2.f * Sz, T);
+            D.Rect(C, CX - T * 0.5f, CY - Sz, T, 2.f * Sz);
+        }
     }
     if (UI.Open && UI.Depth > 0) DrawMenu(Slot, D, 0.f, 0.f, CW, CH, U);   // (an open menu shows notes in its footer)
     else if (NoteOn) DrawPlateText(D, Note, CW, CH * 0.62f, U, kAccent, 0.9f);
@@ -1310,6 +1315,7 @@ void UTSplit_OverlayAddProvider(const FUTSExtProvider& Provider)
     Log(L"overlay: page provider %d..%d registered", Provider.FirstPage, Provider.LastPage);
 }
 void UTSplit_OverlayPush(int Slot, int Page, int SelRow) { if (ValidSlot(Slot)) { if (!gUI[Slot].Open) gUI[Slot].Depth = 0; PushPage(Slot, Page, SelRow); } }
+void UTSplit_OverlayPushProfile(int Slot) { UTSplit_OverlayPush(Slot, P_Profile, 1); }   // 0.0.0.20: Splitscreen settings "Player 1 profile"
 void UTSplit_OverlayPop(int Slot) { if (ValidSlot(Slot) && gUI[Slot].Open) PopPage(Slot); }
 void UTSplit_OverlayKeyboard(int Slot, const wchar_t* Title)
 {

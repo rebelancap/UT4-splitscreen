@@ -94,7 +94,7 @@ struct FAimSlot
     ULONGLONG LogMs;
     bool  Active;                   // stick outside the inner deadzone last frame
     int   Mark;                     // marker shown (0/1/2)
-    int   NameMark;                 // -1 unknown, 0/1 = " +" applied to the name
+    int   NameMark;                 // -1 unknown, 0 none, 1 " +" (Low), 2 " ++" (Standard) applied to the name
     int   GateLogged;
     bool  Wheel;
     float LastFactor, LastFollowYaw, LastFollowPitch, LastOff, LastBubble, LastDist;
@@ -288,10 +288,10 @@ void TickSlot(int Slot, float Dt)
         UTSplit_Log(L"aim: P%d aim assist %s (%s, net mode %d)", Slot, Eff ? (Level == 1 ? L"Low ON" : L"Standard ON") : L"OFF",
                     Gate == 0 ? L"local game, host allows" : Gate == 1 ? L"not a local game" : L"host switch off", gNetMode);
     }
-    if (Slot >= 2 && PC && (Eff ? 1 : 0) != S.NameMark)
+    if (Slot >= 2 && PC && Eff != S.NameMark)
     {
-        S.NameMark = Eff ? 1 : 0;
-        UTSplit_SetSlotMark(Slot, Eff != 0, oCtlPS > 0 ? Fld<void*>(PC, oCtlPS) : nullptr);
+        S.NameMark = Eff;
+        UTSplit_SetSlotMark(Slot, Eff, oCtlPS > 0 ? Fld<void*>(PC, oCtlPS) : nullptr);
     }
     if (!PC || !P || Pad < 0) return;
     // 0.0.0.10: the engine's FSceneViewport::OnAnalogValueChanged hands Gamepad_RightY to InputAxis NEGATED (stick up arrives
@@ -521,7 +521,7 @@ void Aim_Tick(void* GI, void* World, float Dt)
         if (!SlotHandled(s) || !Players_SlotLP(s))
         {
             gS[s].Mark = 0;
-            if (gS[s].NameMark == 1) { UTSplit_SetSlotMark(s, false, nullptr); gS[s].NameMark = 0; }   // left: no " +" for the next joiner
+            if (gS[s].NameMark > 0) { UTSplit_SetSlotMark(s, 0, nullptr); gS[s].NameMark = 0; }   // left: no " +" for the next joiner
             continue;
         }
         TickSlot(s, Dt);

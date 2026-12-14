@@ -405,7 +405,7 @@ void BuildControls(int Slot, bool Guest, FUTSExtPage& O)
     else if (Gate == 2) UTSplit_ExtAdd(O, UTS_EXT_DISABLED, 0, L"Aim assist - host: not allowed", nullptr, L"off");
     else
     {
-        R = &UTSplit_ExtAdd(O, UTS_EXT_CHOICE, CA_Field, L"Aim assist", L"Slows and follows near a visible enemy. A + shows on your name.");
+        R = &UTSplit_ExtAdd(O, UTS_EXT_CHOICE, CA_Field, L"Aim assist", L"Slows and follows near a visible enemy. + after your name (Low) / ++ (Standard).");
         R->Choices = kAssist; R->NumChoices = 3; R->ChoiceVal = &D->AimAssist;
     }
     R = &UTSplit_ExtAdd(O, UTS_EXT_SLIDER, CA_Field, L"Inner deadzone", P1 ? L"Right-stick tilt ignored at the centre." : L"Stick tilt ignored at the centre (both sticks).");

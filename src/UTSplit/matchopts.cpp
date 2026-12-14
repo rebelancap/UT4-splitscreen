@@ -10,6 +10,9 @@
 // "Now" rows (exported setters): Time limit, Goal score (DM / TDM / Duel: AUTGameState::SetTimeLimit,
 // SetRemainingTime, SetGoalScore + the game mode's reflected TimeLimit/GoalScore) and Bots (AUTGameMode::SetBotCount).
 // Team damage has no URL option: after our travel the plugin writes AUTTeamGameMode::TeamDamagePct (reflected).
+// 0.0.0.20: Bot skill (GameDifficulty + AUTBot::InitializeSkill on every bot; "Mixed" = a random level per bot), Force
+// respawn, Respawn wait (+ AUTGameState::SetRespawnWaitTime), Start with armor, Balance teams and Team damage are written
+// on the running authority game mode too ("Applies now."); the URL still carries them for a travel.
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -20,6 +23,7 @@
 #include <wchar.h>
 #include <wctype.h>
 #include <share.h>
+#include <math.h>
 
 #include "overlay.h"
 #include "players.h"
@@ -61,6 +65,8 @@ typedef bool  (*GSBool_t)(const void* GS);
 typedef void  (*GMSetBots_t)(void* GM, uint8_t Count);
 typedef uint32_t (*PPO_t)();
 typedef void* (*GIFindLP_t)(void* GI, int ControllerId);
+typedef void  (*BotInitSkill_t)(void* Bot, float NewBaseSkill);   // AUTBot::InitializeSkill (Skill = clamp(x, 0, 8) + aim timings)
+typedef void  (*GSSetFloat_t)(void* GS, float Value);
 
 FNameCtor_t pFNameCtor; FNameToString_t pFNameToString; Free_t pFree;
 FindProp_t pFindProp; PropOffset_t pPropOffset; IsChildOf_t pIsChildOf; GetCDO_t pGetCDO;
@@ -69,6 +75,7 @@ StaticClass_t pClsWorld, pClsUTGM, pClsTeamGM, pClsMutator, pClsArena, pClsSpeed
 WorldGet_t pGetAuthGM, pGetGS; WorldMapName_t pGetMapName; WorldNetMode_t pGetNetMode;
 GSSetInt_t pSetTimeLimit, pSetGoalScore, pSetRemainingTime; GSBool_t pIsInProgress; GMSetBots_t pSetBotCount;
 GIFindLP_t pFindLP;
+BotInitSkill_t pInitSkill; GSSetFloat_t pGSSetRespawnWait; StaticClass_t pClsBot, pClsUTPS;   // 0.0.0.20
 // 0.0.0.10 match options (parity rows): exported helpers and hook targets
 typedef void* (*LoadClass_t)(void* Base, void* Outer, const wchar_t* Name, const wchar_t* File, uint32_t Flags, void* Sandbox);
 typedef void* (*Realloc_t)(void* P, size_t Size, uint32_t Align);
@@ -149,7 +156,9 @@ FMode kModes[] = {
 const int NUM_MODES = (int)(sizeof(kModes) / sizeof(kModes[0]));
 const int kModeCheckOrder[] = { 5, 4, 3, 6, 2, 1, 0 };   // most derived first (IsChildOf)
 
-const wchar_t* const kSkill[8] = { L"Novice", L"Average", L"Experienced", L"Skilled", L"Adept", L"Masterful", L"Inhuman", L"Godlike" };
+const wchar_t* const kSkill[9] = { L"Novice", L"Average", L"Experienced", L"Skilled", L"Adept", L"Masterful", L"Inhuman", L"Godlike", L"Mixed" };
+const int SKILL_MIXED = 8;     // 0.0.0.20: each bot a random level 0..7; the URL sends the average (3)
+const int SKILL_MIXED_URL = 3;
 
 struct FWeapon { const wchar_t* Key; const wchar_t* Label; const wchar_t* Path; bool Have; };
 FWeapon kWeapons[] = {
@@ -202,7 +211,7 @@ struct FOpts
     int Time;          // minutes, 0 = none
     int Goal;          // 0 = none
     int Bots;          // -1 = auto (UT fills a standalone match), 0 = off, 1..15
-    int Skill;         // 0..7
+    int Skill;         // 0..7, SKILL_MIXED (8) = a random level 0..7 per bot (0.0.0.20)
     int ForceRespawn;
     int RespawnWait;   // seconds
     int StartArmor;
@@ -279,6 +288,7 @@ int   gArenaPick = -1;        // Weapons Random: the weapon index picked for the
 int   gQuickArmed = 0;        // -utsplit_quick=1: quick match from the main menu once
 int   gQuickTicks = 0;
 bool  gQuickMenu = false;     // quick match started from the menu / console without a match (prefers small maps)
+bool  gMixedOn = false;       // 0.0.0.20: Bot skill "Mixed" in force (our travel / now edit / -utsplit_map=last); off in the main menu
 
 // Reflected offsets (resolved once from the UT base classes; FindPropertyByName walks the super chain)
 struct FOffs
@@ -293,6 +303,7 @@ struct FOffs
     int BoolBase;                  // UBoolProperty FieldSize/ByteOffset/ByteMask/FieldMask offset (0x78 expected; checked)
     int OvertimeOff, WStayOff;     // byte offsets of the bitfield bools
     uint8_t OvertimeMask, WStayMask;
+    int BotSkill, PSName, GSRespawnWait;   // 0.0.0.20: AUTBot::Skill, APlayerState::PlayerName, AUTGameState::RespawnWaitTime
 } O_;
 
 // UBoolProperty header-free: Offset_Internal at +0x4C (checked against GetOffset_ForInternal), then the four uint8 after
@@ -362,6 +373,11 @@ void ResolveOffsets()
         O_.HurtsHealth = (HM == 0xFF) ? HO : -1;
         O_.SpeedPct = Off(CH, L"MaxSpeedPctModifier");
         O_.InvType = Off(pClsPickupInv ? pClsPickupInv() : nullptr, L"InventoryType");
+        O_.BotSkill = Off(pClsBot ? pClsBot() : nullptr, L"Skill");
+        O_.PSName = Off(pClsUTPS ? pClsUTPS() : nullptr, L"PlayerName");
+        O_.GSRespawnWait = Off(GS0, L"RespawnWaitTime");
+        UTSplit_Log(L"matchopts: reflected (0.0.0.20) AUTBot Skill 0x%x (InitializeSkill %p), APlayerState PlayerName 0x%x, "
+                    L"AUTGameState RespawnWaitTime 0x%x (SetRespawnWaitTime %p)", O_.BotSkill, pInitSkill, O_.PSName, O_.GSRespawnWait, pGSSetRespawnWait);
         UTSplit_Log(L"matchopts: reflected (0.0.0.10) MercyScore 0x%x bAmmoIsLimited 0x%x DefaultInventory 0x%x bAllowOvertime 0x%x/%02x; "
                     L"AUTGameState SpawnProtectionTime 0x%x bWeaponStay 0x%x/%02x PlayerArray 0x%x; AUTCharacter Owner 0x%x Controller 0x%x "
                     L"Health 0x%x HealthMax 0x%x bDamageHurtsHealth 0x%x MaxSpeedPctModifier 0x%x; AUTPickupInventory InventoryType 0x%x",
@@ -463,6 +479,7 @@ bool ReadLive(FOpts& O)
     O.Bots = NoBots ? 0 : (Fill - Np > 0 ? Fill - Np : 0);
     if (O.Bots > 15) O.Bots = 15;
     if (Get(GM, O_.Difficulty, F)) O.Skill = (int)F < 0 ? 0 : ((int)F > 7 ? 7 : (int)F);
+    if (gMixedOn) O.Skill = SKILL_MIXED;   // 0.0.0.20: GameDifficulty holds the average; the bots have their own levels
     if (Get(GM, O_.ForceRespawn, B)) O.ForceRespawn = B ? 1 : 0;
     if (Get(GM, O_.RespawnWait, F)) O.RespawnWait = (int)(F + 0.5f);
     if (Get(GM, O_.StartArmor, B)) O.StartArmor = B ? 1 : 0;
@@ -722,10 +739,12 @@ bool SaveOpts(const wchar_t* Path, const FOpts& O, const wchar_t* Name)
     if (!F) { UTSplit_Log(L"matchopts: cannot write %s", Path); return false; }
     fwprintf(F, L"// UTSplit match options (keyword \"value\"); see docs/DESIGN.md section 6\n");
     if (Name && Name[0]) fwprintf(F, L"name \"%s\"\n", Name);
-    fwprintf(F, L"map \"%s\"\ngame \"%s\"\ntimelimit \"%d\"\ngoalscore \"%d\"\nbots \"%d\"\nskill \"%d\"\nforcerespawn \"%d\"\n"
+    wchar_t SkillKey[16];
+    if (O.Skill == SKILL_MIXED) wcscpy_s(SkillKey, L"mixed"); else _snwprintf_s(SkillKey, _countof(SkillKey), _TRUNCATE, L"%d", O.Skill);
+    fwprintf(F, L"map \"%s\"\ngame \"%s\"\ntimelimit \"%d\"\ngoalscore \"%d\"\nbots \"%d\"\nskill \"%s\"\nforcerespawn \"%d\"\n"
                 L"respawnwait \"%d\"\nstartarmor \"%d\"\nbalanceteams \"%d\"\nteamdamage \"%d\"\ninstagib \"%d\"\narena \"%s\"\n"
                 L"gamespeed \"%d\"\nbighead \"%d\"\n",
-             O.Map, kModes[O.Mode].Class, O.Time, O.Goal, O.Bots, O.Skill, O.ForceRespawn, O.RespawnWait, O.StartArmor, O.Balance,
+             O.Map, kModes[O.Mode].Class, O.Time, O.Goal, O.Bots, SkillKey, O.ForceRespawn, O.RespawnWait, O.StartArmor, O.Balance,
              O.TeamDmg, O.Instagib, O.Arena == ARENA_RANDOM ? L"random" : (O.Arena > 0 ? kWeapons[O.Arena - 1].Key : L""), O.Speed, O.BigHead);
     fwprintf(F, L"mercy \"%d\"\nspawnweapons \"%d\"\ninfiniteammo \"%d\"\nselfdamage \"%d\"\nfalldamage \"%d\"\ngodmode \"%d\"\n"
                 L"health \"%d\"\ngravity \"%d\"\npowerups \"%d\"\nplayerspeed \"%d\"\nspawnprotection \"%d\"\nweaponstay \"%d\"\n"
@@ -776,7 +795,7 @@ bool ParseKV(FOpts& O, const wchar_t* K, const wchar_t* V)
         else if (!_wcsicmp(K, L"timelimit")) O.Time = I < 0 ? 0 : I;
         else if (!_wcsicmp(K, L"goalscore")) O.Goal = I < 0 ? 0 : I;
         else if (!_wcsicmp(K, L"bots")) O.Bots = I < -1 ? -1 : (I > 15 ? 15 : I);
-        else if (!_wcsicmp(K, L"skill")) O.Skill = I < 0 ? 0 : (I > 7 ? 7 : I);
+        else if (!_wcsicmp(K, L"skill")) O.Skill = (!_wcsicmp(V, L"mixed") || I == -1) ? SKILL_MIXED : (I < 0 ? 0 : (I > 7 ? 7 : I));
         else if (!_wcsicmp(K, L"forcerespawn")) O.ForceRespawn = I ? 1 : 0;
         else if (!_wcsicmp(K, L"respawnwait")) O.RespawnWait = I < 0 ? 0 : (I > 10 ? 10 : I);
         else if (!_wcsicmp(K, L"startarmor")) O.StartArmor = I ? 1 : 0;
@@ -883,7 +902,7 @@ void BuildUrl(const FOpts& O, int Humans, wchar_t* Out, size_t N)
     if (O.BigHead) AddMut(L"BigHead");
     _snwprintf_s(Out, N, _TRUNCATE, L"%s?Game=/Script/UnrealTournament.%s?TimeLimit=%d?GoalScore=%d%s?Difficulty=%d?ForceRespawn=%d"
                                      L"?RespawnWait=%d?StartArmor=%d%s%s%s",
-                 O.Map, M.Class, O.Time, O.Goal, Bots, O.Skill, O.ForceRespawn, O.RespawnWait, O.StartArmor, Team, Mut, Extra);
+                 O.Map, M.Class, O.Time, O.Goal, Bots, O.Skill == SKILL_MIXED ? SKILL_MIXED_URL : O.Skill, O.ForceRespawn, O.RespawnWait, O.StartArmor, Team, Mut, Extra);
 }
 
 bool gNextValid = false;   // 0.0.0.12: cached matchopts.txt for the main-menu "Start match" row (reloaded after a save)
@@ -921,6 +940,7 @@ void QueueTravel(const wchar_t* Why)
     gTravelNow = true;
     gPostTravel = true;
     gPostTeamDmg = kModes[gPend.Mode].Team ? gPend.TeamDmg : 0;
+    gMixedOn = gPend.Skill == SKILL_MIXED;
     SaveLast(gPend);
     UTSplit_Log(L"matchopts: %s -> one travel queued: %s", Why, gTravelUrl);
 }
@@ -1146,9 +1166,119 @@ bool HookRelevance(void* GM, void* Other)
     return pOrigRel(GM, Other);
 }
 
+// ---------------------------------------------------------------------------
+// 0.0.0.20 Bot skill now: every bot controller in PlayerArray (PS Owner is an AUTBot) gets AUTBot::InitializeSkill.
+// UT gives a bot GameDifficulty + its character's SkillAdjust (UTGameMode.cpp AddBot); the adjust is remembered per bot
+// at first sight (Skill - GameDifficulty) and kept on a level change. Mixed: a random level 0..7 per bot, stable per
+// controller for the world; new bots get theirs on the next poll.
+// ---------------------------------------------------------------------------
+const wchar_t* OffOn(int V);
+struct FBotRec { void* Ctrl; float Adj; int Mixed; bool Seen; };
+FBotRec gBots[64];
+int     gNumBots = 0;
+void*   gBotsWorld = nullptr;
+int     gBotPoll = 0;
+int     gBotLogs = 0;
+
+void BotName(void* PS, void* Ctrl, wchar_t* Out, size_t N)
+{
+    FStr* Nm = (PS && O_.PSName > 0) ? (FStr*)((uint8_t*)PS + O_.PSName) : nullptr;
+    if (Nm && Nm->Data && Nm->Num > 1) wcsncpy_s(Out, N, Nm->Data, _TRUNCATE); else ObjName(Ctrl, Out, N);
+}
+int RandomLevel()
+{
+    static bool Seeded = false;
+    if (!Seeded) { srand((unsigned)GetTickCount() * 2246822519u + 7u); Seeded = true; }
+    return rand() % 8;
+}
+// Records every bot of the world (new ones: adjust from the game mode's current GameDifficulty); drops gone ones.
+void ScanBots(void* GM)
+{
+    void* GS = gWorld ? pGetGS(gWorld) : nullptr;
+    if (gBotsWorld != gWorld) { gNumBots = 0; gBotsWorld = gWorld; }
+    if (!GM || !GS || !pInitSkill || !pClsBot || O_.BotSkill <= 0 || O_.PlayerArray <= 0 || O_.Owner <= 0) return;
+    for (int i = 0; i < gNumBots; ++i) gBots[i].Seen = false;
+    float Diff = 0.f; Get(GM, O_.Difficulty, Diff);
+    FArr* PA = (FArr*)((uint8_t*)GS + O_.PlayerArray);
+    for (int i = 0; i < PA->Num && i < 64 && PA->Data; ++i)
+    {
+        void* PS = ((void**)PA->Data)[i];
+        void* Ctrl = nullptr;
+        if (!PS || !Get(PS, O_.Owner, Ctrl) || !Ctrl || !IsA(Ctrl, pClsBot)) continue;
+        int k = 0;
+        while (k < gNumBots && gBots[k].Ctrl != Ctrl) ++k;
+        if (k == gNumBots)
+        {
+            if (gNumBots >= 64) continue;
+            float Sk = 0.f; Get(Ctrl, O_.BotSkill, Sk);
+            gBots[gNumBots++] = { Ctrl, Sk - Diff, -1, true };
+        }
+        else gBots[k].Seen = true;
+    }
+    int n = 0;
+    for (int i = 0; i < gNumBots; ++i) if (gBots[i].Seen) gBots[n++] = gBots[i];   // bots that left are dropped
+    gNumBots = n;
+}
+void* BotPS(void* Ctrl)
+{
+    void* GS = gWorld ? pGetGS(gWorld) : nullptr;
+    if (!GS || O_.PlayerArray <= 0) return nullptr;
+    FArr* PA = (FArr*)((uint8_t*)GS + O_.PlayerArray);
+    for (int i = 0; i < PA->Num && i < 64 && PA->Data; ++i)
+    {
+        void* PS = ((void**)PA->Data)[i]; void* C = nullptr;
+        if (PS && Get(PS, O_.Owner, C) && C == Ctrl) return PS;
+    }
+    return nullptr;
+}
+// Level 0..7: GameDifficulty + the bot's own adjust; SKILL_MIXED: the bot's random level (assigned when it has none).
+void SetBotSkill(FBotRec& B, int Level, const wchar_t* Why, bool Log)
+{
+    float Want;
+    if (Level == SKILL_MIXED) { if (B.Mixed < 0) B.Mixed = RandomLevel(); Want = (float)B.Mixed; }
+    else { Want = (float)Level + B.Adj; Want = Want < 0.f ? 0.f : (Want > 8.f ? 8.f : Want); }
+    float Before = 0.f, After = 0.f;
+    Get(B.Ctrl, O_.BotSkill, Before);
+    pInitSkill(B.Ctrl, Want);
+    Get(B.Ctrl, O_.BotSkill, After);
+    if (Log)
+    {
+        wchar_t N[64]; BotName(BotPS(B.Ctrl), B.Ctrl, N, _countof(N));
+        UTSplit_Log(L"matchopts: bot skill (%s): %s Skill %.2f -> %.2f (%s%s, adjust %+.2f)", Why, N, Before, After,
+                    Level == SKILL_MIXED ? L"Mixed level " : L"", Level == SKILL_MIXED ? kSkill[B.Mixed] : kSkill[Level], B.Adj);
+    }
+}
+void ApplyBotSkill(void* GM, int Level, const wchar_t* Why)
+{
+    ScanBots(GM);
+    if (Level == SKILL_MIXED) for (int i = 0; i < gNumBots; ++i) gBots[i].Mixed = -1;   // a fresh random level each
+    for (int i = 0; i < gNumBots; ++i) SetBotSkill(gBots[i], Level, Why, true);
+    UTSplit_Log(L"matchopts: bot skill %s: %d bot(s) re-initialised", kSkill[Level], gNumBots);
+}
+// Mixed in force: new bots get a random level, and a bot whose Skill UT changed gets its level back (every 30 ticks).
+void TickMixedBots()
+{
+    if (!gMixedOn || ++gBotPoll < 30) return;
+    gBotPoll = 0;
+    void* GM = LiveGM();
+    if (!GM) return;
+    ScanBots(GM);
+    for (int i = 0; i < gNumBots; ++i)
+    {
+        FBotRec& B = gBots[i];
+        float Sk = 0.f; Get(B.Ctrl, O_.BotSkill, Sk);
+        if (B.Mixed >= 0 && fabsf(Sk - (float)B.Mixed) < 0.01f) continue;
+        SetBotSkill(B, SKILL_MIXED, B.Mixed < 0 ? L"mixed, new bot" : L"mixed, put back", gBotLogs++ < 64);
+    }
+}
+
 // "Now" rows: only for the running game type (pending game type = live one).
 bool NowTime() { return gLiveOk && LiveGM() && gPend.Mode == gLive.Mode && kModes[gLive.Mode].NowTimeGoal && pSetTimeLimit; }
 bool NowBots() { return gLiveOk && LiveGM() && gPend.Mode == gLive.Mode && gPend.Bots >= 0 && pSetBotCount; }
+// 0.0.0.20: the game-mode field rows (authority game mode of the same game type; never on a LAN client: no auth GM there)
+bool NowField() { return gLiveOk && LiveGM() && gPend.Mode == gLive.Mode; }
+bool NowSkill() { return NowField() && pInitSkill && O_.BotSkill > 0 && O_.Difficulty > 0; }
+bool NowTeam() { void* GM = LiveGM(); return NowField() && GM && kModes[gLive.Mode].Team && pIsChildOf(ClassOf(GM), pClsTeamGM()); }
 
 void ApplyNow(int Slot)
 {
@@ -1196,6 +1326,68 @@ void ApplyNow(int Slot)
         gLive.Bots = gPend.Bots;
         _snwprintf_s(Msg, _countof(Msg), _TRUNCATE, L"Bots %d: now", gPend.Bots);
     }
+    // 0.0.0.20: field rows
+    if (NowSkill() && GM && gPend.Skill != gLive.Skill)
+    {
+        float Old = 0.f; Get(GM, O_.Difficulty, Old);
+        ScanBots(GM);   // record every bot's adjust before GameDifficulty changes
+        float D = (float)(gPend.Skill == SKILL_MIXED ? SKILL_MIXED_URL : gPend.Skill);
+        Set(GM, O_.Difficulty, D);
+        UTSplit_Log(L"matchopts: now: GameDifficulty %.2f -> %.2f (Bot skill %s)", Old, D, kSkill[gPend.Skill]);
+        gMixedOn = gPend.Skill == SKILL_MIXED;
+        ApplyBotSkill(GM, gPend.Skill, L"now");
+        gLive.Skill = gPend.Skill;
+        _snwprintf_s(Msg, _countof(Msg), _TRUNCATE, L"Bot skill %s: now", kSkill[gPend.Skill]);
+    }
+    if (NowField() && GM && gPend.ForceRespawn != gLive.ForceRespawn && O_.ForceRespawn > 0)
+    {
+        uint8_t Old = 0; Get(GM, O_.ForceRespawn, Old);
+        Set<uint8_t>(GM, O_.ForceRespawn, gPend.ForceRespawn ? 1 : 0);
+        uint8_t New = 0; Get(GM, O_.ForceRespawn, New);
+        UTSplit_Log(L"matchopts: now: bForceRespawn %d -> %d", Old, New);
+        gLive.ForceRespawn = gPend.ForceRespawn;
+        _snwprintf_s(Msg, _countof(Msg), _TRUNCATE, L"Force respawn %s: now", OffOn(gPend.ForceRespawn));
+    }
+    if (NowField() && GM && gPend.RespawnWait != gLive.RespawnWait && O_.RespawnWait > 0)
+    {
+        float Old = 0.f, OldGS = -1.f, NewGS = -1.f; Get(GM, O_.RespawnWait, Old); Get(GS, O_.GSRespawnWait, OldGS);
+        Set(GM, O_.RespawnWait, (float)gPend.RespawnWait);
+        if (GS && pGSSetRespawnWait) pGSSetRespawnWait(GS, (float)gPend.RespawnWait);   // UT copies it to the game state at InitGameState
+        else if (GS) Set(GS, O_.GSRespawnWait, (float)gPend.RespawnWait);
+        Get(GS, O_.GSRespawnWait, NewGS);
+        UTSplit_Log(L"matchopts: now: RespawnWaitTime %.1f -> %d (game state %.1f -> %.1f)", Old, gPend.RespawnWait, OldGS, NewGS);
+        gLive.RespawnWait = gPend.RespawnWait;
+        _snwprintf_s(Msg, _countof(Msg), _TRUNCATE, L"Respawn wait %d s: now", gPend.RespawnWait);
+    }
+    if (NowField() && GM && gPend.StartArmor != gLive.StartArmor && O_.StartArmor > 0)
+    {
+        uint8_t Old = 0; Get(GM, O_.StartArmor, Old);
+        Set<uint8_t>(GM, O_.StartArmor, gPend.StartArmor ? 1 : 0);
+        uint8_t New = 0; Get(GM, O_.StartArmor, New);
+        UTSplit_Log(L"matchopts: now: bPlayersStartWithArmor %d -> %d (next spawn)", Old, New);
+        gLive.StartArmor = gPend.StartArmor;
+        _snwprintf_s(Msg, _countof(Msg), _TRUNCATE, L"Start with armor %s: next spawn", OffOn(gPend.StartArmor));
+    }
+    if (NowTeam() && GM && gPend.Balance != gLive.Balance && O_.Balance > 0)
+    {
+        uint8_t Old = 0; Get(GM, O_.Balance, Old);
+        Set<uint8_t>(GM, O_.Balance, gPend.Balance ? 1 : 0);
+        uint8_t New = 0; Get(GM, O_.Balance, New);
+        UTSplit_Log(L"matchopts: now: bBalanceTeams %d -> %d", Old, New);
+        gLive.Balance = gPend.Balance;
+        _snwprintf_s(Msg, _countof(Msg), _TRUNCATE, L"Balance teams %s: now", OffOn(gPend.Balance));
+    }
+    if (NowTeam() && GM && gPend.TeamDmg != gLive.TeamDmg && O_.TeamDmg > 0)
+    {
+        float Old = 0.f, New = 0.f; Get(GM, O_.TeamDmg, Old);
+        Set(GM, O_.TeamDmg, gPend.TeamDmg / 100.f);
+        Get(GM, O_.TeamDmg, New);
+        UTSplit_Log(L"matchopts: now: TeamDamagePct %.2f -> %.2f", Old, New);
+        gLive.TeamDmg = gPend.TeamDmg;
+        gPostTeamDmg = gPend.TeamDmg;
+        if (gPend.TeamDmg) _snwprintf_s(Msg, _countof(Msg), _TRUNCATE, L"Team damage %d%%: now", gPend.TeamDmg);
+        else wcscpy_s(Msg, L"Team damage Off: now");
+    }
     if (Msg[0] && Slot) UTSplit_Note(Slot, Msg, 2.5f);
 }
 
@@ -1222,7 +1414,7 @@ void ValueOf(int Row, const FOpts& O, wchar_t* V, size_t N)
     case R_Time: if (O.Time) _snwprintf_s(V, N, _TRUNCATE, L"%d min", O.Time); else wcsncpy_s(V, N, L"None", _TRUNCATE); break;
     case R_Goal: if (O.Goal) _snwprintf_s(V, N, _TRUNCATE, L"%d", O.Goal); else wcsncpy_s(V, N, L"None", _TRUNCATE); break;
     case R_Bots: if (O.Bots < 0) wcsncpy_s(V, N, L"Auto", _TRUNCATE); else if (!O.Bots) wcsncpy_s(V, N, L"Off", _TRUNCATE); else _snwprintf_s(V, N, _TRUNCATE, L"%d", O.Bots); break;
-    case R_Skill: _snwprintf_s(V, N, _TRUNCATE, L"%s", kSkill[O.Skill]); break;
+    case R_Skill: _snwprintf_s(V, N, _TRUNCATE, L"%s", kSkill[(O.Skill >= 0 && O.Skill <= SKILL_MIXED) ? O.Skill : 3]); break;
     case R_ForceRespawn: wcsncpy_s(V, N, OffOn(O.ForceRespawn), _TRUNCATE); break;
     case R_RespawnWait: _snwprintf_s(V, N, _TRUNCATE, L"%d s", O.RespawnWait); break;
     case R_StartArmor: wcsncpy_s(V, N, OffOn(O.StartArmor), _TRUNCATE); break;
@@ -1401,7 +1593,7 @@ void BuildMatch(FUTSExtPage& P)
     AddValueRow(P, R_Time, M.CtfHalves ? L"Whole match (two halves)." : (M.NowTimeGoal ? L"Minutes." : L"Minutes per round."), nullptr, NowTG);
     AddValueRow(P, R_Goal, L"0 = none.", nullptr, NowTG);
     AddValueRow(P, R_Bots, L"Bots besides the players (Auto = UT fills the map).", nullptr, gLiveOk && gPend.Mode == gLive.Mode && gPend.Bots >= 0);
-    AddValueRow(P, R_Skill, L"Bot difficulty.", nullptr, false);
+    AddValueRow(P, R_Skill, L"Bot difficulty; Mixed = a random level per bot.", nullptr, NowSkill());
     bool Live = gLiveOk && AuthGM(gWorld);
     const wchar_t* Gib = gPend.Instagib ? L"(instagib)" : nullptr;
     AddValueRow(P, R_Instagib, L"One-hit instagib rifles only.", gHaveInstagib ? nullptr : L"not installed", false);
@@ -1412,18 +1604,18 @@ void BuildMatch(FUTSExtPage& P)
     AddValueRow(P, R_SelfDmg, L"Your own weapons hurt you (rocket jumps stay).", gHookDmg ? nullptr : L"not available", Live);
     AddValueRow(P, R_FallDmg, L"Long falls hurt.", gHookDmg ? nullptr : L"not available", Live);
     AddValueRow(P, R_God, L"No damage for these local players.", O_.HurtsHealth > 0 ? nullptr : L"not available", Live);
-    AddValueRow(P, R_ForceRespawn, L"Respawn without pressing fire.", nullptr, false);
-    AddValueRow(P, R_RespawnWait, L"Seconds before you can respawn.", nullptr, false);
+    AddValueRow(P, R_ForceRespawn, L"Respawn without pressing fire.", nullptr, NowField());
+    AddValueRow(P, R_RespawnWait, L"Seconds before you can respawn.", nullptr, NowField());
     AddValueRow(P, R_SpawnProt, L"No damage from others just after spawning.", O_.SpawnProt > 0 ? nullptr : L"not available", Live);
-    AddValueRow(P, R_StartArmor, L"Spawn with armor.", nullptr, false);
+    AddValueRow(P, R_StartArmor, L"Spawn with armor (from the next spawn).", nullptr, NowField());
     AddValueRow(P, R_Powerups, L"UDamage, Berserk, Invisibility, Jump boots.", gHookRel ? nullptr : L"not available", false);
     AddValueRow(P, R_WStay, L"Weapon pickups stay for others.", O_.WStayOff > 0 ? nullptr : L"not available", Live);
     AddValueRow(P, R_Grav, L"Of the map's own gravity.", pSetGrav ? nullptr : L"not available", Live);
     AddValueRow(P, R_PSpeed, L"Run speed of everyone.", O_.SpeedPct > 0 ? nullptr : L"not available", Live);
     AddValueRow(P, R_Speed, L"Game speed mutator (everything).", nullptr, false);
     AddValueRow(P, R_BigHead, L"Big head mutator.", gHaveBigHead ? nullptr : L"not available", false);
-    AddValueRow(P, R_Balance, L"Keep the teams even.", M.Team ? nullptr : L"team games only", false);
-    AddValueRow(P, R_TeamDmg, L"Friendly fire.", M.Team ? nullptr : L"team games only", false);
+    AddValueRow(P, R_Balance, L"Keep the teams even.", M.Team ? nullptr : L"team games only", NowTeam());
+    AddValueRow(P, R_TeamDmg, L"Friendly fire.", M.Team ? nullptr : L"team games only", NowTeam());
     AddValueRow(P, R_Mercy, L"The match ends when a team leads by this much.", M.Team ? (O_.Mercy > 0 ? nullptr : L"not available") : L"team games only",
                 Live && gPend.Mode == gLive.Mode);
     AddValueRow(P, R_Overtime, L"A tie at the time limit goes to sudden death.", O_.OvertimeOff > 0 ? nullptr : L"not available", Live);
@@ -1533,7 +1725,7 @@ void Change(int Slot, int Page, int Row, int Dir)
     case R_Time: O.Time = Step(LIST(kTimes), O.Time, Dir); break;
     case R_Goal: O.Goal = Step(LIST(kGoals), O.Goal, Dir); break;
     case R_Bots: O.Bots = Step(LIST(kBots), O.Bots, Dir); break;
-    case R_Skill: O.Skill = (O.Skill + Dir + 8) % 8; break;
+    case R_Skill: O.Skill = (O.Skill + Dir + 9) % 9; break;   // 0.0.0.20: ... Godlike, Mixed
     case R_ForceRespawn: O.ForceRespawn ^= 1; break;
     case R_RespawnWait: O.RespawnWait = Step(LIST(kWaits), O.RespawnWait, Dir); break;
     case R_StartArmor: O.StartArmor ^= 1; break;
@@ -1772,6 +1964,11 @@ void MatchOpts_Init()
     Res(pSetGoalScore, UT, "?SetGoalScore@AUTGameState@@UEAAXH@Z");
     Res(pSetRemainingTime, UT, "?SetRemainingTime@AUTGameState@@UEAAXH@Z");
     Res(pSetBotCount, UT, "?SetBotCount@AUTGameMode@@UEAAXE@Z");
+    Res(pInitSkill, UT, "?InitializeSkill@AUTBot@@UEAAXM@Z");                // 0.0.0.20 Bot skill now (only AUTBot implements it)
+    Res(pClsBot, UT, "?StaticClass@AUTBot@@SAPEAVUClass@@XZ");
+    Res(pClsUTPS, UT, "?StaticClass@AUTPlayerState@@SAPEAVUClass@@XZ");
+    Res(pGSSetRespawnWait, UT, "?SetRespawnWaitTime@AUTGameState@@UEAAXM@Z");
+    if (!pClsBot) pInitSkill = nullptr;
     if (Res(PPORemain, UT, "?__PPO__RemainingTime@AUTGameState@@SAIXZ")) gOffRemaining = PPORemain();
     if (!pSetRemainingTime || !pSetGoalScore) pSetTimeLimit = nullptr;
     // 0.0.0.10 parity rows: optional (missing = that row greyed "not available")
@@ -1935,10 +2132,10 @@ void MatchOpts_Tick(void* GameInstance, void* World)
         gMenuSeenWorld = World;
         gLiveOk = false;   // 0.0.0.12 review: no live match here; the main-menu page uses the next match's options
         if (gForceKeepMenu) gForceKeepMenu = false;
-        else if (gForceOn && !gTravelNow && !gPostTravel)
+        else if (!gTravelNow && !gPostTravel)
         {
-            gForceOn = false;
-            UTSplit_Log(L"matchopts: main menu: extras no longer in force (a match from UT's own menu is vanilla)");
+            if (gForceOn) { gForceOn = false; UTSplit_Log(L"matchopts: main menu: extras no longer in force (a match from UT's own menu is vanilla)"); }
+            if (gMixedOn) { gMixedOn = false; UTSplit_Log(L"matchopts: main menu: Bot skill Mixed no longer in force"); }
         }
     }
     if (gTravelNow)
@@ -1981,6 +2178,7 @@ void MatchOpts_Tick(void* GameInstance, void* World)
     // Extras: once per match world (also UT's own map changes), then the pawn rows every tick.
     if (gForceOn && gW.World != World && AuthGM(World) && pGetGS(World)) ApplyWorldExtras(L"new match world");
     TickPawnExtras();
+    TickMixedBots();
 }
 
 bool MatchOpts_Exec(const wchar_t* Rest)
@@ -1996,6 +2194,21 @@ bool MatchOpts_Exec(const wchar_t* Rest)
     if (!gReady) { UTSplit_Log(L"matchopts: off"); return true; }
     if (!_wcsnicmp(A, L"maps", 4)) { gScanned = false; gNumMaps = 0; Scan(); return true; }
     if (!_wcsnicmp(A, L"extras", 6)) { ResolveOffsets(); LogWorldExtras(L"console"); return true; }
+    if (!_wcsnicmp(A, L"bots", 4))   // 0.0.0.20 test hook: every bot's Skill
+    {
+        ResolveOffsets();
+        void* GM = LiveGM();
+        float Diff = -1.f; Get(GM, O_.Difficulty, Diff);
+        ScanBots(GM);
+        UTSplit_Log(L"matchopts: bots: GameDifficulty %.2f, Mixed %s, %d bot(s)", Diff, gMixedOn ? L"on" : L"off", gNumBots);
+        for (int i = 0; i < gNumBots; ++i)
+        {
+            float Sk = 0.f; Get(gBots[i].Ctrl, O_.BotSkill, Sk);
+            wchar_t N[64]; BotName(BotPS(gBots[i].Ctrl), gBots[i].Ctrl, N, _countof(N));
+            UTSplit_Log(L"matchopts: bots: %s Skill %.2f (adjust %+.2f, mixed level %d)", N, Sk, gBots[i].Adj, gBots[i].Mixed);
+        }
+        return true;
+    }
     if (!_wcsnicmp(A, L"pawns", 5))   // test hook: the local players' pawn fields
     {
         ResolveOffsets();
@@ -2074,6 +2287,7 @@ bool MatchOpts_LastUrl(wchar_t* Out, size_t Count)
     if (!LoadOpts(P, O, nullptr, 0)) { UTSplit_Log(L"matchopts: -utsplit_map=last: no %s", P); return false; }
     PickArena(O);
     gForce = O; gForceOn = true;   // the extras of the last used options go with it
+    gMixedOn = O.Skill == SKILL_MIXED;
     gForceKeepMenu = true;         // ... through the main menu this launch passes on the way
     BuildUrl(O, 1, Out, Count);
     UTSplit_Log(L"matchopts: -utsplit_map=last -> %s", Out);

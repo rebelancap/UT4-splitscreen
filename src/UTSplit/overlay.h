@@ -120,6 +120,7 @@ bool UTSplit_PageRegistered(int Page);
 FUTSExtRow& UTSplit_ExtAdd(FUTSExtPage& P, int Kind, int Id, const wchar_t* Label, const wchar_t* Help = nullptr,
                            const wchar_t* Reason = nullptr, const wchar_t* Value = nullptr);
 void UTSplit_OverlayPush(int Slot, int Page, int SelRow);
+void UTSplit_OverlayPushProfile(int Slot);   // that slot's own profile page (Guest / profiles / UT's own for P1)
 void UTSplit_OverlayPop(int Slot);
 void UTSplit_OverlayKeyboard(int Slot, const wchar_t* Title);       // name keyboard; KbDone goes to the top page's provider
 int  UTSplit_OverlayTopPage(int Slot);    // -1 = closed

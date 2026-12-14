@@ -44,7 +44,7 @@ struct FUTSProfile
 // player exists: only the name for its login is set).
 void UTSplit_SetSlotName(int Slot, const wchar_t* Name, void* PlayerState);
 // M3: aim assist marker on the scoreboard name (" +" appended to the shown name only; the profile name never has it).
-void UTSplit_SetSlotMark(int Slot, bool On, void* PlayerState);
+void UTSplit_SetSlotMark(int Slot, int Level, void* PlayerState);   // 0 none, 1 Low " +", 2 Standard " ++"
 // 0.0.0.19: slot 1 = Player 1: a name sets P1's shown name (standalone / listen host only); null = back to UT's own name.
 const wchar_t* UTSplit_P1UTName();                 // UT's own login name of Player 1 (original GetNickname), "" = none yet
 void           UTSplit_P1Saving(bool Enter);      // around Player 1's UT profile save: GetNickname gives UT's own name
