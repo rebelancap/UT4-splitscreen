@@ -1515,6 +1515,7 @@ static void WatchP1(void* LP, bool Force)
     {
         const wchar_t* Why = Ours != gP1Ours ? L"profile switch" : LP != W.LP ? L"player 1" : PC != W.PC ? L"new PC (travel)" : L"profile switch";
         bool Was = gP1Ours;
+        if (PC != W.PC) gChar[1] = FCharState{};   // a new PlayerState may reuse the freed one's address: push again
         W.LP = LP; W.PC = PC; gP1Ours = Ours;
         if (Ours) ApplyFields(1, LP, true, Why);
         else if (Was) RestoreP1(LP, Why);
@@ -1532,6 +1533,7 @@ void Profiles_Watch(int Slot, void* LP, void* LP0, bool Force)
     if (Slot < 2 || Slot > UTS_MAX_SLOTS || !LP || !gUTReady) return;
     FWatch& W = gWatch[Slot];
     void* PC = *(void**)((uint8_t*)LP + OFF_UPlayer_PlayerController);
+    if (PC && PC != W.PC) gChar[Slot] = FCharState{};   // new PC (travel / join): its PlayerState may reuse a freed address
     if (LP != W.LP)
     {
         W.LP = LP; W.PC = PC;
