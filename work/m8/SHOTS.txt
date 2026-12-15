@@ -1,0 +1,56 @@
+0.0.0.20 runs, 2026-12-14 (round 8: + / ++ by aim assist level, match options that apply now incl. Bot skill Mixed, no
+Max players row, working "Player 1 profile" row in the in-match Splitscreen settings).
+All runs: Austin's Saved\UTSplit + user_profile_2.local + Config backed up in work/m8/austin-saved-backup/ (gitignored,
+sha256 list beside it), restored with work/m8/restore.sh before every run and at the end (23 files, all hashes match, no
+extra files). Windowed 1280x720 OFF SCREEN (-WinX=-3000), -nosound, -playoffline, P1 = synthetic XInput slot 2, joiners via
+utsplit.slatekey/slateaxis; launch: work/m8/launch.ps1 (task utsplit-m8, 2099 trigger, deleted after each run).
+NOTE: Austin was playing DOOM Eternal with his pads during these runs. The first run1 attempt (16:36) was launched before
+that was noticed and his real pad input drove it (joins, a Quick match); it was stopped (our pid) and discarded. Austin then
+OK'd running beside his game off screen and muted; launch.ps1 now refuses while another game runs unless -AllowOtherGame,
+and the runs use the new test switch -utsplit_realpads=0 (UE reads XInput even in the background: every real pad Slate
+event is dropped, only our drivers count). No fatal / critical line in any UnrealTournament.log.
+
+run1 (16:49, DM-PipeWorks, 5 bots, 14 shots): Bot skill now + Mixed, Force respawn / Respawn wait / Start armor now, name +/++
+  startup: "settings: max_players "4" ignored (0.0.0.20: always 4 players; dropped at the next save)" (Austin's file),
+    "players: options now: ... max 4 players", "matchopts: reflected (0.0.0.20) AUTBot Skill 0x4c0 (InitializeSkill ...),
+    APlayerState PlayerName 0x390, AUTGameState RespawnWaitTime 0x5b8 (SetRespawnWaitTime ...)" (0x4c0 = the disassembly,
+    work/rea-m8.md).
+  mo set skill 0: "now: GameDifficulty 3.00 -> 0.00 (Bot skill Novice)", per bot e.g. "Necroth Skill 4.00 -> 1.00 (Novice,
+    adjust +1.00)", "Taye Skill 3.00 -> 0.00", "5 bot(s) re-initialised".
+  page: shot02 Bot skill Novice, help "Bot difficulty; Mixed = a random level per bot. Applies now."
+    Left -> "GameDifficulty 0.00 -> 3.00 (Bot skill Mixed)", "Taye 0.00 -> 4.00 (Mixed level Adept)", "Garog 0.50 -> 7.00
+    (Godlike)", "Harbinger 0.00 -> 0.00 (Novice)", "Necroth 1.00 -> 5.00 (Masterful)", "Samael 0.00 -> 1.00 (Average)";
+    shot03 Mixed, UT's scoreboard SKILL column 5.0 / 0.0 / 4.0 / 1.0 / 7.0.
+    Left -> "GameDifficulty 3.00 -> 7.00 (Bot skill Godlike)", "Taye 4.00 -> 7.00", "Garog 7.00 -> 7.50", "Harbinger 0.00 ->
+    6.50", "Necroth 5.00 -> 8.00", "Samael 1.00 -> 6.83" (level + the bot's own character adjust); shot04; shot11 scoreboard
+    SKILL 7.5 / 6.5 / 8.0 / 6.8 / 7.0 and "Player 1 ++".
+  shot05/06/07 Force respawn On, Respawn wait 3 s, Start with armor On, each "Applies now.":
+    "now: bForceRespawn 0 -> 1", "now: RespawnWaitTime 2.0 -> 3 (game state 2.0 -> 3.0)", "now: bPlayersStartWithArmor 0 -> 1
+    (next spawn)"; B -> "page left; nothing to restart" (no travel).
+  name: "name: P1 aim assist marker Low (" +")" / "P1 "Player 1" -> "Player 1 +"" (Austin's P1 Guest has assist Low),
+    aimset 2 -> "marker Standard (" ++")", ""Player 1 +" -> "Player 1 ++"" (shot09/11 scoreboard), aimset 1 -> back to "+".
+  (the Splitscreen-settings part of run1 missed: B from Match options returns to the pause page and the next Start closed it;
+  redone in run4.)
+run2 (16:55, TDM DM-Solo): team rows + Mixed over a travel (log; its 2 shots hit Splitscreen settings: the team pause page
+  has an extra "Switch team" row; they still show the page without Max players and "Player 1 profile: Player 1")
+  "now: TeamDamagePct 0.00 -> 1.00", "now: bBalanceTeams 1 -> 0", "now: RespawnWaitTime 2.0 -> 5 (game state 2.0 -> 5.0)",
+  "console set skill = mixed" -> "Skirge 2.33 -> 2.00 (Experienced)", "Drekorig 3.07 -> 1.00", "Nocturne 2.67 -> 7.00",
+  "Othello 3.33 -> 6.00", "Samael 2.83 -> 6.00". utsplit.mo travel -> URL "...?Difficulty=3..." (Mixed sends 3),
+  "after travel: TeamDamagePct = 1.00", then on the new world "bot skill (mixed, new bot): Arachne 2.40 -> 0.00 (Novice)",
+  "Necroth 4.00 -> 7.00", "Leeb 3.17 -> 5.00", "Guardian 2.67 -> 6.00", "Taye 3.00 -> 4.00"; 40 s later "mo bots" shows the
+  same values (stable per bot); "matchopts: live: ...?BalanceTeams=0...".
+run2b (17:00, TDM DM-Ra-v21, 2 shots): on the page Balance teams Right -> "P1 Balance teams = Off", "now: bBalanceTeams 1 ->
+  0"; Team damage Right -> "now: TeamDamagePct 0.00 -> 0.50"; shot02 "Team damage 50%", help "Friendly fire. Applies now.";
+  B -> "page left; nothing to restart".
+run3 (17:05, keyboard+mouse P1 = pad n -> ControllerId n+1, 1 shot): pads 0, 1, 2 join through Slate ("P2 JOINED: pad 0",
+  "P3 JOINED: pad 1", "P4 JOINED: pad 2"), pad 3 hold A -> "join refused (pad 3): all 4 players are in" (x2), no hint for
+  pad 3 (0 "hint[pad 3]" lines); shot01 four views (P1 rebelancap + Player 2/3/4).
+run4 (17:07, DM, 7 shots): Splitscreen settings in a match: shot01/02 rows ... Join hint, Player 1 uses, Player 1 pad, Cursor
+  speed, Allow aim assist, Guest defaults, "Player 1 profile: Player 1" (help "Guest, one of your profiles, or UT's own."),
+  Splitscreen; no Max players. A -> "page 6 ("Player 1 - Profile")" (shot03), Switch profile -> picker (shot04), UT's own ->
+  "profiles: P1 plays as UT's own profile", "player 1 choice saved: p1 "ut"", "name: P1 back to UT's own name
+  "rebelancap"". Corner glyph on UT's own: shot06 aim assist Standard = two green "++", shot07 Low = one yellow "+"
+  (scoreboard name "rebelancap", unmarked).
+Not verified: real pads (Austin), a LAN client (glyph there / greyed "Player 1 profile ... (LAN client)" row), the greyed
+  keyboard+mouse variant of that row (the host pad player opening the page with a keyboard P1).
+After the runs: no UE4-Win64-Shipping.exe of ours, task utsplit-m8 gone, Austin's files restored (hash-checked).

@@ -49,6 +49,22 @@ elif run == "run3":    # cap: keyboard + mouse P1 (pad n -> ControllerId n+1): p
     M += ["utsplit.quick"]
     C += ["utsplit.players"] + join(0) + join(1) + join(2) + join(3) + ["utsplit.shot", "utsplit.players"]
     extra = "-utsplit_p1=kbm -utsplit_start=1"
+elif run == "run4":    # Splitscreen settings in a match: no Max players row, working "Player 1 profile" row -> UT's own; corner glyph + / ++
+    M += K("Start") + K("A")
+    C += ["utsplit.players"] + K("Start") + K("Down", 3) + K("A") + ["utsplit.shot"]   # 01 Splitscreen settings (top)
+    C += K("Down", 13) + ["utsplit.shot"]                                      # 02 Player 1 profile row selected
+    C += K("A") + ["utsplit.shot"] + K("A") + ["utsplit.shot"] + K("Down") + K("A")   # 03 profile page, 04 picker; UT's own
+    C += ["utsplit.players", "utsplit.shot"] + K("B", 3)                       # 05 after the pick
+    C += ["utsplit.aimset 1 aim_assist 2", "utsplit.players", "utsplit.shot"]  # 06 glyph "++" green
+    C += ["utsplit.aimset 1 aim_assist 1", "utsplit.players", "utsplit.shot"]  # 07 glyph "+" yellow
+    extra = "-utsplit_start=1"
+elif run == "run2b":   # TDM page shots: Balance teams / Team damage rows say "Applies now." (team pause menu has "Switch team": +1 row)
+    M += K("Start") + K("A")
+    C += ["utsplit.mo set game UTTeamDMGameMode", "utsplit.players", "utsplit.players", "utsplit.players"]
+    C += K("Start") + K("Down", 5) + K("A") + K("Down", 26) + ["utsplit.shot"]   # 01 Balance teams
+    C += K("Right") + K("Down") + K("Right") + ["utsplit.shot"] + K("B")      # 02 Team damage (both toggled on the page)
+    C += ["utsplit.mo"]
+    extra = "-utsplit_start=1"
 assert all(',' not in c for c in M + C)
 exe = r"C:\Users\austi\Applications\PC\UnrealTournament4\UnrealTournament\Engine\Binaries\Win64"
 line = ("cd /d " + exe + "\r\nstart \"\" UE4-Win64-Shipping.exe UnrealTournament -epicapp=UnrealTournamentDev -epicenv=Prod "

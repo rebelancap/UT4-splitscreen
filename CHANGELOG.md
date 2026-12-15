@@ -4,6 +4,7 @@
 - **Bot skill "Mixed":** each bot gets its own random level (Novice to Godlike); new bots too, and it stays for the next matches.
 - **No "Max players" setting any more:** up to 4 players can always play (the game reads at most 4 pads). An old setting is ignored.
 - Splitscreen settings in a match: the "Player 1 profile" row now works (Guest, your profiles or UT's own), as on the main-menu Splitscreen page.
+- Test drivers: `utsplit.mo bots` (every bot's skill), `-utsplit_realpads=0` (ignore real pads; for agent runs beside another game).
 
 ## 0.0.0.19
 - **A real second pad can join as Player 2:** in a match UE hands each pad to its own Slate "user", and UT only ever pointed user 0 (Player 1) at the game, so every button and stick of pads 2-4 was dropped before the plugin saw it (no "Player 2: hold A to join" hint, no join). Now users 1-3 are pointed at the game when a match starts and when players join/leave, and any pad event that still gets dropped is re-sent (logged as "slate: pad N ... did not reach the game").
