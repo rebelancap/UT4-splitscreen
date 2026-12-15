@@ -18,6 +18,7 @@ $Gen = Join-Path $Build 'gen'
 $Plugin = 'UT4-splitscreen'   # plugin folder + descriptor name
 $Module = 'UT4-splitscreen'   # uplugin Modules[].Name -> UE4-<Module>-Win64-Shipping.dll
 $Out = Join-Path $Build $Plugin
+$DllName = "UE4-$Module-Win64-Shipping.dll"
 $Bin = Join-Path $Out 'Binaries\Win64'
 foreach ($d in @($Obj, $Gen, $Bin)) { New-Item -ItemType Directory -Force $d | Out-Null }
 
@@ -35,7 +36,6 @@ $Fh = Join-Path $Repo 'src\third_party\funchook-1.1.1'
 $FhSrc = @('src\funchook.c', 'src\funchook_x86.c', 'src\funchook_windows.c', 'src\disasm_distorm.c') | ForEach-Object { "`"$Fh\$_`"" }
 $DsSrc = @('decoder', 'distorm', 'instructions', 'insts', 'mnemonics', 'operands', 'prefix', 'textdefs') | ForEach-Object { "`"$Fh\distorm\src\$_.c`"" }
 $Opt = if ($Debug) { '/Od /Zi' } else { '/O2 /Zi' }
-$DllName = "UE4-$Module-Win64-Shipping.dll"
 $Dll = Join-Path $Bin $DllName
 
 $Cmd = @"
