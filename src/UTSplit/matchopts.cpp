@@ -279,7 +279,7 @@ int   gPostTeamDmg = 0;
 void* gGI = nullptr;
 void* gWorld = nullptr;
 void* gPostWorld = nullptr;
-wchar_t gDir[MAX_PATH * 2];   // ...\Saved\UTSplit
+wchar_t gDir[MAX_PATH * 2];   // ...\Saved\UT4-splitscreen
 FOpts gForce;                 // extras in force (applied to every match world once gForceOn; set by our travel / now rows)
 bool  gForceOn = false;       // a fresh process plays vanilla until the page, a quick match or -utsplit_map=last applies
 bool  gForceKeepMenu = false; // 0.0.0.11: -utsplit_map=last set gForceOn before the first menu world: keep it through that one
@@ -725,7 +725,7 @@ bool EnsureDir()
     if (gDir[0]) return true;
     PWSTR Docs = nullptr;
     if (FAILED(SHGetKnownFolderPath(FOLDERID_Documents, 0, nullptr, &Docs))) return false;
-    _snwprintf_s(gDir, _countof(gDir), _TRUNCATE, L"%s\\UnrealTournament\\Saved\\UTSplit", Docs);
+    _snwprintf_s(gDir, _countof(gDir), _TRUNCATE, L"%s\\UnrealTournament\\Saved\\UT4-splitscreen", Docs);
     CoTaskMemFree(Docs);
     CreateDirectoryW(gDir, nullptr);
     wchar_t Sets[MAX_PATH * 2]; _snwprintf_s(Sets, _countof(Sets), _TRUNCATE, L"%s\\matchsets", gDir);
@@ -737,7 +737,7 @@ bool SaveOpts(const wchar_t* Path, const FOpts& O, const wchar_t* Name)
 {
     FILE* F = _wfsopen(Path, L"w, ccs=UTF-8", _SH_DENYWR);
     if (!F) { UTSplit_Log(L"matchopts: cannot write %s", Path); return false; }
-    fwprintf(F, L"// UTSplit match options (keyword \"value\"); see docs/DESIGN.md section 6\n");
+    fwprintf(F, L"// UT4-splitscreen match options (keyword \"value\"); see docs/DESIGN.md section 6\n");
     if (Name && Name[0]) fwprintf(F, L"name \"%s\"\n", Name);
     wchar_t SkillKey[16];
     if (O.Skill == SKILL_MIXED) wcscpy_s(SkillKey, L"mixed"); else _snwprintf_s(SkillKey, _countof(SkillKey), _TRUNCATE, L"%d", O.Skill);

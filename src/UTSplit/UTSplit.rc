@@ -15,12 +15,13 @@ BEGIN
     BEGIN
         BLOCK "040904b0"
         BEGIN
-            VALUE "CompanyName", "ut4-splitscreen"
-            VALUE "FileDescription", "UTSplit - local splitscreen plugin for UT4"
+            VALUE "CompanyName", "UT4-splitscreen"
+            VALUE "FileDescription", "UT4-splitscreen - local splitscreen plugin for Unreal Tournament 4"
             VALUE "FileVersion", UTSPLIT_VERSION_A
-            VALUE "ProductName", "UTSplit"
+            VALUE "ProductName", "UT4-splitscreen"
             VALUE "ProductVersion", UTSPLIT_VERSION_A
-            VALUE "OriginalFilename", "UE4-UTSplit-Win64-Shipping.dll"
+            VALUE "InternalName", "UT4-splitscreen"
+            VALUE "OriginalFilename", UTSPLIT_DLL_NAME_A
         END
     END
     BLOCK "VarFileInfo"

@@ -1,5 +1,6 @@
-// UTSplit-Setup.exe: installs the embedded UTSplit plugin folder into
-// <UT4>\UnrealTournament\Plugins\UTSplit\ (and removes it again). No other file is touched.
+// UT4-splitscreen setup (UT4-splitscreen-<version>-setup.exe): installs the embedded plugin folder into
+// <UT4>\UnrealTournament\Plugins\UT4-splitscreen\ (and removes it again). The only other folder it touches is our own
+// pre-0.0.0.21 Plugins\UTSplit\ (same plugin, old name), removed on install / update / remove. No game file is touched.
 // Switches: /quiet (no dialogs), /uninstall, /dir=<UT4 folder> (skip detection),
 //           /detect=<file> (test: write what detection finds, install nothing),
 //           /epicdir=<dir> (test: read Epic launcher manifests from <dir>).
@@ -17,12 +18,14 @@
 
 struct Payload { int id; const wchar_t* rel; };
 static const Payload kFiles[] = {
-    {201, L"UTSplit.uplugin"},
+    {201, L"UT4-splitscreen.uplugin"},
     {202, L"BUILD-INFO.txt"},
-    {203, L"Binaries\\Win64\\UE4-UTSplit-Win64-Shipping.dll"},
+    {203, L"Binaries\\Win64\\UE4-UT4-splitscreen-Win64-Shipping.dll"},
 };
 static const wchar_t kGameDll[] = L"UnrealTournament\\Binaries\\Win64\\UE4-UnrealTournament-Win64-Shipping.dll";
-static const wchar_t kTitle[] = L"UTSplit " UTSPLIT_VERSION_W L" setup";
+static const wchar_t kTitle[] = L"UT4-splitscreen " UTSPLIT_VERSION_W L" setup";
+static const wchar_t kPluginDir[] = L"\\UnrealTournament\\Plugins\\UT4-splitscreen";
+static const wchar_t kOldPluginDir[] = L"\\UnrealTournament\\Plugins\\UTSplit";   // name before 0.0.0.21
 
 static bool gQuiet = false;
 
@@ -221,7 +224,7 @@ static bool Install(const std::wstring& dest) {
     GetLocalTime(&t);
     char when[64];
     wsprintfA(when, "%04d-%02d-%02d %02d:%02d:%02d", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
-    std::string log = std::string("UTSplit ") + UTSPLIT_VERSION_A + " installed " + when + " by UTSplit-Setup.exe\r\n" +
+    std::string log = std::string("UT4-splitscreen ") + UTSPLIT_VERSION_A + " installed " + when + " by UT4-splitscreen setup\r\n" +
                       "to " + Narrow(dest) + "\r\nfiles written (sha256, bytes, path):\r\n";
     for (const Payload& p : kFiles) {
         HRSRC r = FindResourceW(nullptr, MAKEINTRESOURCEW(p.id), MAKEINTRESOURCEW(10)); // RT_RCDATA
@@ -234,11 +237,11 @@ static bool Install(const std::wstring& dest) {
         wsprintfA(line, "  %lu  ", len);
         log += "  " + Sha256(data, len) + line + Narrow(p.rel) + "\r\n";
     }
-    log += "Remove: run UTSplit-Setup.exe /uninstall, or delete this UTSplit folder.\r\n";
+    log += "Remove: run the UT4-splitscreen setup again (Remove) or with /uninstall, or delete this UT4-splitscreen folder.\r\n";
     return WriteAll(dest + L"\\INSTALL-LOG.txt", log.data(), (DWORD)log.size());
 }
 
-// Deletes a folder tree. Only ever called with ...\Plugins\UTSplit.
+// Deletes a folder tree. Only ever called with ...\Plugins\UT4-splitscreen or our old ...\Plugins\UTSplit.
 static bool RemoveTree(const std::wstring& dir) {
     WIN32_FIND_DATAW fd;
     HANDLE f = FindFirstFileW((dir + L"\\*").c_str(), &fd);
@@ -264,19 +267,20 @@ static bool RemoveTree(const std::wstring& dir) {
 
 static std::wstring InstalledVersion(const std::wstring& dest) {
     std::string s = ReadText(dest + L"\\BUILD-INFO.txt");
-    if (s.compare(0, 8, "UTSplit ") != 0) return L"unknown";
+    size_t n = s.compare(0, 16, "UT4-splitscreen ") == 0 ? 16 : s.compare(0, 8, "UTSplit ") == 0 ? 8 : 0;   // UTSplit = before 0.0.0.21
+    if (!n) return L"unknown";
     size_t e = s.find_first_of("\r\n");
-    return Widen(s.substr(8, e == std::string::npos ? std::string::npos : e - 8));
+    return Widen(s.substr(n, e == std::string::npos ? std::string::npos : e - n));
 }
 
 enum Choice { kUpdate = 100, kRemove, kCancel };
 static int AskUpdate(const std::wstring& ver) {
-    std::wstring head = L"UTSplit is already installed (version " + ver + L").";
+    std::wstring head = L"UT4-splitscreen is already installed (version " + ver + L").";
     TASKDIALOG_BUTTON b[] = {{kUpdate, L"Update"}, {kRemove, L"Remove"}, {kCancel, L"Cancel"}};
     TASKDIALOGCONFIG c = {sizeof(c)};
     c.pszWindowTitle = kTitle;
     c.pszMainInstruction = head.c_str();
-    c.pszContent = L"Update installs UTSplit " UTSPLIT_VERSION_W L". Remove deletes the UTSplit plugin folder.";
+    c.pszContent = L"Update installs UT4-splitscreen " UTSPLIT_VERSION_W L". Remove deletes the UT4-splitscreen plugin folder.";
     c.pButtons = b;
     c.cButtons = 3;
     c.nDefaultButton = kUpdate;
@@ -365,22 +369,27 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 
     if (GameRunning()) { Msg(L"Unreal Tournament is running. Close it, then run setup again.", MB_ICONWARNING); return 1; }
 
-    std::wstring dest = root + L"\\UnrealTournament\\Plugins\\UTSplit";
-    if (!remove && !gQuiet && !elevated && IsDir(dest)) {
-        int c = AskUpdate(InstalledVersion(dest));
+    std::wstring dest = root + kPluginDir, old = root + kOldPluginDir;
+    if (!remove && !gQuiet && !elevated && (IsDir(dest) || IsDir(old))) {
+        int c = AskUpdate(InstalledVersion(IsDir(dest) ? dest : old));
         if (c == kCancel) return 1;
         remove = c == kRemove;
     }
 
     if (remove) {
-        if (!IsDir(dest)) { Msg(L"UTSplit is not installed in " + root + L"."); return 0; }
-        if (!RemoveTree(dest)) {
-            DWORD err = GetLastError();
-            if (err == ERROR_ACCESS_DENIED && !Elevated() && !elevated) return RunElevated(root, true);
-            Msg(L"Could not remove " + dest + L":\n" + ErrText(err), MB_ICONERROR);
-            return 1;
+        if (!IsDir(dest) && !IsDir(old)) { Msg(L"UT4-splitscreen is not installed in " + root + L"."); return 0; }
+        std::wstring gone;
+        for (const std::wstring& d : {dest, old}) {
+            if (!IsDir(d)) continue;
+            if (!RemoveTree(d)) {
+                DWORD err = GetLastError();
+                if (err == ERROR_ACCESS_DENIED && !Elevated() && !elevated) return RunElevated(root, true);
+                Msg(L"Could not remove " + d + L":\n" + ErrText(err), MB_ICONERROR);
+                return 1;
+            }
+            gone += (gone.empty() ? L"" : L"\nand ") + d;
         }
-        Msg(L"UTSplit removed from " + dest + L".");
+        Msg(L"UT4-splitscreen removed from " + gone + L".");
         return 0;
     }
 
@@ -390,6 +399,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         Msg(L"Could not install to " + dest + L":\n" + ErrText(err), MB_ICONERROR);
         return 1;
     }
-    Msg(L"UTSplit " UTSPLIT_VERSION_W L" installed to " + dest + L".\n\nLaunch Unreal Tournament as usual.");
+    std::wstring note;
+    if (IsDir(old)) {   // the same plugin under its pre-0.0.0.21 name: two copies would load the hooks twice
+        if (RemoveTree(old)) {
+            note = L"\n\nThe old UTSplit plugin folder (" + old + L") was removed; your settings and profiles are kept.";
+            std::string line = "old plugin folder " + Narrow(old) + " (UTSplit, the name before 0.0.0.21) removed\r\n";
+            HANDLE h = CreateFileW((dest + L"\\INSTALL-LOG.txt").c_str(), FILE_APPEND_DATA, 0, nullptr, OPEN_EXISTING,
+                                   FILE_ATTRIBUTE_NORMAL, nullptr);
+            if (h != INVALID_HANDLE_VALUE) { DWORD put = 0; WriteFile(h, line.data(), (DWORD)line.size(), &put, nullptr); CloseHandle(h); }
+        } else {
+            Msg(L"Installed, but the old UTSplit plugin folder could not be removed:\n" + old + L"\n" + ErrText(GetLastError()) +
+                L"\nDelete it by hand before you play (both would load).", MB_ICONWARNING);
+            return 1;
+        }
+    }
+    Msg(L"UT4-splitscreen " UTSPLIT_VERSION_W L" installed to " + dest + L"." + note + L"\n\nLaunch Unreal Tournament as usual.");
     return 0;
 }

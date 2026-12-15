@@ -1,3 +1,12 @@
+# UT4-splitscreen changelog
+
+Local splitscreen for Unreal Tournament 4: https://github.com/rebelancap/UT4-splitscreen
+
+## 0.0.0.21
+- **New name: UT4-splitscreen** (was UTSplit). The plugin folder is now `UnrealTournament\Plugins\UT4-splitscreen\` (`UT4-splitscreen.uplugin`, `UE4-UT4-splitscreen-Win64-Shipping.dll`); the setup exe and `install.ps1` remove the old `Plugins\UTSplit\` folder (two copies would both load).
+- Settings and profiles move to `Saved\UT4-splitscreen\`: on the first launch the old `Saved\UTSplit\` is copied there once (log: "migrated Saved\UTSplit -> Saved\UT4-splitscreen"); the old folder is kept. The log is now `Saved\Logs\UT4-splitscreen.log` (engine log category `LogUT4Splitscreen`).
+- Release files: `UT4-splitscreen-<version>-setup.exe`, `-windows-x86_64.zip` (folder `UT4-splitscreen\`), `-SHA256.txt`. Console commands (`utsplit.*`) and test switches (`-utsplit_*`) keep their names.
+
 ## 0.0.0.20
 - **Aim assist level on the name:** Low shows "Player 1 +", Standard shows "Player 1 ++" (UT names cannot be coloured like Quake3e's). The corner mark (Player 1 on "UT's own") is a yellow "+" for Low and a green "++" for Standard.
 - **More match options apply at once** instead of "when you leave": Bot skill (every bot in the match changes level right away), Force respawn, Respawn wait, Start with armor (from the next spawn), and in team games Balance teams and Team damage. Map, game type, instagib, weapons, game speed, big head and power-ups still restart the match.

@@ -1,18 +1,19 @@
 {
   "FileVersion" : 3,
-  "FriendlyName" : "UTSplit",
+  "FriendlyName" : "UT4-splitscreen",
   "Version" : 1,
   "VersionName" : "@VERSION@",
-  "CreatedBy" : "ut4-splitscreen",
+  "CreatedBy" : "UT4-splitscreen",
+  "CreatedByURL" : "https://github.com/rebelancap/UT4-splitscreen",
   "EngineVersion" : "4.15.0",
-  "Description" : "Local splitscreen for UT4 (spike)",
+  "Description" : "Local splitscreen for Unreal Tournament 4 (2-4 players, gamepads)",
   "Category" : "UnrealTournament.Mod",
   "EnabledByDefault" : true,
   "CanContainContent" : false,
   "Modules" :
   [
     {
-      "Name" : "UTSplit",
+      "Name" : "@MODULE@",
       "Type" : "Runtime",
       "LoadingPhase" : "Default",
       "WhitelistPlatforms" : [ "Win64" ]

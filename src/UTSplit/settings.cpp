@@ -176,7 +176,7 @@ void Save()
     const wchar_t* HintW[] = { L"off", L"pad", L"start" };
     wchar_t T[2048];
     _snwprintf_s(T, _countof(T), _TRUNCATE,
-                 L"// UTSplit splitscreen settings (host). One `keyword \"value\"` per line; command-line switches override them.\r\n"
+                 L"// UT4-splitscreen settings (host). One `keyword \"value\"` per line; command-line switches override them.\r\n"
                  L"two_players \"%s\"\r\nthree_players \"%s\"\r\njoin_button \"%s\"\r\njoin_hold_ms \"%d\"\r\njoin_hint \"%s\"\r\n"
                  L"p1_uses \"%s\"\r\nmenu_size \"%.2f\"\r\naim_assist_allowed \"%s\"\r\nsplitscreen \"%s\"\r\n"
                  L"cursor_speed \"%d\"\r\ngame_volume \"%d\"\r\np1_pad \"%s\"\r\nauto_start \"%s\"\r\nsettings_version \"2\"\r\n",
@@ -315,7 +315,7 @@ void Build(int Slot, int Page, FUTSExtPage& O)
         UTSplit_ExtAdd(O, UTS_EXT_SUBMENU, SA_P1Profile, L, L"Guest, one of your profiles, or UT's own.");
     }
     else UTSplit_ExtAdd(O, UTS_EXT_DISABLED, 0, L"Player 1 profile", nullptr, Net_IsClient() ? L"UT's own (LAN client)" : L"UT's own (keyboard + mouse)");
-    R = &UTSplit_ExtAdd(O, UTS_EXT_CHOICE, SA_Field, L"Splitscreen", L"Disabled: next launch UT runs as if UTSplit were not installed (-utsplit=1 turns it back on).");
+    R = &UTSplit_ExtAdd(O, UTS_EXT_CHOICE, SA_Field, L"Splitscreen", L"Disabled: next launch UT runs as if UT4-splitscreen were not installed (-utsplit=1 turns it back on).");
     R->Choices = kEnabled; R->NumChoices = 2; R->ChoiceVal = &cEnabled;
     wchar_t T[64];
     if (gLive.HoldMs) _snwprintf_s(T, _countof(T), _TRUNCATE, L"Join: hold %s (%g s)", Input_KeyLabel(gLive.JoinKey), gLive.HoldMs / 1000.0);
@@ -383,7 +383,7 @@ void Settings_Init(const wchar_t* CmdLine)
     if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Documents, 0, nullptr, &Docs)))
     {
         wchar_t Dir[MAX_PATH * 2];
-        _snwprintf_s(Dir, _countof(Dir), _TRUNCATE, L"%s\\UnrealTournament\\Saved\\UTSplit", Docs);
+        _snwprintf_s(Dir, _countof(Dir), _TRUNCATE, L"%s\\UnrealTournament\\Saved\\UT4-splitscreen", Docs);
         CoTaskMemFree(Docs);
         SHCreateDirectoryExW(nullptr, Dir, nullptr);
         _snwprintf_s(gPath, _countof(gPath), _TRUNCATE, L"%s\\settings.txt", Dir);

@@ -1,4 +1,4 @@
-# UT4 splitscreen — implementation design (M1–M3)
+# UT4-splitscreen — implementation design (M1–M3)
 
 Status: draft, 2026-10-17, written after S1 (two local players render) and
 during S2 (pads, match start, P2 name). Maps `docs/REFERENCE-Q3E-UX.md`
@@ -24,12 +24,23 @@ community master is P1-only), the reference's Independent mode (one window
 per player), more than 4 players (the engine allows 6, the UX does not
 need it), Slate/UMG widgets, rebuilding UT with its source.
 
+**Naming (0.0.0.21):** the public name is **UT4-splitscreen** (GitHub `rebelancap/UT4-splitscreen`): plugin folder
+`Plugins\UT4-splitscreen\`, `UT4-splitscreen.uplugin`, module `UT4-splitscreen` (DLL
+`UE4-UT4-splitscreen-Win64-Shipping.dll`; the 4.15 loader takes the hyphen, `work/m9/SHOTS.txt`), per-user data
+`Saved\UT4-splitscreen\`, log `Saved\Logs\UT4-splitscreen.log`, engine category `LogUT4Splitscreen`, release files
+`UT4-splitscreen-<v>-*`. On startup the plugin copies an old `Saved\UTSplit\` once to `Saved\UT4-splitscreen\` when
+the new dir is missing (via `UT4-splitscreen.migrating`, then a rename; the old dir is never deleted); `install.ps1` and
+the setup exe remove an old `Plugins\UTSplit\`. **Internal names stay UTSplit**: the `-utsplit_*` switches, `utsplit.*`
+console commands, `UTSplit_*` C++ identifiers, `src/UTSplit/`, and the `work/` history. Older sections below say
+`Saved\UTSplit` / `UTSplit.log` where they describe the state at the time; read them as the new names.
+
 ---------------------------------------------------------------------------
 ## 1. Plugin architecture
 
 ### 1.1 Module
-- `UnrealTournament\Plugins\UTSplit\` with `UTSplit.uplugin` (4.15.0,
-  Runtime) and `Binaries\Win64\UE4-UTSplit-Win64-Shipping.dll`. The DLL
+- `UnrealTournament\Plugins\UT4-splitscreen\` with `UT4-splitscreen.uplugin` (4.15.0,
+  Runtime) and `Binaries\Win64\UE4-UT4-splitscreen-Win64-Shipping.dll` (until 0.0.0.20: `Plugins\UTSplit\`,
+  `UE4-UTSplit-Win64-Shipping.dll`). The DLL
   exports `InitializeModule` returning an `IModuleInterface`-shaped object
   and carries the RCDATA id-191 module-API resource ("3525109"); both are
   required by the 4.15 module loader (S1).
@@ -272,7 +283,7 @@ Ghidra last.
 
 ### 3.1 Two layers
 1. **Our profile file** (the reference model): per person, text,
-   `%USERPROFILE%\Documents\UnrealTournament\Saved\UTSplit\profiles\<key>.txt`
+   `%USERPROFILE%\Documents\UnrealTournament\Saved\UT4-splitscreen\profiles\<key>.txt`
    (`keyword "value"` lines, tolerant reader, same name rules, max 64,
    Guest = in-memory copy of `profiles\_guest.txt`, pad memory
    `_padlast.txt` keyed by XInput slot — weaker than a GUID, see §2.1).
@@ -641,7 +652,7 @@ reflected `TimeLimit`/`GoalScore`), Bots (`AUTGameMode::SetBotCount`, BotFillCou
 pending game type is the running one. **0.0.0.20:** Bot skill, Force respawn, Respawn wait, Start with armor and (team
 games) Balance teams / Team damage are written on the running authority game mode too (table in §6.6). Everything else
 (Map, Game type, Instagib, Weapons, Game speed, Big head, Power-ups) is on exit. Last used options:
-`Saved\UTSplit\matchopts.txt`; `-utsplit_map=last` opens them. Saved sets: `Saved\UTSplit\matchsets\<key>.txt`.
+`Saved\UT4-splitscreen\matchopts.txt`; `-utsplit_map=last` opens them. Saved sets: `Saved\UT4-splitscreen\matchsets\<key>.txt`.
 
 ### 6.5 Map list and map sizes (0.0.0.10-mo, verified run1)
 `GetAllAssetData(UWorld::StaticClass(), Arr, false)` works header-free; FAssetData (4.15 shipping) is 0x58 bytes: six
@@ -777,7 +788,7 @@ are in`. The LAN host's player cap for split-joins (net.cpp) is unrelated.
 Who sees it: P1, or with a keyboard+mouse P1 the lowest joined pad player ("Splitscreen settings (host)", §2.1).
 0.0.0.17: non-host players' pause pages no longer list the host rows (Quick match, Match options, Splitscreen settings)
 at all (Match options was a greyed "host only" row); P1's greyed "Game menu … Player 1 uses Esc" row is dropped.
-Stored in `Saved\UTSplit\settings.txt` (`settings_version "2"` since 0.0.0.10). Dropped: Fill screen vs Equal
+Stored in `Saved\UT4-splitscreen\settings.txt` (`settings_version "2"` since 0.0.0.10). Dropped: Fill screen vs Equal
 grid, wide-view player, HUD shape, session mode (no engine equivalents).
 
 ---------------------------------------------------------------------------

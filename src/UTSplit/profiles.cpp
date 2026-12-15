@@ -199,7 +199,7 @@ static bool SaveFile(const wchar_t* Path, const FUTSProfile& P, bool IsGuest)
 {
     wchar_t T[4096];
     _snwprintf_s(T, _countof(T), _TRUNCATE,
-                 L"// UTSplit %s (UT4 splitscreen). One `keyword \"value\"` per line; unknown lines are ignored.\r\n"
+                 L"// UT4-splitscreen %s. One `keyword \"value\"` per line; unknown lines are ignored.\r\n"
                  L"%s%s%s"
                  L"invert_look \"%d\"\r\nfov \"%.0f\"\r\nauto_weapon_switch \"%d\"\r\n",
                  IsGuest ? L"guest defaults (every new Guest and new profile starts from these)" : L"profile",
@@ -241,7 +241,7 @@ static void LoadPadLast()
 
 static void SavePadLast()
 {
-    wchar_t Path[MAX_PATH * 2], T[2048] = L"// UTSplit: last profile per XInput pad slot (UE4 has no pad GUIDs)\r\n";
+    wchar_t Path[MAX_PATH * 2], T[2048] = L"// UT4-splitscreen: last profile per XInput pad slot (UE4 has no pad GUIDs)\r\n";
     _snwprintf_s(Path, _countof(Path), _TRUNCATE, L"%s\\_padlast.txt", gDir);
     for (int p = 0; p < 8; ++p)
         if (gPadLast[p][0])
@@ -294,7 +294,7 @@ void Profiles_Init()
     for (int s = 0; s <= UTS_MAX_SLOTS; ++s) { gSlotP[s] = FSlotProf{}; gSlotP[s].Index = -1; }
     PWSTR Docs = nullptr;
     if (FAILED(SHGetKnownFolderPath(FOLDERID_Documents, 0, nullptr, &Docs))) { UTSplit_Log(L"profiles: no Documents folder; store off"); return; }
-    _snwprintf_s(gDir, _countof(gDir), _TRUNCATE, L"%s\\UnrealTournament\\Saved\\UTSplit\\profiles", Docs);
+    _snwprintf_s(gDir, _countof(gDir), _TRUNCATE, L"%s\\UnrealTournament\\Saved\\UT4-splitscreen\\profiles", Docs);
     CoTaskMemFree(Docs);
     int R = SHCreateDirectoryExW(nullptr, gDir, nullptr);
     if (R != ERROR_SUCCESS && R != ERROR_ALREADY_EXISTS && R != ERROR_FILE_EXISTS) { UTSplit_Log(L"profiles: cannot create %s (%d)", gDir, R); return; }

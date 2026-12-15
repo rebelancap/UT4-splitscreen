@@ -205,7 +205,7 @@ static FNameFix  gNameFix[8];
 static bool      gInNameFix = false;
 
 // ---------------------------------------------------------------------------
-// Logging: own file + engine log (LogUTSplit)
+// Logging: own file Saved\Logs\UT4-splitscreen.log + engine log (LogUT4Splitscreen)
 // ---------------------------------------------------------------------------
 static void Log(const wchar_t* Fmt, ...)
 {
@@ -231,7 +231,7 @@ static void Log(const wchar_t* Fmt, ...)
 static void OpenOwnLog()
 {
     // M3: -utsplit_logname=<file name> (not -utsplit_log=: the engine would read its LOG= too) (two instances on one box, e.g. a LAN test: each needs its own log)
-    wchar_t Name[64] = L"UTSplit.log";
+    wchar_t Name[64] = L"UT4-splitscreen.log";   // 0.0.0.21: public name (was UTSplit.log)
     if (const wchar_t* P = wcsstr(GetCommandLineW(), L"-utsplit_logname="))
     {
         size_t n = 0;
@@ -246,6 +246,80 @@ static void OpenOwnLog()
         _snwprintf_s(Path, _countof(Path), _TRUNCATE, L"%s\\UnrealTournament\\Saved\\Logs\\%s", Docs, Name);
         CoTaskMemFree(Docs);
         gLogFile = _wfsopen(Path, L"w, ccs=UTF-8", _SH_DENYWR);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 0.0.0.21: per-user data moved from Saved\UTSplit to Saved\UT4-splitscreen (public name). Once, on startup: if the new
+// dir is missing and the old one exists, copy the old tree (recursively) to "<new>.migrating" and rename it into place,
+// so a failed copy leaves no half dir and is retried next launch. The old dir is never deleted.
+// ---------------------------------------------------------------------------
+static bool CopyTree(const wchar_t* From, const wchar_t* To, int& Files)
+{
+    if (!CreateDirectoryW(To, nullptr) && GetLastError() != ERROR_ALREADY_EXISTS) return false;
+    wchar_t Pat[MAX_PATH * 2];
+    _snwprintf_s(Pat, _countof(Pat), _TRUNCATE, L"%s\\*", From);
+    WIN32_FIND_DATAW Fd;
+    HANDLE H = FindFirstFileW(Pat, &Fd);
+    if (H == INVALID_HANDLE_VALUE) return GetLastError() == ERROR_FILE_NOT_FOUND;
+    bool Ok = true;
+    do
+    {
+        if (!wcscmp(Fd.cFileName, L".") || !wcscmp(Fd.cFileName, L"..")) continue;
+        wchar_t S[MAX_PATH * 2], D[MAX_PATH * 2];
+        _snwprintf_s(S, _countof(S), _TRUNCATE, L"%s\\%s", From, Fd.cFileName);
+        _snwprintf_s(D, _countof(D), _TRUNCATE, L"%s\\%s", To, Fd.cFileName);
+        if (Fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) continue;
+        if (Fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) Ok = CopyTree(S, D, Files) && Ok;
+        else if (CopyFileW(S, D, FALSE)) ++Files;
+        else Ok = false;
+    } while (FindNextFileW(H, &Fd));
+    FindClose(H);
+    return Ok;
+}
+
+static bool DeleteTree(const wchar_t* Dir)
+{
+    wchar_t Pat[MAX_PATH * 2];
+    _snwprintf_s(Pat, _countof(Pat), _TRUNCATE, L"%s\\*", Dir);
+    WIN32_FIND_DATAW Fd;
+    HANDLE H = FindFirstFileW(Pat, &Fd);
+    if (H != INVALID_HANDLE_VALUE)
+    {
+        do
+        {
+            if (!wcscmp(Fd.cFileName, L".") || !wcscmp(Fd.cFileName, L"..")) continue;
+            wchar_t P[MAX_PATH * 2];
+            _snwprintf_s(P, _countof(P), _TRUNCATE, L"%s\\%s", Dir, Fd.cFileName);
+            if ((Fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && !(Fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)) DeleteTree(P);
+            else { SetFileAttributesW(P, FILE_ATTRIBUTE_NORMAL); DeleteFileW(P); }
+        } while (FindNextFileW(H, &Fd));
+        FindClose(H);
+    }
+    return RemoveDirectoryW(Dir) != 0;
+}
+
+static void MigrateSavedDir()
+{
+    PWSTR Docs = nullptr;
+    if (FAILED(SHGetKnownFolderPath(FOLDERID_Documents, 0, nullptr, &Docs))) return;
+    wchar_t Old[MAX_PATH * 2], New[MAX_PATH * 2], Tmp[MAX_PATH * 2];
+    _snwprintf_s(Old, _countof(Old), _TRUNCATE, L"%s\\UnrealTournament\\Saved\\UTSplit", Docs);
+    _snwprintf_s(New, _countof(New), _TRUNCATE, L"%s\\UnrealTournament\\Saved\\UT4-splitscreen", Docs);
+    _snwprintf_s(Tmp, _countof(Tmp), _TRUNCATE, L"%s.migrating", New);
+    CoTaskMemFree(Docs);
+    const DWORD NA = GetFileAttributesW(New), OA = GetFileAttributesW(Old);
+    if (NA != INVALID_FILE_ATTRIBUTES) return;   // already there (migrated or fresh): nothing to do
+    if (OA == INVALID_FILE_ATTRIBUTES || !(OA & FILE_ATTRIBUTE_DIRECTORY)) return;   // no old data: a fresh install
+    if (GetFileAttributesW(Tmp) != INVALID_FILE_ATTRIBUTES) DeleteTree(Tmp);   // a half copy from an interrupted launch
+    int Files = 0;
+    if (CopyTree(Old, Tmp, Files) && MoveFileW(Tmp, New))
+        Log(L"migrated Saved\\UTSplit -> Saved\\UT4-splitscreen (%d files; the old dir is kept)", Files);
+    else
+    {
+        Log(L"migration Saved\\UTSplit -> Saved\\UT4-splitscreen FAILED (error %lu after %d files); starting from defaults, "
+            L"retried next launch", GetLastError(), Files);
+        DeleteTree(Tmp);
     }
 }
 
@@ -980,9 +1054,10 @@ public:
         Resolve(pFree, gCore, "?Free@FMemory@@SAXPEAX@Z");
         if (pFNameCtor)
         {
-            pFNameCtor(&gLogCategory, L"LogUTSplit", 1 /*FNAME_Add*/);
+            pFNameCtor(&gLogCategory, L"LogUT4Splitscreen", 1 /*FNAME_Add*/);
             gLogCategoryOk = true;
         }
+        MigrateSavedDir();   // 0.0.0.21: before anything reads Saved\UT4-splitscreen (settings, profiles, matchopts)
 
         const wchar_t* CmdLine = GetCommandLineW();
         // M3: enabled by default (installed = join by hold A, as -utsplit=1). -utsplit=0 turns it off for a run, "Splitscreen:
@@ -995,11 +1070,11 @@ public:
         gDelayTicks = ParseIntParam(CmdLine, L"-utsplit_delay", 120);
         ParseStrParam(CmdLine, L"-utsplit_map", gMapUrl, _countof(gMapUrl));
         if (!_wcsicmp(gMapUrl, L"last") && !MatchOpts_LastUrl(gMapUrl, _countof(gMapUrl)))
-            gMapUrl[0] = 0;   // M2: the last match options (Saved\UTSplit\matchopts.txt); none saved = stay in the menu
+            gMapUrl[0] = 0;   // M2: the last match options (Saved\UT4-splitscreen\matchopts.txt); none saved = stay in the menu
         gAutoStart = ParseIntParam(CmdLine, L"-utsplit_start", -1);
         wchar_t P1[16];
         ParseStrParam(CmdLine, L"-utsplit_p1", P1, _countof(P1));
-        if (gWantPlayers >= 1) Settings_Init(CmdLine);   // M2: Saved\UTSplit\settings.txt (switches override it)
+        if (gWantPlayers >= 1) Settings_Init(CmdLine);   // M2: Saved\UT4-splitscreen\settings.txt (switches override it)
         if (gWantPlayers >= 1 && !Explicit && !Settings_Enabled())
         {
             gWantPlayers = 0;   // M3: "Splitscreen: Disabled" (settings.txt); inert like an uninstalled plugin
@@ -1046,7 +1121,7 @@ public:
                 wcsncpy_s(gMenuCmds[gNumMenuCmds++], T, _TRUNCATE);
         }
 
-        Log(L"==== UTSplit %s (build %S %S) loaded; Core=%p Engine=%p UT=%p; utsplit=%d shot=%d delay=%d start=%d map=\"%s\" ====",
+        Log(L"==== UT4-splitscreen %s (build %S %S) loaded; Core=%p Engine=%p UT=%p; utsplit=%d shot=%d delay=%d start=%d map=\"%s\" ====",
             UTSPLIT_VERSION_W, __DATE__, __TIME__, gCore, gEngine, gUT, gWantPlayers, gShot, gDelayTicks, gAutoStart, gMapUrl);
         Log(L"splitscreen %s: %s", gWantPlayers >= 1 ? L"ON (join by the join button on a free pad)" : L"OFF (hooks pass through)", gEnableSource);
         Log(L"options: p1=%s (padOffset=%d) names=[%s|%s|%s] cmds=%d \"%s\" (delay %d s, gap %d s)",
@@ -1089,7 +1164,7 @@ public:
         Ok &= Resolve(pServerRestartPlayer, gUT, "?ServerRestartPlayer_Implementation@AUTPlayerController@@UEAAXXZ");
         if (!Ok)
         {
-            Log(L"UTSplit disabled: missing exports");
+            Log(L"UT4-splitscreen disabled: missing exports");
             return;
         }
 
@@ -1135,7 +1210,7 @@ public:
             funchook_destroy(gHooks);
             gHooks = nullptr;
         }
-        Log(L"UTSplit shutdown");
+        Log(L"UT4-splitscreen shutdown");
         if (gLogFile) { fclose(gLogFile); gLogFile = nullptr; }
     }
 
