@@ -53,7 +53,7 @@ static FWatch gWatch[UTS_MAX_SLOTS + 1];   // UT side: the LP/PC we last applied
 // 0.0.0.21 HUD and character rows (DESIGN.md §3.4; work/rea-m9-hud.md). Index 0 of every list = "UT's" (that player's UT
 // profile value is left alone); the profile file stores names / values and only when not UT's.
 // ---------------------------------------------------------------------------
-static const wchar_t* const kHand[] = { L"UT's", L"Right", L"Left", L"Centre", L"Hidden" };
+static const wchar_t* const kHand[] = { L"UT's", L"Right", L"Left (no effect in UT)", L"Centre", L"Hidden" };   // Left: AUTWeapon::UpdateViewBob overrides it (run10)
 static const wchar_t* const kHandKey[] = { L"", L"right", L"left", L"center", L"hidden" };   // EWeaponHand order (UTATypes.h)
 static const wchar_t* const kHudScale[] = { L"UT's", L"50%", L"60%", L"70%", L"80%", L"90%", L"100%", L"110%", L"120%", L"130%",
                                             L"140%", L"150%" };   // i -> 40 + 10 i
@@ -126,7 +126,7 @@ static void InitHudTables()
     for (int i = 0; i < NUM_COLORS; ++i) kColorNames[i] = kColors[i].Label;
     kCharNames[0] = L"UT's";
     for (int i = 0; i < NUM_CHARS; ++i) kCharNames[i + 1] = kChars[i].Label;
-    gHudRows[gNumHudRows++] = { L"Weapon hand", L"Which side your gun is on; Hidden = no gun in view.", kHand, 5, offsetof(FUTSProfile, WeaponHand) };
+    gHudRows[gNumHudRows++] = { L"Weapon hand", L"Right / Centre / Hidden (no gun in view); UT ignores Left.", kHand, 5, offsetof(FUTSProfile, WeaponHand) };
     gHudRows[gNumHudRows++] = { L"HUD size", L"Size of the HUD in your view.", kHudScale, 12, offsetof(FUTSProfile, HudScale) };
     gHudRows[gNumHudRows++] = { L"HUD opacity", L"How solid the HUD is drawn.", kHudOpac, 11, offsetof(FUTSProfile, HudOpacity) };
     gHudRows[gNumHudRows++] = { L"Crosshair", L"One crosshair for every weapon, or UT's per-weapon ones.", kCrossNames, NUM_CROSS + 1,

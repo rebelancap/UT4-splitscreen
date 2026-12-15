@@ -3,6 +3,7 @@
 Local splitscreen for Unreal Tournament 4: https://github.com/rebelancap/UT4-splitscreen
 
 ## 0.0.0.21
+- Weapon hand "Left" is labelled "(no effect in UT)": UT's weapon code re-centres a left-handed gun every frame; Right / Centre / Hidden work.
 - **New name: UT4-splitscreen** (was UTSplit). The plugin folder is now `UnrealTournament\Plugins\UT4-splitscreen\` (`UT4-splitscreen.uplugin`, `UE4-UT4-splitscreen-Win64-Shipping.dll`); the setup exe and `install.ps1` remove the old `Plugins\UTSplit\` folder (two copies would both load).
 - Settings and profiles move to `Saved\UT4-splitscreen\`: on the first launch the old `Saved\UTSplit\` is copied there once (log: "migrated Saved\UTSplit -> Saved\UT4-splitscreen"); the old folder is kept. The log is now `Saved\Logs\UT4-splitscreen.log` (engine log category `LogUT4Splitscreen`).
 - Release files: `UT4-splitscreen-<version>-setup.exe`, `-windows-x86_64.zip` (folder `UT4-splitscreen\`), `-SHA256.txt`. Console commands (`utsplit.*`) and test switches (`-utsplit_*`) keep their names.
