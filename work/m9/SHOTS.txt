@@ -1,0 +1,54 @@
+m9 (round 9a, 0.0.0.21): rename to UT4-splitscreen. Evidence (logs / pngs local, gitignored; setup-test.txt committed).
+All runs: nothing else running (tasklist / launch.ps1 other-game check; waited ~2.5 min for Austin's HITMAN3 before run3),
+-nosound -playoffline -utsplit_realpads=0; the windowed run off screen (-WinX=-3000) via task utsplit-m9 (deleted).
+Austin's Saved\UTSplit + Config + user_profile_2.local backed up first (austin-saved-backup/, 23 files) and restored after
+(all 23 hashes match; Saved\UT4-splitscreen, absent before, deleted so his own first launch does the migration).
+
+(a) Module name with a hyphen loads (UE 4.15 module manager takes "UT4-splitscreen" -> UE4-UT4-splitscreen-Win64-Shipping.dll)
+  run0-nullrhi (-nullrhi -unattended, build of the 6492785 tree):
+    [t0] migrated Saved\UTSplit -> Saved\UT4-splitscreen (5 files; the old dir is kept)
+    [t0] settings: loaded ...\Saved\UT4-splitscreen\settings.txt (settings_version 2)
+    [t0] ==== UT4-splitscreen 0.0.0.21 (build Dec 14 2026 17:23:31) loaded; ... utsplit=1 ...
+    [t0] hooks: prepare Tick=0 Exec=0 GetNickname=0 ValidatePlayerName=0 SetPlayerName=0 install=0 (ok)
+    UnrealTournament.log: LogUT4Splitscreen:Display: ==== UT4-splitscreen 0.0.0.21 ... ; no Fatal
+  run2-nullrhi (second launch, new dir present): no "migrated Saved" line; settings loaded from Saved\UT4-splitscreen.
+  run3-nullrhi-head (installed = af12cbe, final DLL sha256 77ddf3f5...):
+    ==== UT4-splitscreen 0.0.0.21 (build Dec 14 2026 17:30:01) loaded ... ; hooks: prepare ... install=0 (ok);
+    new dir present -> no migration line.
+  DLL version resource: ProductName "UT4-splitscreen", FileDescription "UT4-splitscreen - local splitscreen plugin for
+  Unreal Tournament 4", InternalName "UT4-splitscreen", OriginalFilename "UE4-UT4-splitscreen-Win64-Shipping.dll", 0.0.0.21.
+
+(b) run1 (windowed, off screen; Saved\UT4-splitscreen deleted before so the run migrates; 101 s, stopped by us):
+    [17:27:09.806] migrated Saved\UTSplit -> Saved\UT4-splitscreen (5 files; the old dir is kept)
+    settings: loaded ...\Saved\UT4-splitscreen\settings.txt (settings_version 2)
+    profiles: player 1 Guest settings from ...\Saved\UT4-splitscreen\profiles\_p1guest.txt
+    profiles: player 1 plays as Guest ("Player 1")      (Austin has no _padlast.txt: "no player 1 choice saved yet")
+    profiles: store ...\Saved\UT4-splitscreen\profiles: 0 profile(s)
+    matchopts: ready (... dir ...\Saved\UT4-splitscreen ...)
+    slot 2 Start -> "Player 1: controller 3"; A -> overlay "Quick match (random map)" -> DM-Relic-v06
+    match state: WaitingToStart -> PlayerIntro -> CountdownToBegin -> InProgress (auto-start, no keyboard)
+    players: P1 ... profile=Player 1; P1 pad assigned (slot 2)
+    P1 walks (synthetic xaxis slot 2 LY 1): aim: P1 pawn at -1650,-900,160 -> -964,288,160 -> -540,1541,160
+    shot01 main-menu Splitscreen page, shot02 in match, shot03 after the walk ("Player 1 +" on the scoreboard = his
+    Guest aim assist Low). No Fatal in UnrealTournament.log.
+    Old Saved\UTSplit after the run: all 5 file hashes = backup (never written). New dir: settings / profiles equal to the
+    old files; matchopts.txt rewritten by the Quick match (in the new dir only).
+
+(c) scripts\install.ps1 (first install of the rename):
+    Removed the old plugin folder ...\Plugins\UTSplit (renamed to UT4-splitscreen)
+    Installed to ...\Plugins\UT4-splitscreen
+  Plugins now: CorsairRGB MonkeyPatch NotForLicensees Online RazerChroma SampleGameMode UT4-splitscreen UT4UU WebMRecord.
+
+(d) scripts\package.ps1 -Rebuild (af12cbe):
+    bfe101c7ab7040acb022b0b7908024d8f043b4b31dd1e288732c2e484d9bfab0  UT4-splitscreen-0.0.0.21-setup.exe
+    0166f1aad3d6824f1888e3d23be3692875e975d4f55704971087682dca11c3ea  UT4-splitscreen-0.0.0.21-windows-x86_64.zip
+    zip: UT4-splitscreen/UT4-splitscreen.uplugin, UT4-splitscreen/BUILD-INFO.txt,
+         UT4-splitscreen/Binaries/Win64/UE4-UT4-splitscreen-Win64-Shipping.dll, README.txt
+    setup exe: ProductName UT4-splitscreen, OriginalFilename UT4-splitscreen-setup.exe
+
+(e) setup-test.txt: UT4-splitscreen-0.0.0.21-setup.exe /quiet /dir=<scratch fake tree with Plugins\UTSplit\x.txt and
+    Plugins\UT4UU\keep.txt>: exit 0, Plugins\UT4-splitscreen\ (3 files = build hashes + INSTALL-LOG.txt with "old plugin
+    folder ...\UTSplit ... removed"), Plugins\UTSplit gone, UT4UU kept; update exit 0; /uninstall exit 0 removes it;
+    /uninstall with only an old Plugins\UTSplit removes that; the real Plugins dir hashes unchanged by setup.exe.
+
+Not verified: setup dialogs (Update/Remove task dialog with an old UTSplit install, messages; session 0), the elevated path.

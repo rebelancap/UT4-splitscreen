@@ -1,0 +1,30 @@
+## fake tree before
+./UnrealTournament/Binaries/Win64/UE4-UnrealTournament-Win64-Shipping.dll
+./UnrealTournament/Plugins/UT4UU/keep.txt
+./UnrealTournament/Plugins/UTSplit/x.txt
+## /quiet /dir= install exit 0
+./UnrealTournament/Binaries/Win64/UE4-UnrealTournament-Win64-Shipping.dll
+./UnrealTournament/Plugins/UT4-splitscreen/BUILD-INFO.txt
+./UnrealTournament/Plugins/UT4-splitscreen/Binaries/Win64/UE4-UT4-splitscreen-Win64-Shipping.dll
+./UnrealTournament/Plugins/UT4-splitscreen/INSTALL-LOG.txt
+./UnrealTournament/Plugins/UT4-splitscreen/UT4-splitscreen.uplugin
+./UnrealTournament/Plugins/UT4UU/keep.txt
+## INSTALL-LOG.txt
+UT4-splitscreen 0.0.0.21 installed 2026-12-14 17:30:30 by UT4-splitscreen setup
+to <fake>\UnrealTournament\Plugins\UT4-splitscreen
+files written (sha256, bytes, path):
+  a7df0590600eb7898aa3b071469f66dbb6c4089bbec046ce962d8851df87ae02  600  UT4-splitscreen.uplugin
+  b2c1b3391f0da959182576340f206cc7f36684d510bdb71532aa2b9694a55c21  200  BUILD-INFO.txt
+  77ddf3f5efd57faeb7ae384e56e6b4b182f3d8a27373dcbc8fc41b8321eaa51b  700416  Binaries\Win64\UE4-UT4-splitscreen-Win64-Shipping.dll
+Remove: run the UT4-splitscreen setup again (Remove) or with /uninstall, or delete this UT4-splitscreen folder.
+old plugin folder <fake>\UnrealTournament\Plugins\UTSplit (UTSplit, the name before 0.0.0.21) removed
+## hashes installed vs build
+equal
+## update exit 0
+## /uninstall exit 0
+./UnrealTournament/Binaries/Win64/UE4-UnrealTournament-Win64-Shipping.dll
+./UnrealTournament/Plugins/UT4UU/keep.txt
+## /uninstall with only the old Plugins\UTSplit exit 0
+./UnrealTournament/Binaries/Win64/UE4-UnrealTournament-Win64-Shipping.dll
+./UnrealTournament/Plugins/UT4UU/keep.txt
+## real Plugins dir unchanged by setup.exe (all files hashed)
