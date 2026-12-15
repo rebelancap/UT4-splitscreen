@@ -10,6 +10,8 @@ Local splitscreen for Unreal Tournament 4: https://github.com/rebelancap/UT4-spl
 - **Thin borders between the views** (top/bottom, side by side, three and four players, following the actual layout). New Splitscreen settings row "View borders: Off / Thin / Thick" (default Thin).
 - **F1 at UT's main menu opens the Splitscreen page** (F1 again closes it), so it works without a pad; arrows, Enter and Esc drive the page. The main-menu hint says "or press F1" while no pad is connected.
 - Test drivers: `utsplit.xdisconnect <slot> [ms]` (a pad reads as unplugged), `utsplit.slatevk <vk> <0|1>` (a key through Slate, F1 = 112).
+- **Per-player HUD and character:** the Profile page (pause menu > Profile) now has Weapon hand (Right / Left / Centre / Hidden), HUD size (50-150%), HUD opacity, Crosshair (one crosshair for every weapon, from UT's 22 stock ones), Crosshair size and colour, and Character (UT's 24 stock models). "UT's" on a row = whatever UT's own profile has. Players 2-4 finally get their own; Player 1 too on Guest or a profile (UT's own saved profile is never changed). The same rows are on Guest defaults (Splitscreen settings > Guest defaults) for new Guests and profiles. Saved in the profile file.
+- **Rename...** on the Profile page (named profiles): the on-screen keyboard starts with the name; the file, the pad memory and the name in game follow. A name another profile has becomes "Name 2".
 
 ## 0.0.0.20
 - **Aim assist level on the name:** Low shows "Player 1 +", Standard shows "Player 1 ++" (UT names cannot be coloured like Quake3e's). The corner mark (Player 1 on "UT's own") is a yellow "+" for Low and a green "++" for Standard.

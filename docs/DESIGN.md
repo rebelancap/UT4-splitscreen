@@ -385,10 +385,33 @@ an empty stub, so names go through GetNickname + the SetPlayerName hook.
 | fov (80..130, def 90? UT default 100) | `PlayerFOV`; UT's `FOV` exec on the PC | per player; default follows UT (100) |
 | invert look | `bInvertMouse` applies to mouse only — gamepad invert = `AxisProperties.bInvert` on `Gamepad_RightY` via `UPlayerInput::SetAxisProperties` (UT does this in `SetGamepadSensitivityRight`) | per PC |
 | look speed H/V, curve, boost, deadzones, smoothing, zoom sens | **ours**, in the InputAxis hook (§9); UT only has one `Sensitivity`/`DeadZone 0.25`/`Exponent` per axis | per player |
-| auto weapon switch, weapon priorities, crosshairs | `bAutoWeaponSwitch`, weapon customization (UT fields) — exposed as rows later (M2+) | per player |
-| character / hat / eyewear / taunts | `CharacterPath`, `HatPath`, `EyewearPath`, `TauntPath`, `Taunt2Path`; applied with exported `AUTPlayerState::ServerSetCharacter(FString)`, `ServerReceiveHatClass`, `ServerReceiveEyewearClass`, `ServerReceiveTauntClass`, `ServerReceiveTaunt2Class` (all exported, `QEAA`/`UEAA` on the PlayerState) | per player |
+| auto weapon switch | `bAutoWeaponSwitch` (P1: save-guarded, §3.6) | per player |
+| weapon hand (0.0.0.21) `weapon_hand "right\|left\|center\|hidden"` | `UUTProfileSettings::WeaponHand` (EWeaponHand uint8); then exported `AUTPlayerController::SetWeaponHand(EWeaponHand)` (only re-places the held weapon; `GetWeaponHand` reads the profile) | per player (profile object) |
+| HUD size `hud_scale "50..150"` | `HUDWidgetScaleOverride` (float; UT's menu 25..150 %) | per player: `AUTHUD::VerifyProfileSettings` re-reads the owner LP's profile every DrawHUD |
+| HUD opacity `hud_opacity "10..100"` | `HUDWidgetOpacity` (float 0..1) | as above |
+| crosshair `crosshair "<tag>"`, `crosshair_scale "0.5..2.0"`, `crosshair_color "<name>"` | `bCustomWeaponCrosshairs` = `bSingleCustomWeaponCrosshair` = 1 and `SingleCustomWeaponCrosshair.{CrosshairTag, CrosshairScaleOverride, CrosshairColorOverride}` (FWeaponCustomizationInfo offsets via its exported `StaticStruct()`); UT's `GetWeaponCustomization` then gives every weapon that crosshair. Tags: the stock `BP_Crosshair_*` CrosshairTag values (CrossDot, CrossDefault, CrossCross1-6, CrossCircle1-5, CrossBracket1-5, CrossTriad1-3, CrossPointer) | per player |
+| character `character "<class path>"` | exported `AUTPlayerState::ServerSetCharacter(const FString&)` on the player's PlayerState, each new PlayerState; the 24 stock `AUTCharacterContent` class paths (`work/rea-m9-hud.md`). P2..P4: never `UUTLocalPlayer::SetCharacterPath` (it writes the shared DefaultURL option) | per player (PlayerState) |
+| hat / eyewear / taunts | `HatPath`, `EyewearPath`, `TauntPath`; `ServerReceiveHatClass` etc. — not built | — |
 | bindings | `GameActions` (`FKeyConfigurationInfo`, `FindGameAction` exported) — M2 §5.3 | per PC |
 | handicap, model (Q3) | no UT equivalent | dropped |
+
+**0.0.0.21 rows and keys.** Profile page (after Auto weapon switch; hidden for P1 on UT's own) and Guest defaults page:
+Weapon hand, HUD size, HUD opacity, Crosshair, Crosshair size, Crosshair colour (both greyed until a crosshair is picked),
+Character. Every list starts with "UT's" = the key is absent from the file and the player keeps the value UT's profile
+object has (P2..P4: the duplicate of P1's, with P1's UT-own values under any P1 override). Profiles from 0.0.0.20 (no keys)
+load as UT's. Apply = `ApplyFields` -> `ApplyHud`: per slot the object, UT's value under each of ours ("base") and ours; a
+field back on "UT's" gets its base back; a value that is neither (UT's Esc menu) becomes the new base. P1: the
+`SaveProfileSettings` / `SaveLocalProfileSettings` guards put the bases in around every save (`HudSwap`), back to UT's own
+restores them, and the 1 s check re-applies. Character: `CharTick` each watch tick pushes ours onto every new
+PlayerState (travel, join), or UT's own path (P1's profile `CharacterPath`) when the row goes back to "UT's". Log lines:
+`profiles: P<n> HUD (<why>): hand ..., HUD size ..., opacity ..., crosshair <tag> size <n%> colour <c>; <k> field(s) written`
+and `profiles: P<n> character (ours|UT's own): ServerSetCharacter("<path>") on PlayerState ...`.
+
+**Rename (0.0.0.21):** Profile page "Rename..." (named only) -> keyboard "Rename profile" prefilled; `Profiles_Rename`
+cleans the name like a new profile, keeps the key if only the case changed, a clash with another profile becomes
+"Name 2" / "Name 3" (names cannot contain brackets), refuses a profile another slot plays as; writes `<newkey>.txt` then
+deletes the old file, rewrites matching `pad` lines and the `p1` line of `_padlast.txt`, and re-applies the name in game
+(`ApplyFields(..., Name = true, "rename")`). Picker order updates at the next launch.
 
 ### 3.5 Names
 `CreateLocalPlayer` has no name parameter in 4.15; the login URL comes from

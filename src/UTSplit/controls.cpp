@@ -425,6 +425,21 @@ void BuildControls(int Slot, bool Guest, FUTSExtPage& O)
     R->SliderVal = &D->Fov; R->Min = 80.f; R->Max = 120.f; R->Step = 5.f; R->Fmt = L"%.0f";
     R = &UTSplit_ExtAdd(O, UTS_EXT_CHOICE, CA_Field, L"Auto weapon switch", L"Switch to a better weapon when you pick it up.");
     R->Choices = kOffOn; R->NumChoices = 2; R->ChoiceVal = &D->AutoSwitch;
+    if (Guest)   // 0.0.0.21: HUD / crosshair / hand / character for new Guests and profiles (players: their Profile page)
+    {
+        const FUTSHudRow* HR = nullptr;
+        int NH = Profiles_HudRows(&HR);
+        for (int h = 0; h < NH; ++h)
+        {
+            if (Profiles_HudRowNeedsCrosshair(HR[h]) && D->Crosshair <= 0)
+            {
+                UTSplit_ExtAdd(O, UTS_EXT_DISABLED, 0, HR[h].Label, nullptr, L"pick a crosshair first");
+                continue;
+            }
+            R = &UTSplit_ExtAdd(O, UTS_EXT_CHOICE, CA_Field, HR[h].Label, HR[h].Help);
+            R->Choices = HR[h].Choices; R->NumChoices = HR[h].NumChoices; R->ChoiceVal = Profiles_HudField(D, HR[h]);
+        }
+    }
     UTSplit_ExtAdd(O, UTS_EXT_SUBMENU, CA_Buttons, L"Button bindings", L"Which pad button does what.");
     UTSplit_ExtAdd(O, UTS_EXT_ACTION, CA_ResetCtl, L"Reset player settings to defaults", L"Look, aim, deadzones, crouch, field of view, auto switch.");
 }
