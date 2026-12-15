@@ -1,3 +1,7 @@
+## 0.0.0.21
+- **Per-player HUD and character:** the Profile page (pause menu > Profile) now has Weapon hand (Right / Left / Centre / Hidden), HUD size (50-150%), HUD opacity, Crosshair (one crosshair for every weapon, from UT's 22 stock ones), Crosshair size and colour, and Character (UT's 24 stock models). "UT's" on a row = whatever UT's own profile has. Players 2-4 finally get their own; Player 1 too on Guest or a profile (UT's own saved profile is never changed). The same rows are on Guest defaults (Splitscreen settings > Guest defaults) for new Guests and profiles. Saved in the profile file.
+- **Rename...** on the Profile page (named profiles): the on-screen keyboard starts with the name; the file, the pad memory and the name in game follow. A name another profile has becomes "Name 2".
+
 ## 0.0.0.20
 - **Aim assist level on the name:** Low shows "Player 1 +", Standard shows "Player 1 ++" (UT names cannot be coloured like Quake3e's). The corner mark (Player 1 on "UT's own") is a yellow "+" for Low and a green "++" for Standard.
 - **More match options apply at once** instead of "when you leave": Bot skill (every bot in the match changes level right away), Force respawn, Respawn wait, Start with armor (from the next spawn), and in team games Balance teams and Team damage. Map, game type, instagib, weapons, game speed, big head and power-ups still restart the match.
