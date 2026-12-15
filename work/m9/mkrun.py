@@ -74,8 +74,9 @@ if run == "run8":      # P2 (profile Ann) HUD rows + character, map change keeps
     extra = "-utsplit_start=1"
 if run == "run9":      # rename (plain, then onto an existing name), P1 Guest HUD rows + p1save, Guest defaults crosshair + new Guest
     M += K("Start") + K("A")
-    C += ["utsplit.players"] + jx(1, P2("Down"))                                          # P2 = Ann
-    C += P2("Start") + P2("Down", 2) + P2("A") + P2("Down") + P2("A") + ["utsplit.shot"]   # 01 keyboard prefilled "Ann"
+    C += ["utsplit.players"] + jx(1, P2("Down"))                                          # P2 = Ann (run8's HUD rows saved in ann.txt)
+    C += ["utsplit.xkey 1 A 2", "utsplit.xkey 2 A 2", "utsplit.shot"]                     # 01 P2's HUD (Ann) vs P1's (UT's)
+    C += P2("Start") + P2("Down", 2) + P2("A") + P2("Down") + P2("A") + ["utsplit.shot"]   # 02 keyboard prefilled "Ann"
     C += P2("Down") + P2("Right", 7) + P2("A") + P2("Left", 5) + P2("A") + P2("Start") + ["utsplit.shot"]   # 02 "Annie"
     C += P2("Start", 2) + ["utsplit.xkey 2 Back 1", "utsplit.shot", "utsplit.xkey 2 Back 0"]   # 03 scoreboard
     C += P2("Start") + P2("Down", 2) + P2("A") + P2("Down") + P2("A") + P2("Down", 3) + P2("Right") + P2("A") + P2("Start") + ["utsplit.shot"]   # 04 "Anniex 2"
@@ -86,6 +87,27 @@ if run == "run9":      # rename (plain, then onto an existing name), P1 Guest HU
     C += jx(3) + ["utsplit.players", "utsplit.shot"]                                       # 08 new Guest P3 has it
     extra = "-utsplit_start=1"
 if run.endswith("b") and run.startswith("run6"): C = [c + " showui" if c == "utsplit.shot" else c for c in C]
+P3 = lambda k, n=1: X(3, k, n)
+if run == "run10":     # run9's misses: HUD shot of P2 = Ann, rename onto an existing name, Guest defaults crosshair + new Guest, UT's own page
+    M += K("Start") + K("A")
+    C += ["utsplit.players"] + jx(3, P3("Down"))                                          # P2 = Ann on pad 3 (pad 3 has no memory)
+    C += ["utsplit.xkey 3 A 2", "utsplit.xkey 2 A 2", "utsplit.shot"]                     # 01 P2's HUD (Ann: left hand, HUD 120%, Cross 1 green) vs P1
+    C += jx(1) + ["utsplit.players"]                                                       # P3 = Anniexie (pad 1 memory)
+    C += P2("Start") + P2("Down", 2) + P2("A") + P2("Down") + P2("A") + P2("X", 5) + ["utsplit.shot"] + P2("Start")   # 02 "Ann" typed; done
+    C += ["utsplit.players", "utsplit.shot"] + P2("Start") + ["utsplit.xkey 2 Back 1", "utsplit.shot", "utsplit.xkey 2 Back 0"]   # 03, 04 scoreboard
+    C += K("Start") + K("Down", 3) + K("A") + K("Down", 14) + K("A") + K("Up", 4) + K("Right", 2) + ["utsplit.shot"] + K("B", 3)   # 05 Guest defaults
+    C += jx(0) + ["utsplit.players", "utsplit.shot"]                                       # 06 new Guest P4
+    C += K("Start") + K("Down", 2) + K("A") + K("A") + K("Up", 2) + K("A") + ["utsplit.shot"] + K("B", 3)   # 07 P1 UT's own: no Rename row
+    extra = "-utsplit_start=1"
+def sjoin(p):   # m8 join(): Slate pad p: touch (hint), hold A 3 s (picker), A again (preselected = the pad's last profile)
+    return ["utsplit.slateaxis %d LX 0.8" % p, "utsplit.slateaxis %d LX 0" % p, "utsplit.slatekey %d A 1" % p, "utsplit.slatekey %d A 0" % p,
+            "utsplit.slatekey %d A 1" % p, "utsplit.slatekey %d A 0" % p, "utsplit.players"]
+if run == "run11":     # regression: auto-start, aim marker ++, Bot skill Mixed, P2 join via Slate (Ann, weapon hand Hidden), 3+ min
+    M += K("Start") + K("A")
+    C += ["utsplit.players", "utsplit.aimset 1 aim_assist 2", "utsplit.players", "utsplit.mo set skill mixed", "utsplit.mo bots"]
+    C += sjoin(3) + ["utsplit.slatekey 3 A 1", "utsplit.slatekey 3 A 0", "utsplit.xkey 2 A 2", "utsplit.shot"]   # 01 P2 Ann (hand Hidden), P1 "++"
+    C += W(40) + ["utsplit.mo bots", "utsplit.players", "utsplit.shot"]                    # 02 after ~2 min more
+    extra = "-utsplit_start=1"
 assert all(',' not in c for c in M + C)
 exe = r"C:\Users\austi\Applications\PC\UnrealTournament4\UnrealTournament\Engine\Binaries\Win64"
 line = ("cd /d " + exe + "\r\nstart \"\" UE4-Win64-Shipping.exe UnrealTournament -epicapp=UnrealTournamentDev -epicenv=Prod "

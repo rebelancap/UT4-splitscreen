@@ -52,3 +52,88 @@ Austin's Saved\UTSplit + Config + user_profile_2.local backed up first (austin-s
     /uninstall with only an old Plugins\UTSplit removes that; the real Plugins dir hashes unchanged by setup.exe.
 
 Not verified: setup dialogs (Update/Remove task dialog with an old UTSplit install, messages; session 0), the elevated path.
+
+m9 integration (round 9, 0.0.0.21: rename + pad loss / borders / F1 + HUD / character / rename rows), runs 4-11.
+Build f584723 (= ea1f08a + review fixes 38cf1da players reclaim / 484760c CharTick / 76d3207 DrawBorders guard) for runs
+4-6; 3771750 (+ 3c73f22 borders scaled by the viewport size) for runs 6b-11. /W4 warning-free. Every launch: tasklist
+clear (waited for Austin's HITMAN3 twice and DOOM Eternal once; launch.ps1 refused run6 once while DOOM ran), task
+utsplit-m9, off screen, -nosound -playoffline -utsplit_realpads=0, killed by launch.ps1 after the last command. Synthetic
+pads: XInput slot 2 = P1. Austin's Saved\UTSplit + Config + user_profile_2.local backed up to austin-saved-backup-int/
+(23 files) first; Saved\UT4-splitscreen did not exist (run4 migrated it). No Fatal in any UnrealTournament.log.
+
+run4 (17:42-17:47, DM, P1 slot 2 Guest, P2 Guest on slot 1): pad loss
+  migrated Saved\UTSplit -> Saved\UT4-splitscreen (5 files; the old dir is kept)       (runs 4b-11: no migration line)
+  profiles: HUD fields (reflected): WeaponHand 0x134 HUDWidgetScaleOverride 0x2a4 HUDWidgetOpacity 0x288 ... CharacterPath
+    0xe0; SetWeaponHand 00007FF9B12E7B40 ServerSetCharacter 00007FF9B18AE060 (no "property ... not found")
+  xdisconnect 1 60000 -> P2 pad (XInput slot 1) reads empty: lost if still empty in 2000 ms; 2.0 s later P2 pad LOST:
+    XInput slot 1 empty for 2000 ms; waiting for a press on a free pad. shot02: P2's view "Controller disconnected: press
+    any button on a free pad".
+  xdisconnect 1 0 -> P2 pad: slot 1 -> slot 1 (reconnect); its own slot reconnected after 6985 ms
+  lost again; xaxis 3 -> hint[pad 3]: Player 2: press any button (shot03, drawn in P1's view)
+  xkey 3 B 2 -> P2 pad: slot 1 -> slot 3 (reconnect); a free pad pressed ...; ControllerId 1 now on XInput slot 3
+    (engine id 1); the B press [swallowed]; no join: line. players: ids by XInput slot 2 3 0 1, P2 pad=3.
+  xkey 3 A 2 -> input: pad 3 A pressed -> ControllerId 1, owner P2 -> engine ControllerId 1 (P2 acts; shot04).
+  Review fix 1: xdisconnect 2 (P1's pad) -> "P1 pad ... disconnected: the next pad to press Start or A becomes player 1's";
+    P2 lost on slot 3; xkey 2 B 2 on the id-0 pad -> no reclaim line, map unchanged (2 3 0 1); xkey 2 Start -> P1 reclaimed
+    slot 2; xkey 1 A -> P2 pad: slot 3 -> slot 1 (reconnect). (The tail of run4 was mis-scripted: that claiming Start
+    already opened P1's menu; redone in run4b.)
+run4b (17:47-17:50): Lost pad: Remove after 30 s
+  overlay: slot 1 "Lost pad" = Remove after 30 s; settings: Lost pad -> Remove after 30 s; players: lost pad -> remove ...
+  P2 pad LOST ... (removed after 30 s: Lost pad setting); 30.0 s later "P2: pad lost for 30000 ms (Lost pad: Remove after
+  30 s): removing", "P2 LEFT: ControllerId 1 (pad lost 30 s)" (shot03 single view).
+run5 (17:50-17:53, -utsplit_p1=kbm): ids by XInput slot 1 2 3 4, engine ids 0 1 2 3 (unchanged); P2 JOINED pad 1, P3
+  JOINED pad 3 (three players, wide bottom: shot01); P2 lost; hint[pad 2]: Player 2: press any button; xkey 2 B -> P2 pad:
+  slot 1 -> slot 2 (reconnect), ids 1 3 2 4 / engine 0 2 1 3; xkey 2 A -> ControllerId 2, owner P2 -> engine
+  ControllerId 1; P4 JOINED pad 1 (four players, shot03).
+run6 (17:56-18:00): borders logged (split type 2 side by side, 3 wide on top, 5 four; Thick 4 px, Off, Thin 2 px), BUT the
+  log said "canvas 640x360" and the shots (no showui) show no lines: BUG 1 below. run6b = the same with the fix + showui.
+run6b (18:40-18:44, -utsplit_layout2=side -utsplit_layout3=top):
+  overlay: view borders thin; split type 2, 2 cells [P1 0.00,0.00 0.50x1.00] [P2 0.50,0.00 0.50x1.00]; window 1280x720
+    (viewport size; canvas clip 640x720) / view borders drawn 2 px                          shot01 side by side
+  split type 3, 3 cells [P1 0.00,0.00 1.00x0.50] [P2 ...] [P3 ...]                          shot02 three, wide on top
+  "View borders" = Thick -> drawn 4 px                                                      shot03 three thick
+  P4 JOINED -> split type 5, 4 cells                                                        shot04 four thick
+  Left x2 -> Thin, Off                                                                      shot05 four off
+  Right -> Thin, drawn 2 px                                                                 shot06 four thin
+  Pixel check (column x 636-643 / row y 356-363 means): dark 2 px line at 639-640 (thin), 4 px at 638-641 (thick), none
+  with Off; side by side: vertical only; three wide top: row line + vertical in the bottom half. Two top/bottom and three
+  wide-bottom layouts: run4 / run5 logs (cells right; their shots predate the fix).
+run7 (18:45, -utsplit_p1=kbm) / run7b (18:46, pad P1), main menu, no pad connected:
+  hint[general]: Splitscreen: connect pads, or press F1  /  Press Start to play as Player 1, or press F1 for Splitscreen
+  input: Slate keyboard (F1 at the main menu) prepare OnKeyDown=0 OnKeyUp=0
+  slatevk 112 1 -> input: F1 at the main menu (Slate) -> Splitscreen page opened (shot01); Down -> input: key Down
+  (Slate) -> Splitscreen page; Enter -> page 120 "Splitscreen settings" (run7b shot03) / Match options (run7); Escape ->
+  back; F1 -> "Splitscreen page closed"; utsplit.kinject F1 -> "F1 at the main menu (engine InputKey, synthetic) -> ...
+  opened" / "closed" (shot05). The driver holds a key 2 s (cmd gap), so the page auto-repeats Down (as a held key).
+run8 (18:48-18:55, P2 = Ann): Profile page (shot02, Rename row present); each row logged, e.g. "profiles: P2 HUD (edit):
+  hand Left, HUD size 120%, opacity 60%, crosshair CrossCross1 size 140% colour green; 1 field(s) written"; all saved in
+  ann.txt (weapon_hand "left", hud_scale "120", hud_opacity "60", crosshair "CrossCross1", crosshair_scale "1.4",
+  crosshair_color "green"). P1 lines all "UT's ... 0 field(s)". Character -> "profiles: P2 character (ours):
+  ServerSetCharacter(".../TC_Male02.TC_Male02_C") on PlayerState ...8F0100"; utsplit.mo travel -> same path on a new
+  PlayerState "(new PlayerState)" (review fix 2); "UT's" -> ServerSetCharacter(".../NecrisFemale01...") (UT's own).
+  Both players dead in shot04-06 (scoreboard), so the HUD shots are in run10/run11.
+run9 (18:55-19:02): rename "Anniex" (picked by mistake: pad 1 remembered Ann, then Down) -> keyboard prefilled "Anniex_"
+  (shot02) -> "profiles: renamed "Anniex" (anniex.txt) -> "Anniexie" (anniexie.txt); pad memory / p1 line updated",
+  name: P2 -> "Anniexie", scoreboard "Anniexie" (shot04/06). P1 Guest Profile page: no Rename row (shot06). P1 Guest
+  HUD 120% + crosshair Classic, utsplit.p1save -> "P1: UT's own HUD / crosshair / hand values put back (6 field(s))" (Save
+  and SaveLocal); user_profile_2.local vs the backup: 6 bytes differ at offset 142-147 (timestamp), size equal.
+  (Guest defaults step landed on "Player 1 profile": redone in run10.)
+run10 (19:03-19:08): P2 = Ann on pad 3: "P2 HUD (join): hand Left, HUD size 120%, opacity 60%, crosshair CrossCross1 size
+  140% colour green; 8 field(s) written" (shot01: P2 green cross, P1 UT's). P3 = Anniexie, Rename, X x5 -> "Ann" ->
+  "profiles: renamed "Anniexie" (anniexie.txt) -> "Ann 2" (ann_2.txt)". Guest defaults page (page 131) Crosshair =
+  Classic -> _guest.txt gets crosshair "CrossDefault"; new Guest P4 -> "P4 HUD (join): ... crosshair CrossDefault ...;
+  3 field(s) written". P1 -> Switch profile -> "UT's own (rebelancap)" -> "P1: UT's own HUD / crosshair / hand values put
+  back (6 field(s))", page without Rename / HUD rows (shot07).
+run11 (19:09-19:13, 3 min 40 s): auto-start (WaitingToStart -> PlayerIntro -> CountdownToBegin -> InProgress), Bot skill
+  Mixed now ("Damian Skill 2.33 -> 4.00 (Mixed level Adept"), P2 joined via Slate (slatekey 3; picker preselected Ann),
+  Ann's weapon_hand edited to "hidden": shot01 P2 no gun, green crosshair, faded HUD; P1 UT's own with the green "++"
+  glyph. No Fatal.
+
+Bugs found / fixed: (1) 3c73f22 view borders: UE 4.15 UDebugDrawService::Draw re-inits the debug canvas to each view and
+  nothing resets it, so ClipX/ClipY in the viewport PostRender = the last player's view; the lines were drawn in the
+  first view's corner (and invisible in non-showui shots, which do not include the debug canvas). Now scaled by
+  UGameViewportClient::GetViewportSize. (2) review fixes 38cf1da (+ the lost-player hint is not shown on the would-be P1
+  pad), 484760c, 76d3207.
+Not fixed (UT): Weapon hand "Left" does not move the gun in this UT build (AUTWeapon::UpdateViewBob resets the hands
+  mesh location every frame; UTWeapon.cpp 2540ff, the Left case in UpdateWeaponHand has a TODO): run10 shot01/07 P2 Ann
+  "Left" still holds it on the right. Hidden works (run11), Centre not shot.
