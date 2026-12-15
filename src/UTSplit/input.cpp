@@ -171,17 +171,18 @@ static bool HandleKey(int Pad, int Key, int Event, bool Synthetic, const wchar_t
         P.LastRealMs = Now;
     }
     P.LastEventMs = Now;
-    // 0.0.0.17: "Player 1 uses: Gamepad" without a P1 pad yet: the first Start / A press makes this pad player 1's
-    if (Event == 0) Players_OnPadPress(Pad, Key);
+    // 0.0.0.17: "Player 1 uses: Gamepad" without a P1 pad yet: the first Start / A press makes this pad player 1's.
+    // 0.0.0.21: a press on a free pad while a player 2..4 waits for its pad takes that player over (Reclaim: kept from UT).
+    const bool Reclaim = Event == 0 && Players_OnPadPress(Pad, Key);
 
     int Owner = Players_OwnerSlot(Pad);
     int Reserved = Owner ? 0 : Players_ReservedSlot(Pad);   // this pad's join picker is open (no player yet)
     // Join/leave first: the Back+Start leave gesture must be seen even while this player's menu is open.
-    bool Swallow = Players_OnPadKey(Pad, Key, Event, Synthetic);
+    bool Swallow = Players_OnPadKey(Pad, Key, Event, Synthetic) || Reclaim;
     if (!Swallow && Players_ShouldSwallowPad(Pad) && Players_OwnerSlot(Pad) == 0) Swallow = true;
     // Then the player's overlay menu (Start toggles it; while open it owns the pad). 0.0.0.12: at the main menu a pad
     // without a player (pads 1..3, or every pad with a keyboard+mouse P1) drives player 1's Splitscreen page.
-    int OvSlot = (Owner >= 1 && Owner == Players_OwnerSlot(Pad)) ? Owner
+    int OvSlot = Reclaim ? 0 : (Owner >= 1 && Owner == Players_OwnerSlot(Pad)) ? Owner
                : (!Owner && !Reserved && Players_InMenuWorld() && Players_Enabled()) ? 1 : 0;
     if (OvSlot)
     {
@@ -213,7 +214,7 @@ static bool HandleKey(int Pad, int Key, int Event, bool Synthetic, const wchar_t
         }
         else if (UTSplit_OverlayIsOpen(OvSlot)) Swallow = true;   // repeat/double while the menu is open
     }
-    else if (Reserved)
+    else if (Reserved && !Reclaim)
     {
         if (Event == 0 || Event == 1) UTSplit_OverlayKey(Reserved, kNames[Key], Event == 0);
         Swallow = true;   // the picker owns the pad until the player exists
@@ -301,6 +302,55 @@ static void NotePass(bool Axis, int ControllerId, bool bGamepad)
     }
 }
 
+// 0.0.0.21: keyboard at UT's main menu. F1 toggles player 1's Splitscreen page (AQtion's key; UT binds F1 only in
+// DebugExecBindings, which shipping builds never run, DESIGN §5.2); while the page is open the arrows, Enter and Escape /
+// BackSpace drive it. Seen first in FSlateApplication::OnKeyDown / OnKeyUp (UT's Slate menu has keyboard focus at the main
+// menu and may handle a key before the viewport), and in the viewport InputKey hook (utsplit.kinject, or no Slate hook).
+struct FKbKey { int VK; const wchar_t* Name; const wchar_t* PageKey; };
+static const FKbKey kKbKeys[] = {
+    { VK_F1, L"F1", nullptr }, { VK_UP, L"Up", L"Up" }, { VK_DOWN, L"Down", L"Down" }, { VK_LEFT, L"Left", L"Left" },
+    { VK_RIGHT, L"Right", L"Right" }, { VK_RETURN, L"Enter", L"Enter" }, { VK_ESCAPE, L"Escape", L"BackSpace" },
+    { VK_BACK, L"BackSpace", L"BackSpace" },
+};
+static const int kNumKbKeys = (int)(sizeof(kKbKeys) / sizeof(kKbKeys[0]));
+static FNameRaw  gKbFNames[kNumKbKeys];
+static bool      gKbDown[kNumKbKeys];   // its press was ours, so its repeats and release are too
+static int KbIndexVK(int VK) { for (int i = 0; i < kNumKbKeys; ++i) if (kKbKeys[i].VK == VK) return i; return -1; }
+static int KbIndexName(const FNameRaw& N)
+{
+    for (int i = 0; i < kNumKbKeys; ++i)
+        if ((*(const uint32_t*)gKbFNames[i].B || *(const uint32_t*)(gKbFNames[i].B + 4)) && memcmp(&gKbFNames[i], &N, sizeof(N)) == 0) return i;
+    return -1;
+}
+// Event 0 pressed, 1 released, 2 repeat. True = the key is ours (swallow it).
+static bool MenuKeyboard(int i, int Event, const wchar_t* Via)
+{
+    if (i < 0 || i >= kNumKbKeys) return false;
+    if (Event == 1)
+    {
+        if (!gKbDown[i]) return false;
+        gKbDown[i] = false;
+        if (kKbKeys[i].PageKey && UTSplit_OverlayIsOpen(1)) UTSplit_OverlayKey(1, kKbKeys[i].PageKey, false);   // ends a held arrow
+        return true;
+    }
+    if (Event != 0) return gKbDown[i];   // the page repeats a held arrow itself
+    if (!gReady || !Players_Enabled() || !Players_InMenuWorld() || !UTSplit_OverlayMainMenuReady()) return false;
+    if (kKbKeys[i].VK == VK_F1)
+    {
+        const bool Was = UTSplit_OverlayIsOpen(1);
+        if (Was) UTSplit_OverlayClose(1);
+        else UTSplit_OverlayOpenMain(L"F1 at the main menu");
+        UTSplit_Log(L"input: F1 at the main menu (%s) -> Splitscreen page %s", Via, Was ? L"closed" : UTSplit_OverlayIsOpen(1) ? L"opened" : L"NOT opened");
+        gKbDown[i] = true;
+        return true;
+    }
+    if (!UTSplit_OverlayIsOpen(1)) return false;   // UT's menu keeps its keys while our page is closed
+    UTSplit_OverlayKey(1, kKbKeys[i].PageKey, true);
+    UTSplit_Log(L"input: key %s (%s) -> Splitscreen page", kKbKeys[i].Name, Via);
+    gKbDown[i] = true;
+    return true;
+}
+
 static uint64_t gPolledDown[UTS_MAX_PADS];   // 0.0.0.17: keys the XInput poll pressed into HandleKey (main menu)
 static unsigned  gMenuHookSeen = 0;
 // 0.0.0.19: the Slate pad event in flight (FSlateApplication::OnController*, raw id) and whether it reached our viewport hooks
@@ -356,7 +406,13 @@ static bool HookInputKey(void* This, void* Viewport, int ControllerId, FKeyAbi* 
             }
             else EngineId = Players_EngineControllerId(ControllerId);
         }
-        else if (Idx < 0) NotePass(false, ControllerId, bGamepad);
+        else if (Idx < 0)
+        {
+            // 0.0.0.21: F1 / the page keys at the main menu (a key Slate already took never gets here)
+            const int Kb = bGamepad ? -1 : KbIndexName(Key->Name);
+            if (Kb >= 0 && MenuKeyboard(Kb, Event > 2 ? 2 : Event, gInjecting ? L"engine InputKey, synthetic" : L"engine InputKey")) return true;
+            NotePass(false, ControllerId, bGamepad);
+        }
     }
     return pOrigInputKey(This, Viewport, EngineId, Key, Event, Amount, bGamepad);
 }
@@ -495,6 +551,7 @@ const FXBit kXBits[] = {
 };
 struct FXSynth { bool Touched; uint64_t Keys; bool AxSet[4]; float Ax[4]; uint64_t TapKeys; ULONGLONG TapUntil; ULONGLONG AxUntil[4]; };   // utsplit.xkey / xaxis; Ax = LX LY RX RY
 FXSynth  gXS[4];
+ULONGLONG gXForceOffUntil[4];   // 0.0.0.21 utsplit.xdisconnect: the slot reads empty (real pad and synthetic state) until then
 FUTSXPad gXPad[4];
 bool      gXConn[4], gXConnReported[4] = { true, true, true, true }, gXFeeding[4];
 ULONGLONG gXProbeMs[4];
@@ -575,6 +632,11 @@ void Input_XTick(bool MenuWorld)
         if (Y.TapKeys && Now >= Y.TapUntil) { Y.Keys &= ~Y.TapKeys; Y.TapKeys = 0; }   // xkey taps / timed stick
         for (int a = 0; a < 4; ++a) if (Y.AxUntil[a] && Now >= Y.AxUntil[a]) { Y.AxUntil[a] = 0; Y.AxSet[a] = false; Y.Ax[a] = 0.f; }
         bool Present = Conn || Y.Touched;
+        if (gXForceOffUntil[s])   // 0.0.0.21 test driver: a pulled pad (also hides its buttons from the poll below)
+        {
+            if (Now < gXForceOffUntil[s]) { Present = false; Conn = false; S = FXState{}; }
+            else { gXForceOffUntil[s] = 0; UTSplit_Log(L"xinput: slot %d no longer forced empty (utsplit.xdisconnect ended)", s); }
+        }
         if (Present != gXConnReported[s]) { gXConnReported[s] = Present; Players_PadConnection(s, Present); }
         // state for the cursor (cursor.cpp gates emission on the foreground window itself)
         FUTSXPad& X = gXPad[s];
@@ -785,6 +847,29 @@ static bool HookSlateAxis(void* This, uint64_t KeyName, int Cid, float Value)
     return pOrigSlateAxis(This, KeyName, Cid, Value);
 }
 
+// 0.0.0.21: FSlateApplication::OnKeyDown / OnKeyUp (int32 KeyCode = the Windows virtual key, uint32 CharacterCode, bool
+// IsRepeat); same 'this' (the message-handler sub-object) as the controller events above.
+typedef bool (*SlateKeyVK_t)(void* This, int KeyCode, uint32_t CharCode, bool IsRepeat);
+static SlateKeyVK_t pOrigSlateKeyDown, pOrigSlateKeyUp, pSlateKeyDownEntry, pSlateKeyUpEntry;
+static bool HookSlateKeyDown(void* This, int KeyCode, uint32_t CharCode, bool IsRepeat)
+{
+    const int i = KbIndexVK(KeyCode);
+    if (i >= 0 && MenuKeyboard(i, IsRepeat ? 2 : 0, L"Slate")) return true;
+    return pOrigSlateKeyDown(This, KeyCode, CharCode, IsRepeat);
+}
+static bool HookSlateKeyUp(void* This, int KeyCode, uint32_t CharCode, bool IsRepeat)
+{
+    const int i = KbIndexVK(KeyCode);
+    if (i >= 0 && MenuKeyboard(i, 1, L"Slate")) return true;
+    return pOrigSlateKeyUp(This, KeyCode, CharCode, IsRepeat);
+}
+
+bool Input_AnyPadConnected()
+{
+    for (int s = 0; s < 4; ++s) if (gXPad[s].Connected) return true;
+    return false;
+}
+
 // 0.0.0.19: one log line per call: what XInput reports per slot and whether a Steam virtual pad is likely (Austin's slot 1
 // in the 0.0.0.18 test never produced an event: a real second pad or Steam Input's virtual one?).
 void Input_PadCensus(const wchar_t* Why)
@@ -862,6 +947,15 @@ bool Input_Exec(const wchar_t* Rest)
         UTSplit_Log(L"xinput: synthetic slot %d %s %.2f", Slot, K, V);
         return true;
     }
+    if (Starts(Rest, L"xdisconnect"))   // 0.0.0.21: utsplit.xdisconnect <slot 0..3> [ms] (0 = end it; default 60000)
+    {
+        int Ms = 60000;
+        int N = swscanf_s(Rest + 11, L"%d %d", &Slot, &Ms);
+        if (N < 1 || Slot < 0 || Slot > 3) { UTSplit_Log(L"usage: utsplit.xdisconnect <slot 0..3> [ms, 0 = reconnect now; default 60000]"); return true; }
+        gXForceOffUntil[Slot] = Ms > 0 ? GetTickCount64() + (ULONGLONG)Ms : 1;   // 1 = already over: the next poll ends it
+        UTSplit_Log(L"xinput: slot %d forced empty for %d ms (utsplit.xdisconnect)", Slot, Ms > 0 ? Ms : 0);
+        return true;
+    }
     if (Starts(Rest, L"xclear"))
     {
         int From = 0, To = 3;
@@ -915,6 +1009,19 @@ bool Input_Exec(const wchar_t* Rest)
         UTSplit_Log(L"slate: synthetic %s %.2f (id %d) -> %d", kNames[Key], V, Slot, R ? 1 : 0);
         return true;
     }
+    if (Starts(Rest, L"slatevk "))   // 0.0.0.21: utsplit.slatevk <virtual key, e.g. 112 = F1> <0|1> through FSlateApplication::OnKeyDown/Up
+    {
+        int Vk = 0;
+        void* App = pSlateApp ? *pSlateApp : nullptr;
+        if (swscanf_s(Rest + 8, L"%d %f", &Vk, &V) != 2 || Vk <= 0 || Vk > 255 || !App || !pSlateKeyDownEntry || !pSlateKeyUpEntry)
+        {
+            UTSplit_Log(L"usage: utsplit.slatevk <virtual key 1..255, F1 = 112> <0|1> (Slate app %p, OnKeyDown %p)", App, pSlateKeyDownEntry);
+            return true;
+        }
+        bool R = (V != 0.f ? pSlateKeyDownEntry : pSlateKeyUpEntry)((uint8_t*)App + OFF_SlateApp_MsgHandler, Vk, 0, false);
+        UTSplit_Log(L"slate: synthetic key vk %d %s -> %d", Vk, V != 0.f ? L"down" : L"up", R ? 1 : 0);
+        return true;
+    }
     if (Starts(Rest, L"padcensus")) { Input_PadCensus(L"console"); return true; }
     if (Starts(Rest, L"slatefocus")) { for (int u = 1; u < 4; ++u) FocusUserToViewport(u); UTSplit_Log(L"slate: users 1-3 focused on the game viewport (console)"); return true; }
     return false;
@@ -943,6 +1050,13 @@ bool Input_Init()
         memcpy(&gKeyFNames[i], &N, sizeof(FNameRaw));
         if (gKeyFNames[i].B[0] == 0 && gKeyFNames[i].B[1] == 0 && gKeyFNames[i].B[2] == 0 && gKeyFNames[i].B[3] == 0)
             UTSplit_Log(L"input: key FName %s not found", kNames[i]);
+    }
+    for (int i = 0; i < kNumKbKeys; ++i)   // 0.0.0.21: keyboard keys of the main-menu page (EKeys::F1, Up, ...)
+    {
+        FNameOut N = {};
+        pFNameCtor(&N, kKbKeys[i].Name, 0 /*FNAME_Find*/);
+        memcpy(&gKbFNames[i], &N, sizeof(FNameRaw));
+        if (!*(uint32_t*)gKbFNames[i].B && !*(uint32_t*)(gKbFNames[i].B + 4)) UTSplit_Log(L"input: key FName %s not found", kKbKeys[i].Name);
     }
     UTSplit_Log(L"input: %d gamepad key names resolved (A = index %u); GetGameViewport %p GetMouseX %p", PK_COUNT,
                 *(uint32_t*)gKeyFNames[PK_A].B, pGetGameViewport, pSceneVPGetMouseX);
@@ -976,6 +1090,16 @@ int Input_PrepareHooks(funchook_t* Hooks)
         S2 = funchook_prepare(Hooks, (void**)&pOrigSlateUp, (void*)&HookSlateUp);
         S3 = funchook_prepare(Hooks, (void**)&pOrigSlateAxis, (void*)&HookSlateAxis);
     }
+    // 0.0.0.21: keyboard (F1 opens / closes the Splitscreen page at the main menu); optional: the viewport hook sees it otherwise
+    pSlateKeyDownEntry = pOrigSlateKeyDown = Sl ? (SlateKeyVK_t)GetProcAddress(Sl, "?OnKeyDown@FSlateApplication@@UEAA_NHI_N@Z") : nullptr;
+    pSlateKeyUpEntry = pOrigSlateKeyUp = Sl ? (SlateKeyVK_t)GetProcAddress(Sl, "?OnKeyUp@FSlateApplication@@UEAA_NHI_N@Z") : nullptr;
+    int K1 = -1, K2 = -1;
+    if (pOrigSlateKeyDown && pOrigSlateKeyUp)
+    {
+        K1 = funchook_prepare(Hooks, (void**)&pOrigSlateKeyDown, (void*)&HookSlateKeyDown);
+        K2 = funchook_prepare(Hooks, (void**)&pOrigSlateKeyUp, (void*)&HookSlateKeyUp);
+    }
+    UTSplit_Log(L"input: Slate keyboard (F1 at the main menu) prepare OnKeyDown=%d OnKeyUp=%d", K1, K2);
     UTSplit_Log(L"input: XInputGetState %p (main-menu poll %s); Slate gate prepare pressed=%d released=%d analog=%d (app %p); "
                 L"SetUserFocusToGameViewport %p; XInputGetCapabilities %p Ex %p", pXGetState,
                 pXGetState ? L"on" : L"OFF", S1, S2, S3, pSlateApp, pSlateFocusGV, pXGetCaps, pXGetCapsEx);

@@ -1248,11 +1248,69 @@ void HookPostRender(void* HUD)
             if (gUI[R].Open && gUI[R].Reserved) { TickRepeat(R); DrawReserved(HUD, R); }
 }
 
+// 0.0.0.21 "View borders" (AQtion cl_splitBorder): a dark line along every edge between two players' views, drawn on the
+// whole-window canvas after every view and HUD. The cells are the engine's own: UGameViewportClient::SplitscreenInfo
+// (TArray<FSplitscreenData> at +0x60, UT resizes it to 10, work/rea-ut4-splitscreen-findings.md) indexed by
+// ActiveSplitscreenType (byte +0x78, settings.cpp), each entry a TArray<FPerPlayerSplitscreenData {SizeX, SizeY, OriginX,
+// OriginY}> in 0..1 = what LayoutPlayers copies into each ULocalPlayer's Origin/Size. An edge inside the window (not on
+// its border) is a split edge.
+const size_t OFF_UGVC_SplitscreenInfo = 0x60;
+const size_t OFF_UGVC_ActiveSplitscreenType = 0x78;
+struct FTArrayRaw { void* Data; int32_t Num; int32_t Max; };
+struct FPerPlayerSplit { float SizeX, SizeY, OriginX, OriginY; };
+int gBorderLogType = -1, gBorderLogStyle = -1;
+void DrawBorders(void* Canvas)
+{
+    const int Style = Settings_ViewBorder();
+    void* VC = UTSplit_ViewportClient();
+    if (!Canvas || !VC || !pDrawRect) return;
+    const int Type = *((uint8_t*)VC + OFF_UGVC_ActiveSplitscreenType);
+    const FTArrayRaw* Info = (const FTArrayRaw*)((uint8_t*)VC + OFF_UGVC_SplitscreenInfo);
+    const FTArrayRaw* Cells = (Type > 0 && Info->Data && Type < Info->Num && Info->Num <= 16) ? (const FTArrayRaw*)Info->Data + Type : nullptr;
+    const int N = (Cells && Cells->Data && Cells->Num >= 2 && Cells->Num <= 8) ? Cells->Num : 0;
+    const float W = *(float*)((uint8_t*)Canvas + OFF_UCanvas_ClipX), Hh = *(float*)((uint8_t*)Canvas + OFF_UCanvas_ClipY);
+    const bool Log1 = Type != gBorderLogType || Style != gBorderLogStyle;
+    if (Log1)
+    {
+        gBorderLogType = Type; gBorderLogStyle = Style;
+        wchar_t L[512]; size_t Len = 0;
+        L[0] = 0;
+        for (int i = 0; i < N && Len < 440; ++i)
+        {
+            const FPerPlayerSplit& C = ((const FPerPlayerSplit*)Cells->Data)[i];
+            int K = _snwprintf_s(L + Len, _countof(L) - Len, _TRUNCATE, L" [P%d %.2f,%.2f %.2fx%.2f]", i + 1, C.OriginX, C.OriginY, C.SizeX, C.SizeY);
+            if (K > 0) Len += (size_t)K;
+        }
+        Log(L"overlay: view borders %s; split type %d, %d cells%s; canvas %.0fx%.0f", Style == 0 ? L"off" : Style == 2 ? L"thick" : L"thin",
+            Type, N, L, W, Hh);
+    }
+    if (!Style || !N || W < 16.f || Hh < 16.f || W > 16384.f || Hh > 16384.f) return;
+    const float T = fmaxf(2.f, floorf(Hh / 540.f + 0.5f)) * (Style == 2 ? 2.f : 1.f);   // Thin 2 px at 1080p, Thick twice that
+    const FLinearColor Col = { 0.02f, 0.02f, 0.02f, 1.f };
+    *(void**)(gFakeHUD + gOffCanvas) = Canvas;
+    for (int i = 0; i < N; ++i)
+    {
+        const FPerPlayerSplit& C = ((const FPerPlayerSplit*)Cells->Data)[i];
+        if (!(C.SizeX > 0.f && C.SizeY > 0.f && C.OriginX >= 0.f && C.OriginY >= 0.f && C.OriginX + C.SizeX <= 1.001f && C.OriginY + C.SizeY <= 1.001f)) continue;
+        const float X0 = floorf(C.OriginX * W + 0.5f), Y0 = floorf(C.OriginY * Hh + 0.5f);
+        const float X1 = floorf((C.OriginX + C.SizeX) * W + 0.5f), Y1 = floorf((C.OriginY + C.SizeY) * Hh + 0.5f);
+        // a line centred on each inner edge (a shared edge is drawn by both cells at the same place)
+        if (C.OriginY > 0.001f) pDrawRect(gFakeHUD, Col, X0, Y0 - T * 0.5f, X1 - X0, T);
+        if (C.OriginY + C.SizeY < 0.999f) pDrawRect(gFakeHUD, Col, X0, Y1 - T * 0.5f, X1 - X0, T);
+        if (C.OriginX > 0.001f) pDrawRect(gFakeHUD, Col, X0 - T * 0.5f, Y0, T, Y1 - Y0);
+        if (C.OriginX + C.SizeX < 0.999f) pDrawRect(gFakeHUD, Col, X1 - T * 0.5f, Y0, T, Y1 - Y0);
+    }
+    *(void**)(gFakeHUD + gOffCanvas) = nullptr;
+    if (Log1) Log(L"overlay: view borders drawn %.0f px", T);
+}
+
 // UUTGameViewportClient::PostRender(UCanvas*) - 0.0.0.12: player 1's overlay at UT's main menu (UT-Entry has the engine
 // AHUD, so the AUTHUD hook above never runs there). Draws only in the menu world and only when AUTHUD did not draw slot 1.
+// 0.0.0.21: in a match, the view borders.
 void HookVPPostRender(void* VC, void* Canvas)
 {
     pOrigVPPostRender(VC, Canvas);
+    if (gReady && Canvas && !Players_InMenuWorld()) DrawBorders(Canvas);
     const unsigned Frame = gFrame++;
     if (gUI[1].Open && (InPage(1, P_Main) || InPage(1, P_Profiles)) && !Players_InMenuWorld())
         CloseMenu(1, L"left the main menu");   // UT's own menu started a game while our page was open

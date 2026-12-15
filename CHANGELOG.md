@@ -6,6 +6,10 @@ Local splitscreen for Unreal Tournament 4: https://github.com/rebelancap/UT4-spl
 - **New name: UT4-splitscreen** (was UTSplit). The plugin folder is now `UnrealTournament\Plugins\UT4-splitscreen\` (`UT4-splitscreen.uplugin`, `UE4-UT4-splitscreen-Win64-Shipping.dll`); the setup exe and `install.ps1` remove the old `Plugins\UTSplit\` folder (two copies would both load).
 - Settings and profiles move to `Saved\UT4-splitscreen\`: on the first launch the old `Saved\UTSplit\` is copied there once (log: "migrated Saved\UTSplit -> Saved\UT4-splitscreen"); the old folder is kept. The log is now `Saved\Logs\UT4-splitscreen.log` (engine log category `LogUT4Splitscreen`).
 - Release files: `UT4-splitscreen-<version>-setup.exe`, `-windows-x86_64.zip` (folder `UT4-splitscreen\`), `-SHA256.txt`. Console commands (`utsplit.*`) and test switches (`-utsplit_*`) keep their names.
+- **A player whose pad disconnects (players 2-4) is not stuck any more:** after 2 s without the pad their view says "Controller disconnected: press any button on a free pad"; any button on a pad nobody uses (or the same pad coming back) gives them control again (no join, no menu). New Splitscreen settings row "Lost pad: Wait for a pad / Remove after 30 s" (default Wait). Player 1 keeps "next Start or A takes over".
+- **Thin borders between the views** (top/bottom, side by side, three and four players, following the actual layout). New Splitscreen settings row "View borders: Off / Thin / Thick" (default Thin).
+- **F1 at UT's main menu opens the Splitscreen page** (F1 again closes it), so it works without a pad; arrows, Enter and Esc drive the page. The main-menu hint says "or press F1" while no pad is connected.
+- Test drivers: `utsplit.xdisconnect <slot> [ms]` (a pad reads as unplugged), `utsplit.slatevk <vk> <0|1>` (a key through Slate, F1 = 112).
 
 ## 0.0.0.20
 - **Aim assist level on the name:** Low shows "Player 1 +", Standard shows "Player 1 ++" (UT names cannot be coloured like Quake3e's). The corner mark (Player 1 on "UT's own") is a yellow "+" for Low and a green "++" for Standard.

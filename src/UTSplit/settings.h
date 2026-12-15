@@ -16,6 +16,8 @@ void* UTSplit_ViewportClient();               // bridge (UTSplit.cpp): the UUTGa
 
 void Settings_Init(const wchar_t* CmdLine);   // load settings.txt (only with -utsplit)
 bool Settings_P1UsesPad();
+bool Settings_LostPadRemove();                  // 0.0.0.21: "Lost pad": Remove after 30 s (else wait for a pad)
+int  Settings_ViewBorder();                     // 0.0.0.21: "View borders": 0 Off, 1 Thin, 2 Thick (0 when the plugin is off)
 int  Settings_AutoStartSeconds();              // 0.0.0.17: "Auto-start match" 5 / 10 s, -1 = Off
 int  Settings_P1PadChoice();                   // 0.0.0.17: "Player 1 pad": -1 first to press Start/A, 0..3 that XInput slot
 bool  Settings_Enabled();                      // M3: "Splitscreen: Enabled / Disabled (next launch)" from settings.txt (default on)
