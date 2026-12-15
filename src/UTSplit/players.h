@@ -25,8 +25,13 @@ int  Players_EngineControllerId(int Pad);                // 0.0.0.17: the id our
                                                          // Pad (kbm: unchanged, the engine adds its offset; pad mode: the slot map)
 bool Players_P1PadMode();                                // 0.0.0.17: "Player 1 uses: Gamepad" (the old Players_EffectiveControllerId(0) == 0)
 int  Players_P1PadSlot();                                // 0.0.0.17: XInput slot of Player 1's pad, -1 = none yet (first to press Start/A)
-void Players_OnPadPress(int Pad, int Key);               // 0.0.0.17: Start/A press on raw pad Pad: may make it Player 1's pad
-void Players_PadConnection(int Pad, bool Connected);     // 0.0.0.17: XInput poll: P1's pad gone -> the next press takes over
+bool Players_OnPadPress(int Pad, int Key);               // 0.0.0.17: Start/A press on raw pad Pad: may make it Player 1's pad.
+                                                         // 0.0.0.21: any press on a free pad may take over a player whose pad
+                                                         // is lost; true = that press was the reclaim (swallow it)
+void Players_PadConnection(int Pad, bool Connected);     // XInput poll: P1's pad gone -> the next Start/A takes over (0.0.0.17);
+                                                         // P2..P4's pad gone >= 2 s -> lost, any free pad takes over (0.0.0.21)
+void Players_SetLostPadRemove(bool Remove);              // 0.0.0.21: settings row "Lost pad": Wait (false) / Remove after 30 s
+bool Players_PadLost(int Slot);                          // 0.0.0.21: P2..P4 waiting for a pad
 void Players_SetP1PadChoice(int Choice);                 // 0.0.0.17: settings row "Player 1 pad": -1 first to press, 0..3 that slot
 int  Players_OwnerSlot(int Pad);                         // 1..4, 0 = no player
 int  Players_SlotForControllerId(int ControllerId);      // tracked/reserved slot, else the slot a new player would get
