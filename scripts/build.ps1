@@ -1,13 +1,15 @@
 # Build the UT4-splitscreen plugin DLL (header-free, plain MSVC; VS2019 v142 x64 pinned).
 # Output: build\UT4-splitscreen\ (ready-to-install plugin folder) + build\obj\ (intermediates).
 # Public name UT4-splitscreen (plugin folder, .uplugin, module/DLL name); the sources keep the internal UTSplit names.
-# -Version a.b.c.d[-label] overrides VERSION for a branch build (e.g. 0.0.0.3-overlay).
+# -Version a.b.c[.d][-label] overrides VERSION for a branch build (e.g. 0.0.0.3-overlay).
 param([switch]$Debug, [string]$Version)
 $ErrorActionPreference = 'Stop'
 $Repo = Split-Path -Parent $PSScriptRoot
 if (-not $Version) { $Version = (Get-Content (Join-Path $Repo 'VERSION') -Raw).Trim() }
-if ($Version -notmatch '^(\d+\.\d+\.\d+\.\d+)(-[A-Za-z0-9]+)?$') { throw "VERSION must be a.b.c.d[-label], got '$Version'" }
+# a.b.c = a GitHub release, a.b.c.d = a dev build (program-wide versioning rules); the resource gets 4 parts either way
+if ($Version -notmatch '^(\d+\.\d+\.\d+(?:\.\d+)?)(-[A-Za-z0-9]+)?$') { throw "VERSION must be a.b.c[.d][-label], got '$Version'" }
 $Comma = $Matches[1] -replace '\.', ','
+if (($Comma -split ',').Count -eq 3) { $Comma = "$Comma,0" }
 
 $Vcvars = 'C:\Program Files (x86)\Microsoft Visual Studio\2019\Community\VC\Auxiliary\Build\vcvars64.bat'
 if (-not (Test-Path $Vcvars)) { throw "VS2019 vcvars64.bat not found: $Vcvars" }

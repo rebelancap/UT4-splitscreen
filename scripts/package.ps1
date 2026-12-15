@@ -19,7 +19,7 @@ $Build = Join-Path $Repo 'build'
 $PName = 'UT4-splitscreen'   # public name (0.0.0.21; was UTSplit)
 $Plugin = Join-Path $Build $PName
 $Version = (Get-Content (Join-Path $Repo 'VERSION') -Raw).Trim()
-if ($Version -notmatch '^(\d+\.\d+\.\d+\.\d+)$') { throw "VERSION must be a.b.c.d for a package, got '$Version'" }
+if ($Version -notmatch '^(\d+\.\d+\.\d+(\.\d+)?)$') { throw "VERSION must be a.b.c[.d] for a package, got '$Version'" }
 
 function Get-BuiltVersion {
     $info = Join-Path $Plugin 'BUILD-INFO.txt'
