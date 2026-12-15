@@ -2,7 +2,18 @@
 
 ## Current state
 
-**Build 0.0.0.19 on `main`, installed in `Plugins\UTSplit`** (BUILD-INFO "from commit a249315"). Round 7 answers
+**Build 0.0.0.20 on `main`, installed in `Plugins\UTSplit`** (BUILD-INFO "from commit c4eb8ca"; the merged HEAD has the
+same `src/UTSplit`). Round 8, from Austin's 0.0.0.19 pad test (joining and aim assist work for him), agent-verified
+(`work/m8/SHOTS.txt`, runs 1-4): (1) **aim assist level on the name**: Low " +", Standard " ++" (corner glyph yellow + /
+green ++ only for P1 on "UT's own" or a LAN client); (2) **match options that apply at once**: Bot skill (every bot
+re-skilled through exported `AUTBot::InitializeSkill`, per-bot character adjust kept), new **Bot skill "Mixed"** (each
+bot its own random level, new bots too, survives our travels; `skill "mixed"`, URL `?Difficulty=3`), Force respawn,
+Respawn wait (+ `AUTGameState::SetRespawnWaitTime`), Start with armor, Balance teams, Team damage; Map / game type /
+mutators / Power-ups still restart; (3) **no "Max players" row**: cap fixed at 4 (UE 4.15 XInput reads 4 pads; `max_players`
+in settings.txt ignored, `-utsplit_max` hidden); (4) the in-match Splitscreen settings "Player 1 profile" row works; (5)
+**one-file installer** `build\UTSplit-<v>-setup.exe` (`src/Setup/Setup.cpp`, plugin embedded as RCDATA; finds UT4 via Epic
+manifests / next to the exe / folder picker; Update / Remove; `/quiet /uninstall /dir=`) + release zip + README from
+`scripts\package.ps1` (`build\UTSplit-0.0.0.20-SHA256.txt`); its dialogs are unverified (session 0). Round 7 (0.0.0.19):
 Austin's 0.0.0.18 pad test, agent-verified with Slate-level synthetic input (`work/m7/SHOTS.txt`, runs 1-7): (1) **pads 2-4 reach the
 game in a match** (Slate users 1-3 get focus on the game viewport at match start / when players change; any dropped Slate
 pad event of ids 1-3 is refocused and resent), so the join hint, hold-A picker and the joined player's own input work
@@ -21,6 +32,36 @@ by an agent (agent windows are never in front; no hands on pads).
 "Current Audio Device ... was removed" (Next steps 3).
 
 ## Last round
+
+2026-12-14 (7), **0.0.0.20** (code 81dbafa, 3def046; docs 3f4f6b3; runs c4eb8ca; installer ce47e8b, 41bb3c4 merged 77b76f3),
+from Austin's 0.0.0.19 pad test and his asks (Low/Standard indicator, "why restart", Mixed bot skill, no max-players row,
+one-file install, what is missing vs the sibling mods):
+
+- matchopts.cpp: `NowField` / `NowSkill` / `NowTeam` write the reflected AUTGameMode / AUTTeamGameMode / AUTGameState
+  fields on the authority game mode of the same game type (never on a LAN client); `ScanBots` / `SetBotSkill` /
+  `ApplyBotSkill` (bot `Skill` +0x4c0, `InitializeSkill` 0x180133d60, `work/rea-m8.md`); `gMixedOn` + `TickMixedBots`
+  every 30 ticks; driver `utsplit.mo bots`. Originals are not stored per world (rows have no Default; Reset writes the
+  class defaults). DESIGN §6.4 / §6.6 / §7.
+- UTSplit.cpp `gNameMark` level, `ComposeName` `%.18s +` / `%.17s ++`, `UTSplit_SetSlotMark(Slot, Level, PS)`; aim.cpp
+  passes the level; overlay glyph + / ++; settings.cpp: Max players row gone, "Player 1 profile" submenu
+  (`UTSplit_OverlayPushProfile`); players.cpp cap = UTS_MAX_SLOTS, refusal "all 4 players are in".
+- **Incident:** run1 launched while Austin played DOOM Eternal; UE polls XInput in the background, so his pads drove our
+  run (discarded, his files restored, hashes checked). Austin: run off screen and muted. Now `work/m8/launch.ps1`
+  refuses while another game runs (`-AllowOtherGame`), runs use `-WinX=-3000 -nosound`, and `-utsplit_realpads=0` drops
+  real pad events in the Slate hooks (memory `ut4-agent-runs-beside-austin`).
+- Evidence (run1 DM 5 bots, run2/2b TDM, run3 kbm P1 + 3 pads + refused 4th, run4 UT's own): skill lines per bot
+  (Novice 4.00 -> 1.00 ..., Mixed 0/4/7/0/5/1, Godlike 7..8), "Applies now." shots, "nothing to restart" on page exit,
+  "Player 1 +" -> "Player 1 ++" (shot11, scoreboard), glyph + / ++ (run4 shot06/07), "join refused (pad 3): all 4 players
+  are in", "settings: max_players "4" ignored", "Player 1 profile" row / page / picker (run4 shot02-04). No fatal lines.
+- Installer (worktree, compile + fake-tree test): `/quiet` install hashes equal `build\UTSplit\`, update, `/uninstall`
+  leaves other plugins alone, running-game refusal, Epic manifest parse on a fake `.item`; this box's Epic data has no
+  UT4 (fallback = exe folder / picker). Dialogs, run-as-admin and a launcher-installed UT4 unverified. The README's repo
+  link `github.com/rebelancap/ut4-splitscreen` is a guess (no remote yet).
+- Gap analysis vs Quake3e / AQtion (Explore agent, 2026-12-14) is in Next steps 2 for Austin to pick from.
+- REA could not start this round ("restart the MCP client, run rea doctor"); exports were checked from
+  `work/rea/ut-exports.txt` + capstone (`work/rea/tools/disasm.py`).
+
+Previous round (0.0.0.19):
 
 2026-12-02/03 (6), **0.0.0.19**, two parallel executors merged in c0ee33f, integration runs 5-7 to a249315. From Austin's
 0.0.0.18 test (logs `work/m7/austin-test-0.0.0.18/`): P2 could not join and no join hint showed (zero `input: pad 1`
@@ -110,8 +151,20 @@ must start without P1 pressing Enter.
 
 ## Next steps
 
-0. **Austin, 2-pad pass for 0.0.0.19 (about 20 min).** Launch as you did tonight (Steam or plain shortcut both fine; the
-   log now says which). Keep `Saved\Logs\UTSplit.log` + `UnrealTournament.log` afterwards either way.
+0. **Austin, pad pass for 0.0.0.20 (about 20 min).** Keep `Saved\Logs\UTSplit.log` + `UnrealTournament.log`.
+   - [ ] **Installer:** run `build\UTSplit-0.0.0.20-setup.exe` once (it should find your UT4 folder next to nothing on this
+     box, so it asks for the folder: pick `...\UnrealTournament4\UnrealTournament`), expect "UTSplit 0.0.0.20 installed to
+     ...". Run it again: Update / Remove / Cancel prompt. Does SmartScreen complain? (unsigned)
+   - [ ] Aim assist Low: name "Player 1 +"; Standard: "Player 1 ++". On "UT's own": yellow + / green ++ in the corner.
+   - [ ] In a running match, Match options -> Bot skill: "Applies now." and the bots change (UT scoreboard SKILL column).
+     Mixed: different SKILL per bot, new bots too, stays after Restart match.
+   - [ ] Force respawn / Respawn wait / Start with armor (next spawn) / in TDM Balance teams, Team damage: "Applies now.";
+     leaving the page does not restart.
+   - [ ] Splitscreen settings: no "Max players" row; four pads play, no fifth.
+   - [ ] Pause menu -> Splitscreen settings -> "Player 1 profile" opens the picker (Guest / profiles / UT's own).
+   - [ ] Pick from the gap list (item 2) what to build next.
+
+0b. **Austin, 2-pad pass for 0.0.0.19 (done 2026-12-14: joining + aim assist work; keep the rest).**
    - [ ] Pad A: Start at the main menu -> Player 1, Quick match, match auto-starts.
    - [ ] **Pad B (second pad): move its stick or press a button in the match -> "Player 2: hold A to join" at the bottom;
      hold A ~1 s -> "Player 2 - who's playing?" picker; A -> Player 2 joins (split screen).** Then pad B moves/aims P2, its
@@ -129,7 +182,22 @@ must start without P1 pressing Enter.
      (`utsplit.aimlog 0` turns it off; it is chatty).
    - [ ] Carried over: item 1 below where not yet done.
 
-1. **Austin, pad pass for 0.0.0.17 (about 45 min).** Prefer a plain shortcut: `UE4-Win64-Shipping.exe UnrealTournament
+2. **Gap list vs Quake3e / AQtion (2026-12-14), Austin picks; recommended first: a, b, d, g, h.**
+   a. Per-player crosshair / HUD size / weapon hand / character for P2-P4 (they get a copy of P1's UT profile and cannot
+      change it; levers in DESIGN §3.4: `ServerSetCharacter`, `ServerReceiveHat/Eyewear`, `HUDWidgetScaleOverride`,
+      profile crosshair/hand fields). Medium.
+   b. Pad loss for P2-P4: any button on a free pad takes the slot back (Q3e §1.4) or a 30 s grace then drop (AQtion);
+      today only P1 recovers. Medium (`UEngine::SwapControllerId`, DESIGN §2.3).
+   c. Spectate row (greyed "coming soon") and join-team rows for spectators. Small-medium.
+   d. "Rename..." on the Profile page (keyboard widget exists). Small.
+   e. Map thumbnail beside Change map (`UUTLevelSummary` Screenshot; needs texture draw). Medium.
+   f. Pad keyboard into UT's own text fields (server browser, chat). Medium.
+   g. Thin borders between views (AQtion `cl_splitBorder`). Small.
+   h. Keyboard key opens the Splitscreen page at the main menu with no pad. Small.
+   i. Next map row; faster hold-to-scroll (AQtion 400/120/60 ms). Small, optional.
+   Deliberate differences, not gaps: Back+Start opens the menu at once; join button list omits Back/Start; cap 4 (XInput).
+
+3. **Austin, pad pass for 0.0.0.17 (about 45 min).** Prefer a plain shortcut: `UE4-Win64-Shipping.exe UnrealTournament
    -epicapp=UnrealTournamentDev -epicenv=Prod -EpicPortal` (optional `-playoffline`), not Steam with Steam Input: Steam's
    virtual controller takes an XInput slot and shifts the real pads. With 0.0.0.17 that is harmless either way (Player 1
    = whichever pad presses first), but a plain launch avoids a phantom pad. Keep `Saved\Logs\UTSplit.log` +
@@ -150,19 +218,19 @@ must start without P1 pressing Enter.
      1-4) rows exist; Game volume still 50 % and steady (0.0.0.16 items: volume, alt-tab).
    - [ ] Carried over: UT4UU "Toggle Default" login; Back+Start = your menu; P2 leave by holding Back+Start 2 s; Start
      hints; look up/down + Invert, RB/LB weapons, aim feel, LAN two-PC pass (0.0.0.11 list in `aa7c7a9:STATUS.md`).
-2. **If the page still does not open with a real pad:** read `UTSplit.log` for `xinput: game window ... not in front`
+4. **If the page still does not open with a real pad:** read `UTSplit.log` for `xinput: game window ... not in front`
    (the poll ignores real pads when UT is not the foreground window), `xinput: slot N connected`, and `slate:` lines.
-3. **Render-thread timeout** (`work/m2/t2t3/run1-hang`, `work/m2/integration/run1-hang`, `run2/watchdog.txt`): compare
+5. **Render-thread timeout** (`work/m2/t2t3/run1-hang`, `work/m2/integration/run1-hang`, `run2/watchdog.txt`): compare
    plugin-free vs. installed runs of 20+ min, full process dump at a stall (watchdog + `rundll32 comsvcs.dll,MiniDump`).
    If Austin's passes never show it, treat it as an agent-launch artefact. Also run3's hang right after "Current Audio
    Device ... was removed" (`work/m5/run3/UnrealTournament.log`, 18:29:09; totk.exe restarted then): engine device-loss
    path; check whether a plugin-free UT also hangs when the default audio device disappears.
-4. Optional agent re-runs, only when Austin is away (no game running, desktop idle): (a) pad cursor with emit on
+6. Optional agent re-runs, only when Austin is away (no game running, desktop idle): (a) pad cursor with emit on
    (`-utsplit_cursor=log` removed; `utsplit.cursortest`, `utsplit.cursorbtn a` on a main-menu button, a click with the
    cursor parked outside the client rect -> "click skipped"); retry `-utsplit_cursor=post` if SendInput does not reach
    Slate. (b) LAN pair (`work/m3/lan/launch.ps1`) for the net.cpp review fixes. (c) a TDM match with Mercy Default, and
    a match started from UT's own menu after `disconnect` (extras vanilla).
-5. Tuning after Austin's pass: assist bubble/strengths, the "+" position, flick threshold, cursor speed.
+7. Tuning after Austin's pass: assist bubble/strengths, the "+" position, flick threshold, cursor speed.
 
 ## Open questions
 
@@ -215,11 +283,13 @@ must start without P1 pressing Enter.
 
 ## Live claims
 
-- `Plugins\UTSplit` = **0.0.0.19** (BUILD-INFO "from commit a249315" = HEAD code; later commits are STATUS only).
-- Nothing running: all `work/m7` instances stopped (ours only); scheduled task `utsplit-m7` deleted (query: not found).
-- `Documents\UnrealTournament\Saved\UTSplit` and `user_profile_2.local` / `Config` = Austin's files, byte-equal to
-  `work/m7/austin-saved-backup-int/` (no `_p1guest.txt` / `_padlast.txt` left: the migration happens on his first
-  launch). `Saved\Logs` are from run7; Austin's 0.0.0.18 logs are in `work/m7/austin-test-0.0.0.18/`.
-- Worktree branch `worktree-agent-aa028a21e7999641d` merged (c0ee33f); worktree and branch removed.
-- **Agent coordination rule:** only one agent may install or launch the game at a time; `work/m7/launch.ps1` refuses
-  unless BUILD-INFO matches `VERSION` and while any UE4-Win64-Shipping.exe runs.
+- `Plugins\UTSplit` = **0.0.0.20** (BUILD-INFO "from commit c4eb8ca"; HEAD's `src/UTSplit` is identical; the merge added
+  only `src/Setup`, scripts, README). `build\UTSplit-0.0.0.20-setup.exe` / `-windows-x86_64.zip` / `-SHA256.txt` built
+  from the same plugin build (not committed: `build/` is gitignored).
+- Nothing running: `work/m8` instances stopped (ours only); task `utsplit-m8` deleted.
+- `Documents\UnrealTournament\Saved\UTSplit`, `user_profile_2.local`, `Config` = Austin's files, sha256-equal to
+  `work/m8/austin-saved-backup/` (23 files, gitignored). `Saved\Logs` are from run4.
+- Worktree branches `worktree-agent-aa028a21e7999641d` (round 7) and `worktree-agent-a300fd7ab588ea2ca` (installer)
+  merged; worktrees and branches removed.
+- **Agent coordination rule:** only one agent may install or launch the game at a time; use `work/m8/launch.ps1`
+  (refuses while another game runs, off screen, muted) with `-utsplit_realpads=0`.

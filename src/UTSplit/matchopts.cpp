@@ -1196,7 +1196,7 @@ void ScanBots(void* GM)
 {
     void* GS = gWorld ? pGetGS(gWorld) : nullptr;
     if (gBotsWorld != gWorld) { gNumBots = 0; gBotsWorld = gWorld; }
-    if (!GM || !GS || !pInitSkill || !pClsBot || O_.BotSkill <= 0 || O_.PlayerArray <= 0 || O_.Owner <= 0) return;
+    if (!GM || !GS || !pInitSkill || !pClsBot || O_.BotSkill <= 0 || O_.PlayerArray <= 0 || O_.Owner <= 0) { gNumBots = 0; return; }   // review: no stale controllers
     for (int i = 0; i < gNumBots; ++i) gBots[i].Seen = false;
     float Diff = 0.f; Get(GM, O_.Difficulty, Diff);
     FArr* PA = (FArr*)((uint8_t*)GS + O_.PlayerArray);
