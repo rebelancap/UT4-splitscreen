@@ -2,8 +2,7 @@
 
 ## Current state
 
-**Build 0.0.0.20 on `main`, installed in `Plugins\UTSplit`** (BUILD-INFO "from commit c4eb8ca"; the merged HEAD has the
-same `src/UTSplit`). Round 8, from Austin's 0.0.0.19 pad test (joining and aim assist work for him), agent-verified
+**Build 0.0.0.20 on `main`, installed in `Plugins\UTSplit`** (BUILD-INFO "from commit d521f79" = HEAD code + a one-line review fix). Round 8, from Austin's 0.0.0.19 pad test (joining and aim assist work for him), agent-verified
 (`work/m8/SHOTS.txt`, runs 1-4): (1) **aim assist level on the name**: Low " +", Standard " ++" (corner glyph yellow + /
 green ++ only for P1 on "UT's own" or a LAN client); (2) **match options that apply at once**: Bot skill (every bot
 re-skilled through exported `AUTBot::InitializeSkill`, per-bot character adjust kept), new **Bot skill "Mixed"** (each
@@ -283,9 +282,9 @@ must start without P1 pressing Enter.
 
 ## Live claims
 
-- `Plugins\UTSplit` = **0.0.0.20** (BUILD-INFO "from commit c4eb8ca"; HEAD's `src/UTSplit` is identical; the merge added
-  only `src/Setup`, scripts, README). `build\UTSplit-0.0.0.20-setup.exe` / `-windows-x86_64.zip` / `-SHA256.txt` built
-  from the same plugin build (not committed: `build/` is gitignored).
+- `Plugins\UTSplit` = **0.0.0.20** (BUILD-INFO "from commit d521f79"; dll sha256 c4d542c2...). `build\UTSplit-0.0.0.20-setup.exe`
+  (sha256 1aa54a50...) / `-windows-x86_64.zip` (7b8f6a7b...) / `-SHA256.txt` from the same build (`build/` is gitignored;
+  Sonnet review of feda4ac..c4eb8ca: no blocker; ScanBots early-return fix d521f79, Godlike+adjust clamp noted, not fixed).
 - Nothing running: `work/m8` instances stopped (ours only); task `utsplit-m8` deleted.
 - `Documents\UnrealTournament\Saved\UTSplit`, `user_profile_2.local`, `Config` = Austin's files, sha256-equal to
   `work/m8/austin-saved-backup/` (23 files, gitignored). `Saved\Logs` are from run4.
