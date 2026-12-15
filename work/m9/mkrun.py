@@ -31,6 +31,12 @@ if run == "run4":      # pad loss (Wait / own-slot reconnect / free-pad reclaim 
     C += ["utsplit.xdisconnect 1 60000"] + W(13) + ["utsplit.xstate", "utsplit.shot"]    # 06 P2 removed after 30 s
     extra = "-utsplit_start=1"
 P2 = lambda k, n=1: X(1, k, n)
+if run == "run4b":     # Lost pad: Remove after 30 s (run4's tail mis-scripted: the reclaiming Start had already opened P1's menu)
+    M += K("Start") + K("A")
+    C += ["utsplit.players"] + jx(1)
+    C += K("Start") + K("Down", 3) + K("A") + K("Down", 9) + K("Right") + ["utsplit.shot"] + K("B", 2)   # 01 Lost pad: Remove
+    C += ["utsplit.xdisconnect 1 60000"] + W(2) + ["utsplit.shot"] + W(11) + ["utsplit.xstate", "utsplit.shot"]   # 02 lost, 03 P2 removed
+    extra = "-utsplit_start=1"
 if run == "run5":      # keyboard+mouse P1: pads join with unchanged engine ids, three players wide bottom, pad loss + reclaim, 4 players
     M += ["utsplit.quick"]
     C += ["utsplit.players"] + jx(1) + jx(3) + ["utsplit.xstate", "utsplit.shot"]          # 01 three players wide bottom (kbm P1)
@@ -39,7 +45,7 @@ if run == "run5":      # keyboard+mouse P1: pads join with unchanged engine ids,
     C += ["utsplit.xkey 2 A 2", "utsplit.xaxis 2 LY 1 1500", "utsplit.players"]
     C += ["utsplit.xdisconnect 1 0"] + jx(1) + ["utsplit.xstate", "utsplit.shot"]          # 03 four players
     extra = "-utsplit_p1=kbm -utsplit_start=1"
-if run == "run6":      # borders: side by side, three wide on top, Thick (3 and 4 players), Off, Thin (4)
+if run in ("run6", "run6b"):   # run6b: shots with showui (the view borders are on the debug canvas, which Slate draws)      # borders: side by side, three wide on top, Thick (3 and 4 players), Off, Thin (4)
     M += K("Start") + K("A")
     C += ["utsplit.players"] + jx(1) + ["utsplit.shot"]                                   # 01 two side by side, thin
     C += jx(3) + ["utsplit.shot"]                                                          # 02 three, wide on top
@@ -79,6 +85,7 @@ if run == "run9":      # rename (plain, then onto an existing name), P1 Guest HU
     C += K("Start") + K("Down", 3) + K("A") + K("Up", 2) + K("A") + K("Up", 4) + K("Right", 2) + ["utsplit.shot"] + K("B", 3)   # 07 Guest defaults crosshair
     C += jx(3) + ["utsplit.players", "utsplit.shot"]                                       # 08 new Guest P3 has it
     extra = "-utsplit_start=1"
+if run.endswith("b") and run.startswith("run6"): C = [c + " showui" if c == "utsplit.shot" else c for c in C]
 assert all(',' not in c for c in M + C)
 exe = r"C:\Users\austi\Applications\PC\UnrealTournament4\UnrealTournament\Engine\Binaries\Win64"
 line = ("cd /d " + exe + "\r\nstart \"\" UE4-Win64-Shipping.exe UnrealTournament -epicapp=UnrealTournamentDev -epicenv=Prod "
