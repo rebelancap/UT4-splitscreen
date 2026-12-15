@@ -282,6 +282,11 @@ must start without P1 pressing Enter.
 
 ## Live claims
 
+- **Round 9 in flight (2026-12-14):** Opus executor on `main` (rename to UT4-splitscreen, 0.0.0.21, runs under `work/m9`,
+  task `utsplit-m9`); two Opus worktree executors (P2-P4 HUD/character + Rename; pad loss / borders / F1), compile only.
+  Austin: next round = gap items a, b, d, g, h; 4-player cap stays for now; GitHub repo `rebelancap/UT4-splitscreen`
+  (not created yet).
+
 - `Plugins\UTSplit` = **0.0.0.20** (BUILD-INFO "from commit d521f79"; dll sha256 c4d542c2...). `build\UTSplit-0.0.0.20-setup.exe`
   (sha256 1aa54a50...) / `-windows-x86_64.zip` (7b8f6a7b...) / `-SHA256.txt` from the same build (`build/` is gitignored;
   Sonnet review of feda4ac..c4eb8ca: no blocker; ScanBots early-return fix d521f79, Godlike+adjust clamp noted, not fixed).
