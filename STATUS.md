@@ -2,8 +2,10 @@
 
 ## Current state
 
-**UT4-splitscreen 0.0.0.21 on `main`, installed in `Plugins\UT4-splitscreen`** (BUILD-INFO "from commit 7236cfe"; GitHub
-`rebelancap/UT4-splitscreen`, private, origin). Round 9 (agent-verified, `work/m9/SHOTS.txt` runs 0-11): (1) **public name
+**UT4-splitscreen 1.0.0 RELEASED 2026-12-15** (Austin's call): `https://github.com/rebelancap/UT4-splitscreen/releases/tag/v1.0.0`
+(setup.exe 6a0885e3..., zip 5b9f03ba..., SHA256.txt; repo public). Installed `Plugins\UT4-splitscreen` = 1.0.0 (BUILD-INFO
+"from commit c898079"), headless load check passed (banner, hooks ok, migration line). **Dev builds are now 1.0.0.1,
+1.0.0.2, ...** (program-wide rules). Content of 1.0.0 = 0.0.0.21 below. Round 9 (agent-verified, `work/m9/SHOTS.txt` runs 0-11): (1) **public name
 UT4-splitscreen** everywhere a user sees it (plugin folder / descriptor / DLL `UE4-UT4-splitscreen-Win64-Shipping.dll`, a
 hyphenated module name loads fine; `Saved\UT4-splitscreen\` migrated once from `Saved\UTSplit\`, old dir kept; log
 `Saved\Logs\UT4-splitscreen.log`, category `LogUT4Splitscreen`; release files `UT4-splitscreen-<v>-setup.exe` / `-windows-x86_64.zip`;
@@ -340,14 +342,10 @@ must start without P1 pressing Enter.
 
 ## Live claims
 
-- `Plugins\UT4-splitscreen` = **0.0.0.21** (BUILD-INFO "from commit 7236cfe" = HEAD code; dll sha256 2a89ef5d...). No
-  `Plugins\UTSplit`. `build\UT4-splitscreen-0.0.0.21-setup.exe` (5e9db726...) / `-windows-x86_64.zip` (02830ddd...) /
-  `-SHA256.txt` from the same build (`build/` gitignored).
-- Nothing running: `work/m9` instances stopped (ours only); task `utsplit-m9` deleted.
-- `Documents\UnrealTournament\Saved\UTSplit`, `user_profile_2.local`, `Config` = Austin's files, sha256-equal to
-  `work/m9/austin-saved-backup-int/` (23 files, gitignored). `Saved\UT4-splitscreen` does not exist: his first launch
-  migrates. `Saved\Logs` are from run11.
-- Round-9 worktrees merged and removed; no stray branches. Remote `origin` = `https://github.com/rebelancap/UT4-splitscreen`
-  (private), `main` pushed at the end of this round.
+- `Plugins\UT4-splitscreen` = **1.0.0** (BUILD-INFO "from commit c898079"; dll sha256 7c5dbbd5...). Release assets in `build\`
+  and on GitHub (v1.0.0). Nothing running (headless check instance stopped, no CrashReportClient).
+- `Documents\UnrealTournament\Saved\UT4-splitscreen` now EXISTS (created by the 1.0.0 headless check's migration: 5 files
+  copied from `Saved\UTSplit`, which is untouched). `Saved\Logs\UT4-splitscreen.log` is from that check.
+- Remote `origin` = `https://github.com/rebelancap/UT4-splitscreen` (public), `main` pushed.
 - **Agent coordination rule:** only one agent may install or launch the game at a time; use `work/m9/launch.ps1`
   (refuses while another game runs, off screen, muted) with `-utsplit_realpads=0`.
