@@ -1303,7 +1303,7 @@ void DrawBorders(void* Canvas)
 {
     const int Style = Settings_ViewBorder();
     void* VC = UTSplit_ViewportClient();
-    if (!Canvas || !VC || !pDrawRect) return;
+    if (!Canvas || !VC || !pDrawRect || !gOffCanvas) return;
     const int Type = *((uint8_t*)VC + OFF_UGVC_ActiveSplitscreenType);
     const FTArrayRaw* Info = (const FTArrayRaw*)((uint8_t*)VC + OFF_UGVC_SplitscreenInfo);
     const FTArrayRaw* Cells = (Type > 0 && Info->Data && Type < Info->Num && Info->Num <= 16) ? (const FTArrayRaw*)Info->Data + Type : nullptr;
