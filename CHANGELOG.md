@@ -3,8 +3,8 @@
 Local splitscreen for Unreal Tournament 4: https://github.com/rebelancap/UT4-splitscreen
 
 ## 1.0.0 (first GitHub release, 2026-12-15)
-First public release of UT4-splitscreen: everything below (dev builds 0.0.0.1 - 0.0.0.21). Install with
-`UT4-splitscreen-1.0.0-setup.exe`, or unzip `UT4-splitscreen\` into `<game>\UnrealTournament\Plugins\`.
+First public release of UT4-splitscreen: everything below (dev builds 0.0.0.1 - 0.0.0.21). Install: unzip
+`UT4-splitscreen\` from the zip into `<game>\UnrealTournament\Plugins\` (one release asset; the setup exe is not shipped).
 
 ## 0.0.0.21
 - Weapon hand "Left" is labelled "(no effect in UT)": UT's weapon code re-centres a left-handed gun every frame; Right / Centre / Hidden work.

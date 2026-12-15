@@ -3,7 +3,7 @@
 ## Current state
 
 **UT4-splitscreen 1.0.0 RELEASED 2026-12-15** (Austin's call): `https://github.com/rebelancap/UT4-splitscreen/releases/tag/v1.0.0`
-(setup.exe 6a0885e3..., zip 5b9f03ba..., SHA256.txt; repo public). Installed `Plugins\UT4-splitscreen` = 1.0.0 (BUILD-INFO
+(one asset: the zip, sha256 f77da53d...; Austin 2026-12-15: no setup exe / SHA file on releases, `package.ps1 -Setup` still builds the installer unshipped; repo public). Installed `Plugins\UT4-splitscreen` = 1.0.0 (BUILD-INFO
 "from commit c898079"), headless load check passed (banner, hooks ok, migration line). **Dev builds are now 1.0.0.1,
 1.0.0.2, ...** (program-wide rules). Content of 1.0.0 = 0.0.0.21 below. Round 9 (agent-verified, `work/m9/SHOTS.txt` runs 0-11): (1) **public name
 UT4-splitscreen** everywhere a user sees it (plugin folder / descriptor / DLL `UE4-UT4-splitscreen-Win64-Shipping.dll`, a
@@ -342,8 +342,7 @@ must start without P1 pressing Enter.
 
 ## Live claims
 
-- `Plugins\UT4-splitscreen` = **1.0.0** (BUILD-INFO "from commit c898079"; dll sha256 7c5dbbd5...). Release assets in `build\`
-  and on GitHub (v1.0.0). Nothing running (headless check instance stopped, no CrashReportClient).
+- `Plugins\UT4-splitscreen` = **1.0.0** (BUILD-INFO "from commit c898079"; dll sha256 7c5dbbd5...). Release zip in `build\` and on GitHub (v1.0.0, single asset). Nothing running (headless check instance stopped, no CrashReportClient).
 - `Documents\UnrealTournament\Saved\UT4-splitscreen` now EXISTS (created by the 1.0.0 headless check's migration: 5 files
   copied from `Saved\UTSplit`, which is untouched). `Saved\Logs\UT4-splitscreen.log` is from that check.
 - Remote `origin` = `https://github.com/rebelancap/UT4-splitscreen` (public), `main` pushed.

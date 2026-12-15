@@ -1,9 +1,9 @@
 <#
 .SYNOPSIS
-  Release-candidate files for the version in VERSION, in build\:
-    UT4-splitscreen-<version>-setup.exe            one-file installer (src\Setup, plugin files embedded)
-    UT4-splitscreen-<version>-windows-x86_64.zip   UT4-splitscreen\ plugin folder (manual drop-in) + README.txt
-    UT4-splitscreen-<version>-SHA256.txt           SHA-256 of both
+  The release asset for the version in VERSION, in build\:
+    UT4-splitscreen-<version>-windows-x86_64.zip   UT4-splitscreen\ plugin folder (unzip into Plugins\) + README.txt
+  With -Setup also UT4-splitscreen-<version>-setup.exe (src\Setup, plugin files embedded): not shipped since 1.0.0
+  (Austin, 2026-12-15: one asset only; the zip is the install).
 
 .DESCRIPTION
   Runs scripts\build.ps1 first if build\UT4-splitscreen is missing or its BUILD-INFO.txt is not VERSION.
@@ -12,7 +12,7 @@
 .PARAMETER Rebuild
   Always run scripts\build.ps1 first.
 #>
-param([switch]$Rebuild)
+param([switch]$Rebuild, [switch]$Setup)
 $ErrorActionPreference = 'Stop'
 $Repo = Split-Path -Parent $PSScriptRoot
 $Build = Join-Path $Repo 'build'
@@ -43,7 +43,11 @@ foreach ($rel in $Files.Values) { if (-not (Test-Path (Join-Path $Plugin $rel)))
 $DllVer = (Get-Item (Join-Path $Plugin $Files['203'])).VersionInfo.ProductVersion
 if ($DllVer -ne $Version) { throw "DLL version resource says '$DllVer', VERSION says $Version" }
 
-# --- setup exe: generated resource script embeds build\UT4-splitscreen\* ---
+$Name = "$PName-$Version"
+$OutZip = Join-Path $Build "$Name-windows-x86_64.zip"
+$OutExe = Join-Path $Build "$Name-setup.exe"
+if ($Setup) {
+# --- setup exe (optional): generated resource script embeds build\UT4-splitscreen\* ---
 $Gen = Join-Path $Build 'gen'
 $SObj = Join-Path $Build 'obj\setup'
 New-Item -ItemType Directory -Force $SObj | Out-Null
@@ -98,13 +102,10 @@ $Bat = Join-Path $SObj 'build-setup.bat'
 $Cmd | Set-Content -Encoding ascii $Bat
 & cmd.exe /c "`"$Bat`""
 if ($LASTEXITCODE -ne 0) { throw "setup build failed ($LASTEXITCODE)" }
-
-# --- outputs ---
-$Name = "$PName-$Version"
-$OutExe = Join-Path $Build "$Name-setup.exe"
-$OutZip = Join-Path $Build "$Name-windows-x86_64.zip"
-$OutSha = Join-Path $Build "$Name-SHA256.txt"
 Copy-Item -Force $SetupExe $OutExe
+}
+
+# --- the zip ---
 
 $Readme = (Get-Content (Join-Path $PSScriptRoot 'release\README.txt') -Raw).Replace('@VERSION@', $Version) -replace "`r?`n", "`r`n"
 if (Test-Path $OutZip) { Remove-Item -Force $OutZip }
@@ -118,11 +119,8 @@ try {
     $w.Write($Readme); $w.Dispose()
 } finally { $Zip.Dispose() }
 
-$Lines = foreach ($f in @($OutExe, $OutZip)) { "$((Get-FileHash -Algorithm SHA256 $f).Hash.ToLower())  $(Split-Path -Leaf $f)" }
-$Lines -join "`r`n" | Set-Content -Encoding ascii $OutSha
-
 Write-Host "packaged $PName $Version"
-foreach ($f in @($OutExe, $OutZip, $OutSha)) { Write-Host ("  {0,10:N0}  {1}" -f (Get-Item $f).Length, $f) }
-Get-Content $OutSha | ForEach-Object { Write-Host "  $_" }
+$Outs = @($OutZip); if ($Setup) { $Outs += $OutExe }
+foreach ($f in $Outs) { Write-Host ("  {0,10:N0}  {1}  sha256 {2}" -f (Get-Item $f).Length, $f, (Get-FileHash -Algorithm SHA256 $f).Hash.ToLower()) }
 $z = [IO.Compression.ZipFile]::OpenRead($OutZip)
 try { $z.Entries | ForEach-Object { Write-Host ("    zip {0,10:N0}  {1}" -f $_.Length, $_.FullName) } } finally { $z.Dispose() }

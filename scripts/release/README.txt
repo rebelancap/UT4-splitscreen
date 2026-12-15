@@ -2,14 +2,11 @@ UT4-splitscreen @VERSION@ - local splitscreen for Unreal Tournament 4 (the free 
 2-4 players on one PC with gamepads: each player gets their own view, profile and menu.
 Source, changelog and help: https://github.com/rebelancap/UT4-splitscreen
 
-INSTALL (either way; close Unreal Tournament first)
-- Run UT4-splitscreen-@VERSION@-setup.exe. It finds your game (Epic launcher, or the folder it sits in)
-  or asks for the folder that has Engine and UnrealTournament inside, then adds the plugin folder
-  <game>\UnrealTournament\Plugins\UT4-splitscreen\. No game file is changed.
-  It also removes an old Plugins\UTSplit\ folder (this mod's name up to 0.0.0.20).
-- Or unzip: copy the UT4-splitscreen folder from the zip into <game>\UnrealTournament\Plugins\
+INSTALL (close Unreal Tournament first)
+- Copy the UT4-splitscreen folder from this zip into <game>\UnrealTournament\Plugins\
   so that you have <game>\UnrealTournament\Plugins\UT4-splitscreen\UT4-splitscreen.uplugin.
-  Delete an old <game>\UnrealTournament\Plugins\UTSplit\ folder if there is one.
+  <game> is the folder that has Engine and UnrealTournament inside. No game file is changed.
+  Delete an old <game>\UnrealTournament\Plugins\UTSplit\ folder if there is one (this mod's name before 1.0.0).
 Then launch Unreal Tournament as usual.
 
 PLAY
@@ -19,8 +16,7 @@ PLAY
 - Back+Start opens your own menu (Player 2-4: hold it 2 s to leave).
 
 REMOVE
-- Run the setup exe again and pick Remove (or run it with /uninstall),
-  or delete <game>\UnrealTournament\Plugins\UT4-splitscreen\.
+- Delete <game>\UnrealTournament\Plugins\UT4-splitscreen\.
 
 LOGS
 - Documents\UnrealTournament\Saved\Logs\UT4-splitscreen.log (and UnrealTournament.log beside it).
