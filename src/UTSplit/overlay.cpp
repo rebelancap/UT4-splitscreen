@@ -135,10 +135,11 @@ enum EAction { A_None, A_Resume, A_SwitchTeam, A_Suicide, A_LeaveAsk, A_LeaveYes
                A_Ext, A_ExtOpen,
                A_Quick,     // 0.0.0.10: P1 quick match (matchopts.cpp)
                A_MainStart, A_MainClose, A_ProfNew, A_ProfList,     // 0.0.0.12: main-menu Splitscreen page, Profiles page
-               A_PickUT };   // 0.0.0.19: Player 1 picks "UT's own"
+               A_PickUT,     // 0.0.0.19: Player 1 picks "UT's own"
+               A_ProfRename };   // 0.0.0.21: "Rename..." (named profile)
 enum EPage { P_Pause, P_LeaveConfirm, P_EndConfirm, P_Test, P_Picker, P_Keyboard, P_Profile, P_DelList, P_DelConfirm,
              P_Main, P_Profiles };   // 0.0.0.12
-enum EKbPurpose { KB_NewJoin, KB_NewSwitch, KB_SaveAs, KB_Ext, KB_NewProfile };
+enum EKbPurpose { KB_NewJoin, KB_NewSwitch, KB_SaveAs, KB_Ext, KB_NewProfile, KB_Rename };
 
 enum { MAX_ROWS = 72 };
 
@@ -386,7 +387,8 @@ void BuildPage(int Slot, int PageId, FPage& P)
     }
     case P_Keyboard:
         if (UI.KbPurpose == KB_Ext) wcscpy_s(P.Title, UI.KbTitle);
-        else _snwprintf_s(P.Title, _countof(P.Title), _TRUNCATE, UI.KbPurpose == KB_SaveAs ? L"Save as new profile: name" : L"New profile: your name");
+        else _snwprintf_s(P.Title, _countof(P.Title), _TRUNCATE, UI.KbPurpose == KB_SaveAs ? L"Save as new profile: name"
+                          : UI.KbPurpose == KB_Rename ? L"Rename profile" : L"New profile: your name");
         break;   // drawn and driven by the keyboard code
     case P_Profile:
     {
@@ -400,6 +402,7 @@ void BuildPage(int Slot, int PageId, FPage& P)
         else wcscpy_s(P.Text[0], L"Playing as Guest: changes last until you leave.");
         Add(MakeRow(RK_Text, P.Text[0], A_None, nullptr));
         Add(MakeRow(RK_Submenu, L"Switch profile", A_ProfSwitch, L"Play as another profile or as a Guest."));
+        if (Named) Add(MakeRow(RK_Submenu, L"Rename...", A_ProfRename, L"A new name for this profile (and you in game)."));   // 0.0.0.21
         Add(MakeRow(RK_Submenu, Named ? L"Save as new profile..." : L"Keep my settings as a profile...", A_ProfSaveAs,
                     Named ? L"A copy under a new name; you go on with the copy." : L"Name it; your settings are saved from now on."));
         Add(MakeRow(Profiles_Count() ? RK_Submenu : RK_Disabled, L"Delete a profile...", A_ProfDelList, nullptr, L"no saved profiles"));
@@ -418,6 +421,23 @@ void BuildPage(int Slot, int PageId, FPage& P)
         R = MakeRow(RK_Choice, L"Auto weapon switch", A_ProfField, L"Switch to a better weapon when you pick it up.");
         R.Choices = kOffOn; R.NumChoices = 2; R.ChoiceVal = &D->AutoSwitch;
         if (!P1UT) Add(R);
+        // 0.0.0.21: weapon hand, HUD size / opacity, crosshair (+ size, colour), character. UT's own (P1): UT's Esc menu.
+        if (!P1UT)
+        {
+            const FUTSHudRow* HR = nullptr;
+            int NH = Profiles_HudRows(&HR);
+            for (int h = 0; h < NH; ++h)
+            {
+                if (Profiles_HudRowNeedsCrosshair(HR[h]) && D->Crosshair <= 0)
+                {
+                    Add(MakeRow(RK_Disabled, HR[h].Label, A_None, nullptr, L"pick a crosshair first"));
+                    continue;
+                }
+                R = MakeRow(RK_Choice, HR[h].Label, A_ProfField, HR[h].Help);
+                R.Choices = HR[h].Choices; R.NumChoices = HR[h].NumChoices; R.ChoiceVal = Profiles_HudField(D, HR[h]);
+                Add(R);
+            }
+        }
         break;
     }
     case P_DelList:
@@ -617,10 +637,11 @@ void KbKeyAt(int R, int C, int& Kind, wchar_t& Ch, int& C0, int& C1)
     else { Kind = KK_Done; C0 = 7; C1 = 9; }
 }
 
-void OpenKeyboard(int Slot, int Purpose)
+void OpenKeyboard(int Slot, int Purpose, const wchar_t* Prefill = nullptr)
 {
     FSlotUI& U = gUI[Slot];
     U.KbText[0] = 0; U.KbRow = 0; U.KbCol = 0; U.KbShift = false; U.KbPurpose = Purpose;
+    if (Prefill) wcsncpy_s(U.KbText, Prefill, _TRUNCATE);
     PushPage(Slot, P_Keyboard);
 }
 
@@ -667,6 +688,22 @@ void KbDone(int Slot)
         return;
     }
     wchar_t Clean[UTS_NAME_MAX + 1], Msg[96];
+    if (U.KbPurpose == KB_Rename)   // 0.0.0.21: rename the slot's own named profile
+    {
+        int Idx = Profiles_SlotIndex(Slot);
+        wchar_t Old[UTS_NAME_MAX + 1] = L"";
+        if (const FUTSProfile* Pr = Profiles_At(Idx)) wcscpy_s(Old, Pr->Name);
+        int RR = Idx >= 0 ? Profiles_Rename(Slot, Idx, U.KbText, Clean) : 6;
+        Log(L"overlay: slot %d rename \"%s\" -> \"%s\" (result %d)", Slot, Old, U.KbText, RR);
+        if (RR == 1) { SetNote(Slot, L"Type a name (letters, digits, - _)", 3.f); return; }
+        if (RR == 2) { _snwprintf_s(Msg, _countof(Msg), _TRUNCATE, L"%s is reserved: pick another name", Clean); SetNote(Slot, Msg, 3.f); return; }
+        if (RR == 5) { SetNote(Slot, L"Another player is using this profile", 3.f); return; }
+        if (RR != 0) { SetNote(Slot, L"Could not rename the profile", 3.f); return; }
+        _snwprintf_s(Msg, _countof(Msg), _TRUNCATE, L"Renamed to %s", Clean);
+        SetNote(Slot, Msg, 3.f);
+        while (U.Depth > 1 && TopPage(Slot) != P_Profile) --U.Depth;
+        return;
+    }
     int R = Profiles_CheckName(U.KbText, Clean);
     if (U.KbPurpose == KB_NewProfile && R == 0)
     {
@@ -820,6 +857,9 @@ void DoAction(int Slot, const FRow& R)
         break;
     }
     case A_ProfSaveAs: OpenKeyboard(Slot, KB_SaveAs); break;
+    case A_ProfRename:
+        if (const FUTSProfile* Pr = Profiles_At(Profiles_SlotIndex(Slot))) OpenKeyboard(Slot, KB_Rename, Pr->Name);
+        break;
     case A_ProfDelList: PushPage(Slot, P_DelList); break;
     case A_ProfDelAsk:
         if (const FUTSProfile* Pr = Profiles_At(R.Arg))
