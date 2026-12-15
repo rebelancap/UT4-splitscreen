@@ -52,6 +52,7 @@ typedef int   (*LPGetControllerId_t)(const void* LP);
 typedef uint32_t (*PPO_t)();
 typedef void* (*GetFont_t)(const void* HUD, int SizeIndex);
 typedef void  (*DrawRect_t)(void* HUD, FLinearColor Color, float X, float Y, float W, float H);
+typedef void  (*VCGetViewportSize_t)(const void* VC, float* OutSize2);   // UGameViewportClient::GetViewportSize(FVector2D&)
 typedef void  (*DrawText_t)(void* HUD, const FString* Text, FLinearColor Color, float X, float Y, void* Font, float Scale, bool bScalePosition);
 typedef void  (*DrawLine_t)(void* HUD, float X0, float Y0, float X1, float Y1, FLinearColor Color, float Thickness);
 typedef void  (*GetTextSize_t)(const void* HUD, const FString* Text, float* W, float* H, void* Font, float Scale);
@@ -73,6 +74,7 @@ PCGetLP_t     pPCGetLP;
 LPGetControllerId_t pGetControllerId;
 GetFont_t     pGetFont;
 DrawRect_t    pDrawRect;
+VCGetViewportSize_t pVCGetViewportSize;   // 0.0.0.21 view borders: the window size (the debug canvas keeps the last view's clip)
 DrawText_t    pDrawText;
 DrawLine_t    pDrawLine;
 GetTextSize_t pGetTextSize;
@@ -1308,7 +1310,13 @@ void DrawBorders(void* Canvas)
     const FTArrayRaw* Info = (const FTArrayRaw*)((uint8_t*)VC + OFF_UGVC_SplitscreenInfo);
     const FTArrayRaw* Cells = (Type > 0 && Info->Data && Type < Info->Num && Info->Num <= 16) ? (const FTArrayRaw*)Info->Data + Type : nullptr;
     const int N = (Cells && Cells->Data && Cells->Num >= 2 && Cells->Num <= 8) ? Cells->Num : 0;
-    const float W = *(float*)((uint8_t*)Canvas + OFF_UCanvas_ClipX), Hh = *(float*)((uint8_t*)Canvas + OFF_UCanvas_ClipY);
+    // UE 4.15 UDebugDrawService::Draw re-inits the debug canvas (this one) to each player's view size and nothing resets it,
+    // so its ClipX/ClipY are the LAST view's size here: the cells are scaled by the whole window's size instead.
+    const float CW = *(float*)((uint8_t*)Canvas + OFF_UCanvas_ClipX), CH = *(float*)((uint8_t*)Canvas + OFF_UCanvas_ClipY);
+    float VS[2] = { 0.f, 0.f };
+    if (pVCGetViewportSize) pVCGetViewportSize(VC, VS);
+    const bool UseVP = VS[0] >= 16.f && VS[1] >= 16.f;
+    const float W = UseVP ? VS[0] : CW, Hh = UseVP ? VS[1] : CH;
     const bool Log1 = Type != gBorderLogType || Style != gBorderLogStyle;
     if (Log1)
     {
@@ -1321,8 +1329,8 @@ void DrawBorders(void* Canvas)
             int K = _snwprintf_s(L + Len, _countof(L) - Len, _TRUNCATE, L" [P%d %.2f,%.2f %.2fx%.2f]", i + 1, C.OriginX, C.OriginY, C.SizeX, C.SizeY);
             if (K > 0) Len += (size_t)K;
         }
-        Log(L"overlay: view borders %s; split type %d, %d cells%s; canvas %.0fx%.0f", Style == 0 ? L"off" : Style == 2 ? L"thick" : L"thin",
-            Type, N, L, W, Hh);
+        Log(L"overlay: view borders %s; split type %d, %d cells%s; window %.0fx%.0f (%s; canvas clip %.0fx%.0f)",
+            Style == 0 ? L"off" : Style == 2 ? L"thick" : L"thin", Type, N, L, W, Hh, UseVP ? L"viewport size" : L"canvas clip", CW, CH);
     }
     if (!Style || !N || W < 16.f || Hh < 16.f || W > 16384.f || Hh > 16384.f) return;
     const float T = fmaxf(2.f, floorf(Hh / 540.f + 0.5f)) * (Style == 2 ? 2.f : 1.f);   // Thin 2 px at 1080p, Thick twice that
@@ -1608,6 +1616,7 @@ int Overlay_Prepare(funchook* Hooks, const FOverlayHost& Host)
     Ok &= Resolve(pPCGetLP, Eng, "?GetLocalPlayer@APlayerController@@QEBAPEAVULocalPlayer@@XZ");
     Ok &= Resolve(pGetControllerId, Eng, "?GetControllerId@ULocalPlayer@@QEBAHXZ");
     Ok &= Resolve(pDrawRect, Eng, "?DrawRect@AHUD@@QEAAXUFLinearColor@@MMMM@Z");
+    Resolve(pVCGetViewportSize, Eng, "?GetViewportSize@UGameViewportClient@@QEBAXAEAUFVector2D@@@Z");   // optional (borders fall back to the clip)
     Ok &= Resolve(pDrawText, Eng, "?DrawText@AHUD@@QEAAXAEBVFString@@UFLinearColor@@MMPEAVUFont@@M_N@Z");
     Ok &= Resolve(pDrawLine, Eng, "?DrawLine@AHUD@@QEAAXMMMMUFLinearColor@@M@Z");
     Ok &= Resolve(pGetTextSize, Eng, "?GetTextSize@AHUD@@QEBAXAEBVFString@@AEAM1PEAVUFont@@M@Z");
