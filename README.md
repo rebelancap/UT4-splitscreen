@@ -6,6 +6,18 @@ https://github.com/rebelancap/UT4-splitscreen
 Unreal Tournament 4 alpha (UE 4.15, build CL 3525360), as a UE4 plugin in
 `UnrealTournament\Plugins\UT4-splitscreen\`. No game file is changed.
 
+## Get Unreal Tournament 4
+
+Epic no longer distributes the game; the community keeps it available at **https://ut4ever.org**.
+
+1. Download the UT4 Installer from https://ut4ever.org/installer, unzip it and run `UT4_Installer.exe`.
+2. Pick an install folder and click Install. It includes the UT4UU patch and makes a desktop shortcut
+   that starts the game without the Epic launcher.
+3. For online play only: register at https://ut4.timiimit.com, click "Get Code" and paste the code
+   into the game's login dialog.
+
+Prefer to do it by hand? See https://ut4ever.org/manual_installation.
+
 ## Install
 
 From a GitHub release (close Unreal Tournament first):
