@@ -377,6 +377,7 @@ bool Players_OnPadPress(int Pad, int Key)
     const int Own = Players_OwnerSlot(Pad);
     if (Own >= 2 && gSlot[Own].PadLost) { ReclaimPad(Own, Pad, L"its own slot pressed"); return false; }
     if (Own || Players_ReservedSlot(Pad)) return false;
+    if (!gPadOffset && !gP1Assigned && gCidOfSlot[Pad] == 0) return false;   // the would-be P1 pad (id 0) is not a free pad
     const int s = LostSlot();
     if (!s) return false;
     ReclaimPad(s, Pad, L"a free pad pressed");
@@ -526,6 +527,7 @@ const wchar_t* UTSplit_JoinHintText(int Pad)
         const FPadState* P = Input_Pad(Pad);
         if (!P || !P->LastRealMs || GetTickCount64() - P->LastRealMs > 10000) return nullptr;
         if (Players_OwnerSlot(Pad) || Players_ReservedSlot(Pad)) return nullptr;
+        if (P1Wanted && gCidOfSlot[Pad] == 0) return nullptr;   // the would-be P1 pad does not take a lost player over
         _snwprintf_s(Buf[Pad], _countof(Buf[Pad]), _TRUNCATE, L"Player %d: press any button", L);
         return Buf[Pad];
     }
