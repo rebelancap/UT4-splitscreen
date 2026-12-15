@@ -19,6 +19,8 @@
 #include <wctype.h>
 #include <math.h>
 #include <share.h>
+#include <stdarg.h>
+#include <stddef.h>
 
 #include "funchook.h"
 #include "profiles.h"
@@ -47,10 +49,175 @@ static FSlotProf gSlotP[UTS_MAX_SLOTS + 1];
 struct FWatch { void* LP; void* PC; };
 static FWatch gWatch[UTS_MAX_SLOTS + 1];   // UT side: the LP/PC we last applied to
 
+// ---------------------------------------------------------------------------
+// 0.0.0.21 HUD and character rows (DESIGN.md §3.4; work/rea-m9-hud.md). Index 0 of every list = "UT's" (that player's UT
+// profile value is left alone); the profile file stores names / values and only when not UT's.
+// ---------------------------------------------------------------------------
+static const wchar_t* const kHand[] = { L"UT's", L"Right", L"Left", L"Centre", L"Hidden" };
+static const wchar_t* const kHandKey[] = { L"", L"right", L"left", L"center", L"hidden" };   // EWeaponHand order (UTATypes.h)
+static const wchar_t* const kHudScale[] = { L"UT's", L"50%", L"60%", L"70%", L"80%", L"90%", L"100%", L"110%", L"120%", L"130%",
+                                            L"140%", L"150%" };   // i -> 40 + 10 i
+static const wchar_t* const kHudOpac[] = { L"UT's", L"10%", L"20%", L"30%", L"40%", L"50%", L"60%", L"70%", L"80%", L"90%", L"100%" };
+// Crosshair tags = UUTCrosshair::CrosshairTag of the stock BP_Crosshair_* blueprints (read from the pak, rea-m9-hud.md; the same
+// names as DefaultWeaponCrosshairs in UTATypes.h). Sniper / SniperUMG are zoom overlays, not offered.
+struct FCrossDef { const wchar_t* Tag; const wchar_t* Label; };
+static const FCrossDef kCross[] = {
+    { L"CrossDot", L"Dot" }, { L"CrossDefault", L"Classic" },
+    { L"CrossCross1", L"Cross 1" }, { L"CrossCross2", L"Cross 2" }, { L"CrossCross3", L"Cross 3" }, { L"CrossCross4", L"Cross 4" },
+    { L"CrossCross5", L"Cross 5" }, { L"CrossCross6", L"Cross 6" },
+    { L"CrossCircle1", L"Circle 1" }, { L"CrossCircle2", L"Circle 2" }, { L"CrossCircle3", L"Circle 3" }, { L"CrossCircle4", L"Circle 4" },
+    { L"CrossCircle5", L"Circle 5" },
+    { L"CrossBracket1", L"Bracket 1" }, { L"CrossBracket2", L"Bracket 2" }, { L"CrossBracket3", L"Bracket 3" },
+    { L"CrossBracket4", L"Bracket 4" }, { L"CrossBracket5", L"Bracket 5" },
+    { L"CrossTriad1", L"Triad 1" }, { L"CrossTriad2", L"Triad 2" }, { L"CrossTriad3", L"Triad 3" }, { L"CrossPointer", L"Pointer" },
+};
+enum { NUM_CROSS = (int)(sizeof(kCross) / sizeof(kCross[0])) };
+static const wchar_t* kCrossNames[NUM_CROSS + 1];
+static const wchar_t* const kCrossScale[] = { L"50%", L"60%", L"70%", L"80%", L"90%", L"100%", L"110%", L"120%", L"130%", L"140%",
+                                              L"150%", L"160%", L"170%", L"180%", L"190%", L"200%" };   // i -> 50 + 10 i
+enum { CROSS_SCALE_DEF = 5 };
+struct FColorDef { const wchar_t* Key; const wchar_t* Label; float R, G, B; };
+static const FColorDef kColors[] = {
+    { L"white", L"White", 1.f, 1.f, 1.f }, { L"red", L"Red", 1.f, 0.f, 0.f }, { L"green", L"Green", 0.f, 1.f, 0.f },
+    { L"blue", L"Blue", 0.f, 0.35f, 1.f }, { L"yellow", L"Yellow", 1.f, 1.f, 0.f }, { L"cyan", L"Cyan", 0.f, 1.f, 1.f },
+    { L"magenta", L"Magenta", 1.f, 0.f, 1.f }, { L"orange", L"Orange", 1.f, 0.35f, 0.f },
+};
+enum { NUM_COLORS = (int)(sizeof(kColors) / sizeof(kColors[0])) };
+static const wchar_t* kColorNames[NUM_COLORS];
+// Characters = the stock AUTCharacterContent blueprints in the pak (class paths as the bot profiles reference them; display
+// names from each blueprint's DisplayName; rea-m9-hud.md). UNUSED_TC_Male04 is left out.
+struct FCharDef { const wchar_t* Path; const wchar_t* Label; };
+static const FCharDef kChars[] = {
+    { L"/Game/RestrictedAssets/Character/Malcom_New/Malcolm_New.Malcolm_New_C", L"Malcolm" },
+    { L"/Game/EpicInternal/Teams/ThunderCrash/TC_Male01.TC_Male01_C", L"Taye - Thunder Champion" },
+    { L"/Game/EpicInternal/Teams/ThunderCrash/TC_Male02.TC_Male02_C", L"Taye - OP23-PA" },
+    { L"/Game/EpicInternal/Teams/ThunderCrash/TC_Male03.TC_Male03_C", L"Taye - Urban Assault" },
+    { L"/Game/EpicInternal/Teams/ThunderCrash/TC_Male04.TC_Male04_C", L"Taye - Thunder Elite" },
+    { L"/Game/EpicInternal/Teams/ThunderCrash/TC_Male05.TC_Male05_C", L"Taye - Swamp Rat" },
+    { L"/Game/EpicInternal/Teams/BlackLegion/NecrisFemale01.NecrisFemale01_C", L"Visse - Black Legion" },
+    { L"/Game/EpicInternal/Teams/BlackLegion/NecrisFemale02.NecrisFemale02_C", L"Visse - White Rabbit" },
+    { L"/Game/EpicInternal/Teams/BlackLegion/NecrisFemale03.NecrisFemale03_C", L"Visse - Sacrifice" },
+    { L"/Game/EpicInternal/Teams/BlackLegion/NecrisFemale04.NecrisFemale04_C", L"Visse - Coat" },
+    { L"/Game/EpicInternal/Teams/BlackLegion/NecrisMale.NecrisMale_C", L"Samael - Black Legion" },
+    { L"/Game/EpicInternal/Teams/BlackLegion/NecrisMale01.NecrisMale01_C", L"Samael - Legion Alt" },
+    { L"/Game/EpicInternal/Teams/BlackLegion/NecrisMale02.NecrisMale02_C", L"Samael - Dark Phayder" },
+    { L"/Game/EpicInternal/Teams/BlackLegion/NecrisMale03.NecrisMale03_C", L"Samael - Blood Moon Alt" },
+    { L"/Game/EpicInternal/Teams/BlackLegion/NecrisMale04.NecrisMale04_C", L"Samael - The Chaplain" },
+    { L"/Game/EpicInternal/Teams/BlackLegion/NecrisMale05.NecrisMale05_C", L"Samael - Blood Moon" },
+    { L"/Game/EpicInternal/Teams/BlackLegion/NecrisMale_Damian01.NecrisMale_Damian01_C", L"Damian - Black Legion" },
+    { L"/Game/EpicInternal/Teams/BlackLegion/NecrisMale_Damian02.NecrisMale_Damian02_C", L"Damian - Nanosuit" },
+    { L"/Game/EpicInternal/Teams/BlackLegion/NecrisMale_Necroth01.NecrisMale_Necroth01_C", L"Necroth 1" },
+    { L"/Game/EpicInternal/Teams/BlackLegion/NecrisMale_Necroth02.NecrisMale_Necroth02_C", L"Necroth 2" },
+    { L"/Game/EpicInternal/Teams/BlackLegion/NecrisMale_Necroth03.NecrisMale_Necroth03_C", L"Necroth 3" },
+    { L"/Game/EpicInternal/Teams/IronSkull/Char_Garog/SkaarjMale01.SkaarjMale01_C", L"Garog - Skaarj Trooper" },
+    { L"/Game/EpicInternal/Teams/IronSkull/Char_Garog/SkaarjMale02.SkaarjMale02_C", L"Garog - Naalgesh" },
+    { L"/Game/EpicInternal/Teams/IronSkull/Char_Garog/SkaarjMale03.SkaarjMale03_C", L"Garog - Interloper" },
+};
+enum { NUM_CHARS = (int)(sizeof(kChars) / sizeof(kChars[0])) };
+static const wchar_t* kCharNames[NUM_CHARS + 1];
+
+static FUTSHudRow gHudRows[7];
+static int gNumHudRows = 0;
+static void InitHudTables()
+{
+    if (gNumHudRows) return;
+    kCrossNames[0] = L"UT's (per weapon)";
+    for (int i = 0; i < NUM_CROSS; ++i) kCrossNames[i + 1] = kCross[i].Label;
+    for (int i = 0; i < NUM_COLORS; ++i) kColorNames[i] = kColors[i].Label;
+    kCharNames[0] = L"UT's";
+    for (int i = 0; i < NUM_CHARS; ++i) kCharNames[i + 1] = kChars[i].Label;
+    gHudRows[gNumHudRows++] = { L"Weapon hand", L"Which side your gun is on; Hidden = no gun in view.", kHand, 5, offsetof(FUTSProfile, WeaponHand) };
+    gHudRows[gNumHudRows++] = { L"HUD size", L"Size of the HUD in your view.", kHudScale, 12, offsetof(FUTSProfile, HudScale) };
+    gHudRows[gNumHudRows++] = { L"HUD opacity", L"How solid the HUD is drawn.", kHudOpac, 11, offsetof(FUTSProfile, HudOpacity) };
+    gHudRows[gNumHudRows++] = { L"Crosshair", L"One crosshair for every weapon, or UT's per-weapon ones.", kCrossNames, NUM_CROSS + 1,
+                                offsetof(FUTSProfile, Crosshair) };
+    gHudRows[gNumHudRows++] = { L"Crosshair size", L"Size of your crosshair.", kCrossScale, 16, offsetof(FUTSProfile, CrossScale) };
+    gHudRows[gNumHudRows++] = { L"Crosshair colour", L"Colour of your crosshair.", kColorNames, NUM_COLORS, offsetof(FUTSProfile, CrossColor) };
+    gHudRows[gNumHudRows++] = { L"Character", L"Your player model (others see it).", kCharNames, NUM_CHARS + 1, offsetof(FUTSProfile, Character) };
+}
+int Profiles_HudRows(const FUTSHudRow** Out) { InitHudTables(); *Out = gHudRows; return gNumHudRows; }
+bool Profiles_HudRowNeedsCrosshair(const FUTSHudRow& R)
+{
+    return R.Field == offsetof(FUTSProfile, CrossScale) || R.Field == offsetof(FUTSProfile, CrossColor);
+}
+
+// missing keys = UT's own values
+static void HudDefaults(FUTSProfile& P)
+{
+    P.WeaponHand = 0; P.HudScale = 0; P.HudOpacity = 0; P.Crosshair = 0; P.CrossScale = CROSS_SCALE_DEF; P.CrossColor = 0; P.Character = 0;
+}
+
+static bool HudKV(FUTSProfile& P, const wchar_t* Kw, const wchar_t* Val, bool* Bad)
+{
+    wchar_t* End = nullptr;
+    if (!_wcsicmp(Kw, L"weapon_hand"))
+    {
+        int F = -1;
+        for (int i = 1; i < 5; ++i) if (!_wcsicmp(Val, kHandKey[i])) F = i;
+        if (F > 0) P.WeaponHand = F; else *Bad = true;
+    }
+    else if (!_wcsicmp(Kw, L"hud_scale"))
+    {
+        long V = wcstol(Val, &End, 10);
+        if (End != Val && V >= 50 && V <= 150 && V % 10 == 0) P.HudScale = (int)(V - 40) / 10; else *Bad = true;
+    }
+    else if (!_wcsicmp(Kw, L"hud_opacity"))
+    {
+        long V = wcstol(Val, &End, 10);
+        if (End != Val && V >= 10 && V <= 100 && V % 10 == 0) P.HudOpacity = (int)V / 10; else *Bad = true;
+    }
+    else if (!_wcsicmp(Kw, L"crosshair"))
+    {
+        int F = -1;
+        for (int i = 0; i < NUM_CROSS; ++i) if (!_wcsicmp(Val, kCross[i].Tag)) F = i + 1;
+        if (F > 0) P.Crosshair = F; else *Bad = true;
+    }
+    else if (!_wcsicmp(Kw, L"crosshair_scale"))
+    {
+        double D = wcstod(Val, &End);
+        int I = (int)floor((D * 100.0 - 50.0) / 10.0 + 0.5);
+        if (End != Val && I >= 0 && I < 16) P.CrossScale = I; else *Bad = true;
+    }
+    else if (!_wcsicmp(Kw, L"crosshair_color"))
+    {
+        int F = -1;
+        for (int i = 0; i < NUM_COLORS; ++i) if (!_wcsicmp(Val, kColors[i].Key)) F = i;
+        if (F >= 0) P.CrossColor = F; else *Bad = true;
+    }
+    else if (!_wcsicmp(Kw, L"character"))
+    {
+        int F = -1;
+        for (int i = 0; i < NUM_CHARS; ++i) if (!_wcsicmp(Val, kChars[i].Path)) F = i + 1;
+        if (F > 0) P.Character = F; else *Bad = true;
+    }
+    else return false;
+    return true;
+}
+
+static void HudSaveText(const FUTSProfile& P, wchar_t* Out, size_t Count)
+{
+    wchar_t L[160];
+    auto Add = [&](const wchar_t* Fmt, ...) {
+        va_list A; va_start(A, Fmt);
+        _vsnwprintf_s(L, _countof(L), _TRUNCATE, Fmt, A);
+        va_end(A);
+        wcscat_s(Out, Count, L);
+    };
+    Out[0] = 0;
+    if (P.WeaponHand > 0 && P.WeaponHand < 5) Add(L"weapon_hand \"%s\"\r\n", kHandKey[P.WeaponHand]);
+    if (P.HudScale > 0 && P.HudScale < 12) Add(L"hud_scale \"%d\"\r\n", 40 + 10 * P.HudScale);
+    if (P.HudOpacity > 0 && P.HudOpacity < 11) Add(L"hud_opacity \"%d\"\r\n", 10 * P.HudOpacity);
+    if (P.Crosshair > 0 && P.Crosshair <= NUM_CROSS) Add(L"crosshair \"%s\"\r\n", kCross[P.Crosshair - 1].Tag);
+    if (P.CrossScale != CROSS_SCALE_DEF && P.CrossScale >= 0 && P.CrossScale < 16) Add(L"crosshair_scale \"%.1f\"\r\n", (50 + 10 * P.CrossScale) / 100.0);
+    if (P.CrossColor > 0 && P.CrossColor < NUM_COLORS) Add(L"crosshair_color \"%s\"\r\n", kColors[P.CrossColor].Key);
+    if (P.Character > 0 && P.Character <= NUM_CHARS) Add(L"character \"%s\"\r\n", kChars[P.Character - 1].Path);
+}
+
 static void SetDefaults(FUTSProfile& P)
 {
     memset(&P, 0, sizeof(P));
     P.InvertLook = 0; P.Fov = 100.f; P.LookSens = 1.f; P.AutoSwitch = 1;   // UT defaults (ConfigDefaultFOV 100)
+    HudDefaults(P);         // 0.0.0.21: UT's HUD / crosshair / hand / character
     Controls_Defaults(P);   // M2: deadzone, crouch, button table
 }
 
@@ -191,6 +358,7 @@ static void ProfileKV(const wchar_t* Kw, const wchar_t* Val, const wchar_t* Rest
     else if (!_wcsicmp(Kw, L"fov")) { if (ParseNum(Val, 80, 120, &D)) P.Fov = (float)D; else *Bad = true; }
     else if (!_wcsicmp(Kw, L"look_sens")) { if (ParseNum(Val, 0.25, 3.0, &D)) { P.LookSens = (float)D; P.ParseSeen |= 2; } else *Bad = true; }   // M3: migrated in Controls_ParseDone
     else if (!_wcsicmp(Kw, L"auto_weapon_switch")) { if (ParseNum(Val, 0, 1, &D)) P.AutoSwitch = D >= 0.5 ? 1 : 0; else *Bad = true; }
+    else if (HudKV(P, Kw, Val, Bad)) {}                     // 0.0.0.21: HUD, crosshair, weapon hand, character
     else if (Controls_ParseKV(P, Kw, Val, Rest, Bad)) {}   // M2: deadzone, crouch, bind lines
     else *Bad = true;
 }
@@ -206,6 +374,8 @@ static bool SaveFile(const wchar_t* Path, const FUTSProfile& P, bool IsGuest)
                  IsGuest ? L"" : L"name \"", IsGuest ? L"" : P.Name, IsGuest ? L"" : L"\"\r\n",
                  P.InvertLook, P.Fov, P.AutoSwitch);
     size_t L = wcslen(T);
+    HudSaveText(P, T + L, _countof(T) - L);          // 0.0.0.21 (only what is not UT's)
+    L = wcslen(T);
     Controls_SaveText(P, T + L, _countof(T) - L);   // M2
     return WriteText(Path, T);
 }
@@ -290,6 +460,7 @@ static void SaveP1Choice()
 
 void Profiles_Init()
 {
+    InitHudTables();
     SetDefaults(gGuest);
     for (int s = 0; s <= UTS_MAX_SLOTS; ++s) { gSlotP[s] = FSlotProf{}; gSlotP[s].Index = -1; }
     PWSTR Docs = nullptr;
@@ -320,7 +491,8 @@ void Profiles_Init()
             wchar_t* Dot = wcsrchr(Key, L'.');
             if (Dot) *Dot = 0;
             if (wcslen(Key) > UTS_NAME_MAX) { UTSplit_Log(L"profiles: %s: key too long; ignored", FD.cFileName); continue; }
-            FUTSProfile P = gGuest;   // missing fields keep the guest defaults
+            FUTSProfile P = gGuest;   // missing fields keep the guest defaults ...
+            HudDefaults(P);           // ... except the 0.0.0.21 HUD / character keys: missing = UT's own
             P.Name[0] = 0;
             _snwprintf_s(Path, _countof(Path), _TRUNCATE, L"%s\\%s", gDir, FD.cFileName);
             if (!ParseFile(Path, &ProfileKV, &P)) continue;
@@ -354,12 +526,14 @@ void Profiles_Init()
         FSlotProf& S1 = gSlotP[1];
         S1.Assigned = true; S1.Index = -1;
         gP1Own = gGuest;
+        HudDefaults(gP1Own);
         _snwprintf_s(Path, _countof(Path), _TRUNCATE, L"%s\\_p1.txt", gDir);
         bool HaveOwn = ParseFile(Path, &ProfileKV, &gP1Own);
         if (HaveOwn) UTSplit_Log(L"profiles: player 1 (UT's own) aim settings from %s", Path);
         Controls_ParseDone(gP1Own);
         gP1Own.Name[0] = 0; gP1Own.Key[0] = 0; gP1Own.DirtyMs = 0;
         S1.Guest = gGuest;
+        HudDefaults(S1.Guest);
         _snwprintf_s(Path, _countof(Path), _TRUNCATE, L"%s\\_p1guest.txt", gDir);
         if (ParseFile(Path, &ProfileKV, &S1.Guest))
         {
@@ -441,6 +615,69 @@ bool Profiles_Delete(int Index)
         SaveP1Choice();
     }
     return true;
+}
+
+// 0.0.0.21 "Rename..." (reference §2.5): the slot's own named profile gets a new name and file key; a clash with another profile
+// becomes "Name 2", "Name 3", ... (names have no brackets, so not "Name (2)"); pad memory and the `p1` line follow the key.
+static void RenamedInGame(int Slot);   // UT side, below
+static void HudSlotReset(int Slot);
+static void HudSwap(int Slot, void* Obj, bool ToUT);
+int Profiles_Rename(int Slot, int Index, const wchar_t* NewName, wchar_t* Out)
+{
+    Out[0] = 0;
+    if (Index < 0 || Index >= gNumProf || !gStoreOk) return 6;
+    int User = Profiles_SlotUsing(Index);
+    if (User && User != Slot) return 5;
+    FUTSProfile& P = gProf[Index];
+    wchar_t Clean[UTS_NAME_MAX + 1], Key[UTS_NAME_MAX + 1];
+    int R = Profiles_CheckName(NewName, Clean);
+    if (R == 1 || R == 2) { wcscpy_s(Out, UTS_NAME_MAX + 1, Clean); return R; }
+    MakeKey(Clean, Key);
+    int Other = FindKey(Key);
+    if (Other >= 0 && Other != Index)
+    {
+        bool Found = false;
+        for (int n = 2; n < 100 && !Found; ++n)
+        {
+            wchar_t Suf[8], Try[UTS_NAME_MAX + 1], Base[UTS_NAME_MAX + 1];
+            _snwprintf_s(Suf, _countof(Suf), _TRUNCATE, L" %d", n);
+            int Keep = UTS_NAME_MAX - (int)wcslen(Suf);
+            wcsncpy_s(Base, Clean, _TRUNCATE);
+            if ((int)wcslen(Base) > Keep) Base[Keep] = 0;
+            for (int L = (int)wcslen(Base); L > 0 && IsSep(Base[L - 1]); --L) Base[L - 1] = 0;
+            _snwprintf_s(Try, _countof(Try), _TRUNCATE, L"%s%s", Base, Suf);
+            wchar_t K2[UTS_NAME_MAX + 1];
+            MakeKey(Try, K2);
+            int F = FindKey(K2);
+            if (F < 0 || F == Index) { wcscpy_s(Clean, Try); wcscpy_s(Key, K2); Found = true; }
+        }
+        if (!Found) return 6;
+    }
+    wchar_t OldKey[UTS_NAME_MAX + 1], OldName[UTS_NAME_MAX + 1], OldPath[MAX_PATH * 2], NewPath[MAX_PATH * 2];
+    wcscpy_s(OldKey, P.Key); wcscpy_s(OldName, P.Name);
+    PathFor(OldKey, OldPath, _countof(OldPath));
+    PathFor(Key, NewPath, _countof(NewPath));
+    wcscpy_s(P.Name, Clean);
+    wcscpy_s(P.Key, Key);
+    if (!SaveFile(NewPath, P, false))
+    {
+        wcscpy_s(P.Name, OldName); wcscpy_s(P.Key, OldKey);
+        UTSplit_Log(L"profiles: rename \"%s\" -> \"%s\" FAILED (cannot write %s)", OldName, Clean, NewPath);
+        return 6;
+    }
+    P.DirtyMs = 0;
+    bool Moved = _wcsicmp(OldKey, Key) != 0;
+    if (Moved && !DeleteFileW(OldPath)) UTSplit_Log(L"profiles: rename: could not delete %s (%lu)", OldPath, GetLastError());
+    bool PadChanged = false;
+    for (int p = 0; p < 8; ++p)
+        if (gPadLast[p][0] && !_wcsicmp(gPadLast[p], OldKey)) { wcscpy_s(gPadLast[p], Key); PadChanged = true; }
+    if (!_wcsicmp(gP1Choice, OldKey)) { wcscpy_s(gP1Choice, Key); PadChanged = PadChanged || gP1ChoiceSet; }
+    if (PadChanged) SavePadLast();
+    UTSplit_Log(L"profiles: renamed \"%s\" (%s.txt) -> \"%s\" (%s.txt)%s; pad memory / p1 line %s", OldName, OldKey, Clean, Key,
+                Moved ? L"" : L" (same file)", PadChanged ? L"updated" : L"unchanged");
+    wcscpy_s(Out, UTS_NAME_MAX + 1, Clean);
+    if (User) RenamedInGame(User);
+    return 0;
 }
 
 int Profiles_PadLast(int Pad)
@@ -545,6 +782,7 @@ void Profiles_SlotFreed(int Slot)
     S = FSlotProf{};
     S.Index = -1;
     gWatch[Slot] = FWatch{};
+    HudSlotReset(Slot);   // 0.0.0.21
 }
 
 void Profiles_Tick()
@@ -611,6 +849,30 @@ static ULONGLONG gP1CheckMs = 0;
 static float gP1FovLogged = -1.f;
 static uint64_t gKeyRightX = 0, gKeyRightY = 0;
 static int   gBlockedLogs = 0;
+
+// 0.0.0.21 HUD / crosshair / weapon hand fields of UUTProfileSettings (all by reflection; the crosshair parts inside the
+// SingleCustomWeaponCrosshair struct via FWeaponCustomizationInfo::StaticStruct()). UT's HUD reads them live from the
+// player's own profile object every frame (AUTHUD::VerifyProfileSettings resets CachedProfileSettings each DrawHUD).
+enum { HF_Hand, HF_Scale, HF_Opac, HF_XCustom, HF_XSingle, HF_XTag, HF_XScale, HF_XColor, HF_Num };
+static const wchar_t* const kHFName[HF_Num] = { L"WeaponHand", L"HUDWidgetScaleOverride", L"HUDWidgetOpacity", L"bCustomWeaponCrosshairs",
+                                                L"bSingleCustomWeaponCrosshair", L"SingleCustomWeaponCrosshair.CrosshairTag",
+                                                L"SingleCustomWeaponCrosshair.CrosshairScaleOverride",
+                                                L"SingleCustomWeaponCrosshair.CrosshairColorOverride" };
+struct FHudField { int Off; int Size; uint8_t Mask; };   // Mask != 0: one bit of a bitfield (probed like bAutoWeaponSwitch)
+static FHudField gHF[HF_Num];
+struct FHudVal { uint8_t B[16]; };
+struct FHudState { void* Obj; FHudVal Base[HF_Num], Ours[HF_Num]; bool Active[HF_Num]; };
+static FHudState gHud[UTS_MAX_SLOTS + 1];   // per slot: the object we wrote and UT's own values under ours
+static int   oCharPath = -1;
+struct FCharState { void* PS; int Want; };   // last PlayerState we pushed a character to, and which (0 = UT's)
+static FCharState gChar[UTS_MAX_SLOTS + 1];
+typedef void  (*SetHand_t)(void* PC, uint8_t Hand);
+typedef void  (*SetChar_t)(void* PS, const FStringAbi* Path);
+typedef void* (*StaticStruct_t)();
+static SetHand_t pSetHand;
+static SetChar_t pSetChar;
+static StaticClass_t pClsUTPS;
+static StaticStruct_t pXStruct;
 
 static const size_t OFF_UObject_Class = 0x10;
 static const size_t OFF_UPlayer_PlayerController = 0x30;
@@ -681,6 +943,41 @@ static bool ResolveFields()
         }
         UTSplit_Log(L"profiles: bAutoWeaponSwitch storage +0x%x mask 0x%02x (probed)", gAutoByte, gAutoMask);
     }
+    // 0.0.0.21 HUD / crosshair / weapon hand / character (names checked in the shipped DLL's reflection strings, rea-m9-hud.md)
+    for (FHudField& F : gHF) F = FHudField{ -1, 0, 0 };
+    gHF[HF_Hand] = { Off(CP, L"WeaponHand"), 1, 0 };            // EWeaponHand : uint8
+    gHF[HF_Scale] = { Off(CP, L"HUDWidgetScaleOverride"), 4, 0 };
+    gHF[HF_Opac] = { Off(CP, L"HUDWidgetOpacity"), 4, 0 };
+    const int HBool[2] = { HF_XCustom, HF_XSingle };
+    for (int k = 0; k < 2; ++k)
+    {
+        void* BP = Prop(CP, k ? L"bSingleCustomWeaponCrosshair" : L"bCustomWeaponCrosshairs");
+        int O = BP ? pPropOffset(BP) : -1;
+        if (O > 0 && O < 0x4000)
+        {
+            static uint8_t Scratch[0x4000 + 16];
+            memset(Scratch, 0, sizeof(Scratch));
+            pBoolSet(BP, Scratch, true, 0);
+            for (int b = O; b < O + 8 && b < (int)sizeof(Scratch); ++b)
+                if (Scratch[b]) { gHF[HBool[k]] = { b, 1, Scratch[b] }; break; }
+        }
+    }
+    int OX = Off(CP, L"SingleCustomWeaponCrosshair");
+    void* XS = pXStruct ? pXStruct() : nullptr;
+    if (OX > 0 && XS)
+    {
+        int T = Off(XS, L"CrosshairTag"), Sc = Off(XS, L"CrosshairScaleOverride"), Co = Off(XS, L"CrosshairColorOverride");
+        if (T > 0) gHF[HF_XTag] = { OX + T, 8, 0 };                // FName (ComparisonIndex, Number)
+        if (Sc > 0) gHF[HF_XScale] = { OX + Sc, 4, 0 };            // float
+        if (Co > 0) gHF[HF_XColor] = { OX + Co, 16, 0 };           // FLinearColor
+    }
+    oCharPath = Off(CP, L"CharacterPath");
+    UTSplit_Log(L"profiles: HUD fields (reflected): WeaponHand 0x%x HUDWidgetScaleOverride 0x%x HUDWidgetOpacity 0x%x "
+                L"bCustomWeaponCrosshairs +0x%x/0x%02x bSingleCustomWeaponCrosshair +0x%x/0x%02x SingleCustomWeaponCrosshair 0x%x "
+                L"(Tag 0x%x Scale 0x%x Color 0x%x; struct %p) CharacterPath 0x%x; SetWeaponHand %p ServerSetCharacter %p",
+                gHF[HF_Hand].Off, gHF[HF_Scale].Off, gHF[HF_Opac].Off, gHF[HF_XCustom].Off, gHF[HF_XCustom].Mask, gHF[HF_XSingle].Off,
+                gHF[HF_XSingle].Mask, OX, gHF[HF_XTag].Off, gHF[HF_XScale].Off, gHF[HF_XColor].Off, XS, oCharPath, pSetHand, pSetChar);
+
     gKeyRightX = NameOf(L"Gamepad_RightX");
     gKeyRightY = NameOf(L"Gamepad_RightY");
     UTSplit_Log(L"profiles: reflected offsets: UUTProfileSettings PlayerName 0x%x PlayerFOV 0x%x bAutoWeaponSwitch %p; "
@@ -701,6 +998,7 @@ static int ReadAuto(void* Obj) { return (Obj && gAutoByte > 0) ? ((((uint8_t*)Ob
 // A value that is neither ours nor UT's was set in UT's own menu: it becomes UT's own (ours comes back on the next check).
 static void P1SaveSwap(void* LP, bool Before)
 {
+    if (LP && gUTReady) HudSwap(1, *(void**)((uint8_t*)LP + gOffCurProfile), Before);   // 0.0.0.21: HUD / crosshair / hand too
     if (gP1OurAuto < 0 || !gP1AutoObj || !propAutoSwitch || !LP || !gUTReady) return;
     void* Obj = *(void**)((uint8_t*)LP + gOffCurProfile);
     if (Obj != gP1AutoObj) return;
@@ -791,6 +1089,11 @@ int Profiles_PrepareHooks(funchook* Hooks)
     U &= Res(pClsCam, Eng, "?StaticClass@APlayerCameraManager@@SAPEAVUClass@@XZ");
     U &= Res(pGetAxis, Eng, "?GetAxisProperties@UPlayerInput@@QEAA_NUFKey@@AEAUFInputAxisProperties@@@Z");
     U &= Res(pSetAxis, Eng, "?SetAxisProperties@UPlayerInput@@QEAAXUFKey@@AEBUFInputAxisProperties@@@Z");
+    // 0.0.0.21 optional (a missing one only turns its row's apply off)
+    Res(pSetHand, UT, "?SetWeaponHand@AUTPlayerController@@QEAAXW4EWeaponHand@@@Z");
+    Res(pSetChar, UT, "?ServerSetCharacter@AUTPlayerState@@QEAAXAEBVFString@@@Z");
+    Res(pClsUTPS, UT, "?StaticClass@AUTPlayerState@@SAPEAVUClass@@XZ");
+    Res(pXStruct, UT, "?StaticStruct@FWeaponCustomizationInfo@@SAPEAVUScriptStruct@@XZ");
     if (U)
     {
         gOffCurProfile = PPOCur();
@@ -801,6 +1104,7 @@ int Profiles_PrepareHooks(funchook* Hooks)
     return (R1 == 0 && R2 == 0) ? 0 : -2;
 }
 
+static void ApplyFields(int Slot, void* LP, bool Name, const wchar_t* Why);
 static void SetFStr(void* Obj, int Offset, const wchar_t* Text)
 {
     FStringAbi& S = *(FStringAbi*)((uint8_t*)Obj + Offset);
@@ -858,6 +1162,188 @@ static void SetAxis(void* PI, uint64_t Key, float Sens, int Invert)
     pSetAxis(PI, &K2, &P);
 }
 
+// ---------------------------------------------------------------------------
+// 0.0.0.21 HUD / crosshair / weapon hand (profile object) and character (PlayerState)
+// ---------------------------------------------------------------------------
+static bool HFOk(int f) { return gHF[f].Off > 0 && gHF[f].Size > 0; }
+static void HFRead(void* Obj, int f, FHudVal& V)
+{
+    memset(&V, 0, sizeof(V));
+    const uint8_t* P = (const uint8_t*)Obj + gHF[f].Off;
+    if (gHF[f].Mask) V.B[0] = (*P & gHF[f].Mask) ? 1 : 0;
+    else memcpy(V.B, P, (size_t)gHF[f].Size);
+}
+static void HFWrite(void* Obj, int f, const FHudVal& V)
+{
+    uint8_t* P = (uint8_t*)Obj + gHF[f].Off;
+    if (gHF[f].Mask) *P = V.B[0] ? (uint8_t)(*P | gHF[f].Mask) : (uint8_t)(*P & ~gHF[f].Mask);
+    else memcpy(P, V.B, (size_t)gHF[f].Size);
+}
+static bool HFSame(int f, const FHudVal& A, const FHudVal& B) { return !memcmp(A.B, B.B, gHF[f].Mask ? 1 : (size_t)gHF[f].Size); }
+
+// What the profile wants per field (false = UT's own value)
+static bool HudWant(const FUTSProfile* D, int f, FHudVal& V)
+{
+    memset(&V, 0, sizeof(V));
+    const bool X = D->Crosshair > 0 && D->Crosshair <= NUM_CROSS;
+    float F;
+    switch (f)
+    {
+    case HF_Hand: if (D->WeaponHand < 1 || D->WeaponHand > 4) return false; V.B[0] = (uint8_t)(D->WeaponHand - 1); return true;
+    case HF_Scale: if (D->HudScale < 1 || D->HudScale > 11) return false; F = (40 + 10 * D->HudScale) / 100.f; memcpy(V.B, &F, 4); return true;
+    case HF_Opac: if (D->HudOpacity < 1 || D->HudOpacity > 10) return false; F = D->HudOpacity / 10.f; memcpy(V.B, &F, 4); return true;
+    case HF_XCustom: case HF_XSingle: if (!X) return false; V.B[0] = 1; return true;
+    case HF_XTag:
+    {
+        if (!X) return false;
+        FNameOut N = {};
+        pFNameCtor(&N, kCross[D->Crosshair - 1].Tag, 1 /*FNAME_Add*/);
+        memcpy(V.B, &N, 8);
+        return true;
+    }
+    case HF_XScale:
+    {
+        if (!X) return false;
+        int I = (D->CrossScale >= 0 && D->CrossScale < 16) ? D->CrossScale : CROSS_SCALE_DEF;
+        F = (50 + 10 * I) / 100.f; memcpy(V.B, &F, 4); return true;
+    }
+    case HF_XColor:
+    {
+        if (!X) return false;
+        const FColorDef& C = kColors[(D->CrossColor >= 0 && D->CrossColor < NUM_COLORS) ? D->CrossColor : 0];
+        float L[4] = { C.R, C.G, C.B, 1.f };
+        memcpy(V.B, L, 16); return true;
+    }
+    }
+    return false;
+}
+
+// Our HUD values onto Obj (that player's profile object). Fields left at "UT's" keep (or get back) the value that was there before
+// ours; a value that is neither ours nor the old one was set in UT's own menu and becomes the new "UT's". Returns fields written.
+static int ApplyHud(int Slot, void* Obj, void* PC, const wchar_t* Why)
+{
+    if (Slot < 1 || Slot > UTS_MAX_SLOTS || !Obj) return 0;
+    FHudState& H = gHud[Slot];
+    if (Obj != H.Obj) { memset(&H, 0, sizeof(H)); H.Obj = Obj; }   // a new object: what it holds now is UT's
+    const FUTSProfile* D = Profiles_SlotData(Slot);
+    int Wrote = 0;
+    bool HandChanged = false;
+    for (int f = 0; f < HF_Num; ++f)
+    {
+        if (!HFOk(f)) continue;
+        FHudVal Cur, Want;
+        HFRead(Obj, f, Cur);
+        if (!H.Active[f] || !HFSame(f, Cur, H.Ours[f])) H.Base[f] = Cur;
+        if (HudWant(D, f, Want))
+        {
+            if (!HFSame(f, Cur, Want)) { HFWrite(Obj, f, Want); ++Wrote; if (f == HF_Hand) HandChanged = true; }
+            H.Ours[f] = Want; H.Active[f] = true;
+        }
+        else if (H.Active[f])
+        {
+            if (!HFSame(f, Cur, H.Base[f])) { HFWrite(Obj, f, H.Base[f]); ++Wrote; if (f == HF_Hand) HandChanged = true; }
+            H.Active[f] = false;
+        }
+    }
+    // AUTPlayerController::SetWeaponHand only re-places the held weapon (GetWeaponHand reads the profile object)
+    if (HandChanged && PC && pSetHand && IsA(PC, pClsUTPC))
+    {
+        FHudVal V; HFRead(Obj, HF_Hand, V);
+        pSetHand(PC, V.B[0]);
+    }
+    if (Wrote || _wcsicmp(Why, L"check") != 0)
+    {
+        UTSplit_Log(L"profiles: P%d HUD (%s): hand %s, HUD size %s, opacity %s, crosshair %s size %s colour %s; %d field(s) written on %p",
+                    Slot, Why, kHand[(D->WeaponHand >= 0 && D->WeaponHand < 5) ? D->WeaponHand : 0],
+                    kHudScale[(D->HudScale >= 0 && D->HudScale < 12) ? D->HudScale : 0], kHudOpac[(D->HudOpacity >= 0 && D->HudOpacity < 11) ? D->HudOpacity : 0],
+                    D->Crosshair > 0 && D->Crosshair <= NUM_CROSS ? kCross[D->Crosshair - 1].Tag : L"UT's",
+                    kCrossScale[(D->CrossScale >= 0 && D->CrossScale < 16) ? D->CrossScale : CROSS_SCALE_DEF],
+                    kColors[(D->CrossColor >= 0 && D->CrossColor < NUM_COLORS) ? D->CrossColor : 0].Key, Wrote, Obj);
+    }
+    return Wrote;
+}
+
+// Put UT's own values back (P1 back to UT's own, or around a save when Before) / ours again (after a save).
+static void HudSwap(int Slot, void* Obj, bool ToUT)
+{
+    FHudState& H = gHud[Slot];
+    if (!Obj || Obj != H.Obj) return;
+    int N = 0;
+    for (int f = 0; f < HF_Num; ++f)
+    {
+        if (!H.Active[f] || !HFOk(f)) continue;
+        if (ToUT)
+        {
+            FHudVal Cur; HFRead(Obj, f, Cur);
+            if (!HFSame(f, Cur, H.Ours[f])) H.Base[f] = Cur;   // changed in UT's own menu: that is UT's own now
+            HFWrite(Obj, f, H.Base[f]);
+        }
+        else HFWrite(Obj, f, H.Ours[f]);
+        ++N;
+    }
+    if (N && ToUT) UTSplit_Log(L"profiles: P%d: UT's own HUD / crosshair / hand values put back (%d field(s))", Slot, N);
+}
+
+static void PushCharacter(void* PS, const wchar_t* Path)
+{
+    FStringAbi S;
+    int N = (int)wcslen(Path) + 1;
+    S.Data = (wchar_t*)pMalloc(sizeof(wchar_t) * N, 0);
+    memcpy(S.Data, Path, sizeof(wchar_t) * N);
+    S.Num = S.Max = N;
+    if (N == 1) { pFree(S.Data); S.Data = nullptr; S.Num = S.Max = 0; }   // empty FString
+    pSetChar(PS, &S);
+    if (S.Data) pFree(S.Data);
+}
+
+// Each watch tick: the character follows the profile onto the current PlayerState (AUTPlayerState::ServerSetCharacter, which
+// runs SetCharacter at once in standalone; on a listen server / client UT refuses it once the match has started and the
+// player already has one). "UT's" pushes nothing on a fresh PlayerState (UT gave it its own at login), and puts UT's path
+// back when ours was on this one.
+static void CharTick(int Slot, void* LP, void* LP0)
+{
+    if (!pSetChar || !pClsUTPS || Slot < 1 || Slot > UTS_MAX_SLOTS) return;
+    void* PC = *(void**)((uint8_t*)LP + OFF_UPlayer_PlayerController);
+    void* PS = (PC && oPS > 0) ? *(void**)((uint8_t*)PC + oPS) : nullptr;
+    if (!PS || !IsA(PS, pClsUTPS)) return;
+    const FUTSProfile* D = Profiles_SlotData(Slot);
+    int Want = (Slot == 1 && gP1UT) ? 0 : ((D->Character > 0 && D->Character <= NUM_CHARS) ? D->Character : 0);
+    FCharState& C = gChar[Slot];
+    if (PS == C.PS && Want == C.Want) return;
+    const bool NewPS = PS != C.PS;
+    const int Prev = C.Want;
+    C.PS = PS; C.Want = Want;
+    if (!Want && (NewPS || Prev <= 0)) return;
+    const wchar_t* Path = L"";
+    const wchar_t* Src = L"ours";
+    if (Want) Path = kChars[Want - 1].Path;
+    else
+    {
+        // UT's: Player 1's own profile path (for P2..P4 too: their duplicate came from it and UT's login URL carries it)
+        void* Src1 = Slot == 1 ? LP : LP0;
+        void* Obj = Src1 ? *(void**)((uint8_t*)Src1 + gOffCurProfile) : nullptr;
+        if (Obj && IsA(Obj, pClsProfile) && oCharPath > 0)
+        {
+            const FStringAbi& F = *(const FStringAbi*)((uint8_t*)Obj + oCharPath);
+            if (F.Data && F.Num > 1) Path = F.Data;
+        }
+        Src = L"UT's own";
+    }
+    PushCharacter(PS, Path);
+    UTSplit_Log(L"profiles: P%d character (%s): ServerSetCharacter(\"%s\") on PlayerState %p%s", Slot, Src, Path[0] ? Path : L"(UT default)",
+                PS, NewPS ? L" (new PlayerState)" : L"");
+}
+
+static void HudSlotReset(int Slot) { gHud[Slot] = FHudState{}; gChar[Slot] = FCharState{}; }
+
+static void RenamedInGame(int Slot)
+{
+    void* LP = Profiles_SlotLP(Slot);
+    if (!LP) return;
+    if (Slot == 1 && gP1UT) return;
+    ApplyFields(Slot, LP, true, L"rename");
+}
+
 // Our fields -> the player's UUTProfileSettings and PC (per player; nothing global, no SaveConfig).
 static void ApplyFields(int Slot, void* LP, bool Name, const wchar_t* Why)
 {
@@ -905,6 +1391,7 @@ static void ApplyFields(int Slot, void* LP, bool Name, const wchar_t* Why)
     UTSplit_Log(L"profiles: P%d applied (%s): \"%s\" profile obj %p%s; FOV %.0f (ConfigDefaultFOV %s, camera %s); invert look %d; "
                 L"look sens %.2f (RightX %.2f RightY %.2f); auto weapon switch %d", Slot, Why, Nm, Obj, ObjOk ? L"" : L" (NOT a UUTProfileSettings)",
                 D->Fov, UTPC ? L"set" : L"-", CamFOV > 0 ? L"set" : L"-", D->InvertLook, D->LookSens, SX, SY, D->AutoSwitch);
+    if (ObjOk) ApplyHud(Slot, Obj, PC, Why);   // 0.0.0.21: hand, HUD size / opacity, crosshair (P1: put back around saves)
     Controls_Apply(Slot, LP, ObjOk ? Obj : nullptr, PC, PI, Why);   // M2: deadzone, crouch mode, pad bindings (this PC only)
 }
 
@@ -928,6 +1415,11 @@ static void Attach(int Slot, void* LP, void* LP0)
     {
         // CurrentProfileSettings is a UPROPERTY, so the GC keeps the duplicate alive through the LP.
         *Cur = New;
+        // 0.0.0.21: P1's object may carry P1's Guest / named HUD values: the duplicate gets UT's own under them
+        if (gHud[1].Obj == P1Obj)
+            for (int f = 0; f < HF_Num; ++f)
+                if (gHud[1].Active[f] && HFOk(f)) HFWrite(New, f, gHud[1].Base[f]);
+        memset(&gHud[Slot], 0, sizeof(gHud[Slot]));
         // ApplyAllSettings calls SetNickname(PlayerName) and ApplyInputSettings: give it our name first.
         if (oPlayerName > 0) SetFStr(New, oPlayerName, Profiles_SlotName(Slot));
         if (oPlayerFOV > 0) *(float*)((uint8_t*)New + oPlayerFOV) = Profiles_SlotData(Slot)->Fov;
@@ -935,6 +1427,7 @@ static void Attach(int Slot, void* LP, void* LP0)
     }
     UTSplit_Log(L"profiles: P%d UUTProfileSettings: UT's own %p, P1's %p -> duplicate %p%s; GetProfileSettings() = %p", Slot, Old, P1Obj,
                 New, New ? L" (ApplyAllSettings done)" : L" FAILED (kept UT's own)", pGetProfile(LP));
+    gChar[Slot] = FCharState{};   // ApplyAllSettings pushed P1's character: ours again on the next tick
     ApplyFields(Slot, LP, true, L"join");
     if (!gCallersLogged && pGetProfile(LP))
     {
@@ -967,6 +1460,7 @@ static void RestoreP1(void* LP, const wchar_t* Why)
         if (Cam && IsA(Cam, pClsCam) && oDefFOV > 0) *(float*)((uint8_t*)Cam + oDefFOV) = Fov;
     }
     if (gP1OurAuto >= 0 && gP1AutoObj == Obj && ObjOk && gP1UTAuto >= 0) pBoolSet(propAutoSwitch, Obj, gP1UTAuto != 0, 0);
+    if (ObjOk) { HudSwap(1, Obj, true); memset(&gHud[1], 0, sizeof(gHud[1])); }   // 0.0.0.21; the character follows in CharTick
     gP1OurAuto = -1; gP1AutoObj = nullptr; gP1FovLogged = -1.f;
     UTSplit_SetSlotName(1, nullptr, SlotPSOf(LP));
     void* PI = (PC && oPI > 0) ? *(void**)((uint8_t*)PC + oPI) : nullptr;
@@ -1007,6 +1501,7 @@ static void VerifyP1(void* LP)
         }
     }
     void* PI = oPI > 0 ? *(void**)((uint8_t*)PC + oPI) : nullptr;
+    if (Obj && IsA(Obj, pClsProfile)) ApplyHud(1, Obj, PC, L"check");   // 0.0.0.21: UT's menu / ApplyAllSettings may have put its own back
     Controls_Apply(1, LP, (Obj && IsA(Obj, pClsProfile)) ? Obj : nullptr, PC, PI, L"check");
 }
 
@@ -1028,6 +1523,7 @@ static void WatchP1(void* LP, bool Force)
     }
     ULONGLONG Now = GetTickCount64();
     if (Ours && Now - gP1CheckMs >= 1000) { gP1CheckMs = Now; VerifyP1(LP); }
+    CharTick(1, LP, LP);   // 0.0.0.21
 }
 
 void Profiles_Watch(int Slot, void* LP, void* LP0, bool Force)
@@ -1040,14 +1536,14 @@ void Profiles_Watch(int Slot, void* LP, void* LP0, bool Force)
     {
         W.LP = LP; W.PC = PC;
         Attach(Slot, LP, LP0);
-        return;
     }
-    if (Force) { W.PC = PC; ApplyFields(Slot, LP, true, L"profile switch"); return; }
-    if (PC && PC != W.PC)
+    else if (Force) { W.PC = PC; ApplyFields(Slot, LP, true, L"profile switch"); }
+    else if (PC && PC != W.PC)
     {
         W.PC = PC;
         ApplyFields(Slot, LP, true, L"new PC (travel)");
     }
+    CharTick(Slot, LP, LP0);   // 0.0.0.21: the character follows the PlayerState (new one after travel / join)
 }
 
 // Review fix: slot 1's watch is never freed (Profiles_SlotFreed skips it), so its LP may outlive the ULocalPlayer (game

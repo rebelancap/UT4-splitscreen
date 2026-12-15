@@ -6,6 +6,7 @@
 // are written onto it and onto that player's PC; P2..P4 never save UT's user_profile_2.local.
 #pragma once
 #include <stdint.h>
+#include <stddef.h>
 
 struct funchook;
 
@@ -36,6 +37,14 @@ struct FUTSProfile
     int       AimSmooth;                // 0/1 (0)
     float     DeadZoneOuter;            // 0.1..1 (0.95), right stick (radial)
     int       AimAssist;                // 0 off, 1 low, 2 standard (0)
+    // 0.0.0.21 HUD + character (profiles.cpp "HUD and character"): choice indices; 0 = UT's own value (key missing in the file)
+    int       WeaponHand;               // 0 UT's, 1 right, 2 left, 3 centre, 4 hidden (UUTProfileSettings::WeaponHand = i - 1)
+    int       HudScale;                 // 0 UT's, i -> 40 + 10 i % (50..150) (HUDWidgetScaleOverride)
+    int       HudOpacity;               // 0 UT's, i -> 10 i % (10..100) (HUDWidgetOpacity)
+    int       Crosshair;                // 0 UT's (per weapon), i -> kCrosshairs[i - 1] (one crosshair for every weapon)
+    int       CrossScale;               // i -> 50 + 10 i % (50..200), default 5 (100 %)
+    int       CrossColor;               // index into kCrossColors (0 white)
+    int       Character;                // 0 UT's, i -> kCharacters[i - 1] (AUTCharacterContent class path)
     int       ParseSeen;                // parse-time only: bit 0 = yaw_speed/pitch_speed seen, bit 1 = old look_sens seen
 };
 
@@ -61,6 +70,9 @@ void               Profiles_GuestDefaultsSave();   // ... and save _guest.txt (a
 int                Profiles_CheckName(const wchar_t* In, wchar_t* Out);
 int                Profiles_Create(const wchar_t* CleanName, const FUTSProfile* From);   // index or -1; saved at once
 bool               Profiles_Delete(int Index);     // a slot that used it goes on as a Guest (keeps its settings)
+// 0.0.0.21 Rename (Profile page): Index = the slot's own profile. 0 ok (Out = the new name, maybe "Name 2" on a clash),
+// 1 empty, 2 reserved, 5 in use by another player, 6 could not write the file.
+int                Profiles_Rename(int Slot, int Index, const wchar_t* NewName, wchar_t* Out);
 int                Profiles_PadLast(int Pad);      // index or -1
 void               Profiles_SetPadLast(int Pad, int Index);   // -1 = Guest
 
@@ -79,6 +91,12 @@ void           Profiles_AssignSlot(int Slot, int Index, bool KeepSettings);   //
 void           Profiles_SlotFreed(int Slot);
 void           Profiles_Edited(int Slot);          // a row changed: apply to UT at once + autosave (named)
 void           Profiles_Tick();
+
+// 0.0.0.21: the HUD / character rows (Profile page, Guest defaults page). Field = offset of the int in FUTSProfile.
+struct FUTSHudRow { const wchar_t* Label; const wchar_t* Help; const wchar_t* const* Choices; int NumChoices; size_t Field; };
+int Profiles_HudRows(const FUTSHudRow** Out);      // row count; rows with Field == offsetof(CrossScale/CrossColor) need a crosshair
+inline int* Profiles_HudField(FUTSProfile* P, const FUTSHudRow& R) { return (int*)((uint8_t*)P + R.Field); }
+bool Profiles_HudRowNeedsCrosshair(const FUTSHudRow& R);
 
 // ---- UT side ----
 int  Profiles_PrepareHooks(funchook* Hooks);       // SaveProfileSettings / SaveLocalProfileSettings guards
