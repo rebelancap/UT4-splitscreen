@@ -1,3 +1,9 @@
+## 0.0.0.21
+- **A player whose pad disconnects (players 2-4) is not stuck any more:** after 2 s without the pad their view says "Controller disconnected: press any button on a free pad"; any button on a pad nobody uses (or the same pad coming back) gives them control again (no join, no menu). New Splitscreen settings row "Lost pad: Wait for a pad / Remove after 30 s" (default Wait). Player 1 keeps "next Start or A takes over".
+- **Thin borders between the views** (top/bottom, side by side, three and four players, following the actual layout). New Splitscreen settings row "View borders: Off / Thin / Thick" (default Thin).
+- **F1 at UT's main menu opens the Splitscreen page** (F1 again closes it), so it works without a pad; arrows, Enter and Esc drive the page. The main-menu hint says "or press F1" while no pad is connected.
+- Test drivers: `utsplit.xdisconnect <slot> [ms]` (a pad reads as unplugged), `utsplit.slatevk <vk> <0|1>` (a key through Slate, F1 = 112).
+
 ## 0.0.0.20
 - **Aim assist level on the name:** Low shows "Player 1 +", Standard shows "Player 1 ++" (UT names cannot be coloured like Quake3e's). The corner mark (Player 1 on "UT's own") is a yellow "+" for Low and a green "++" for Standard.
 - **More match options apply at once** instead of "when you leave": Bot skill (every bot in the match changes level right away), Force respawn, Respawn wait, Start with armor (from the next spawn), and in team games Balance teams and Team damage. Map, game type, instagib, weapons, game speed, big head and power-ups still restart the match.

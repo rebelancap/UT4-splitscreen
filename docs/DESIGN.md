@@ -235,11 +235,28 @@ Ghidra last.
   re-lays the viewport. P1 cannot leave this way (reference: "End game" row
   only, which runs `open UT-Entry` via the Exec path, i.e. back to UT's
   menu). Slot numbers stay sparse.
-- Auto-heal (reference §1.4): a joined slot whose pad went away is detected
-  by XInput device-removed? UE4 does not surface it to us — UNVERIFIED;
-  design: a slot with no input for 30 s and a pad with input on a free
-  ControllerId: offer "press any button" to re-map by calling
-  `UEngine::SwapControllerId(LP, Old, New)` (exported).
+- **Pad loss, players 2-4 (0.0.0.21, players.cpp; reference §1.4 auto-heal, AQtion `cl_splitPadGrace`).** Built on our
+  own XInput poll (`Input_XTick`, §4.6), not `UEngine::SwapControllerId` (the 0.0.0.12 design; not needed: the slot map
+  already decides which engine ControllerId a raw pad drives). Detection: a raw XInput slot that **was present while it
+  belonged to P2..P4** and then reads empty starts a timer (`P%d pad (XInput slot %d) reads empty ...`); still empty after
+  **2 s** (this box's 8BitDo receivers read idle slots as empty for moments) = lost (`P%d pad LOST: XInput slot %d empty
+  for N ms ...`): `FSlotInfo::PadLost` (not `Missing`, which means "no local player" for travel re-add, `Players_SlotLP`
+  and `HostSlot`; a lost-pad player keeps its local player, view and pawn), its overlay menu closes, and its view shows the
+  persistent note **"Controller disconnected: press any button on a free pad"** (`UTSplit_NoteText` returns it whenever no
+  timed note is up; with Remove after 30 s it counts down "(N s)"). Nothing else is swallowed. Players that never had a
+  present XInput slot (synthetic `utsplit.hold` / `inject` players, `-utsplit=N`) are never "lost".
+  **Recovery:** the first press (any button) on a pad with no player and no picker, lowest lost player first, is a
+  reclaim, not a join: `ReclaimPad` swaps the slot map (`gCidOfSlot`, the `AssignP1` mechanism generalised to any id) so
+  the new raw slot maps to the player's ControllerId and the old raw slot gets the new one's id; the press is swallowed
+  (and its release); log `P%d pad: slot %d -> slot %d (reconnect)`, note "Player N: controller M". The player's own slot
+  coming back (connect, or a press on it) clears it the same way (`slot L -> slot L`). While someone is lost, P1's view
+  hint for a used free pad reads "Player N: press any button" (join hint mode != Off). **Lost pad** (Splitscreen settings,
+  §7): Wait for a pad (default) / Remove after 30 s (`LeaveSlot`, "pad lost 30 s"; the 30 s restart when the host picks
+  Remove). P1 keeps the 0.0.0.17 behaviour (pad mode: its pad gone -> the next Start / A claims P1; no debounce).
+  **Slot map in kbm mode (0.0.0.21):** `gCidOfSlot` now serves both modes. kbm: raw pad n starts at player id n+1;
+  `Players_EngineControllerId` = id - 1 there (the engine adds `bOffsetPlayerGamepadIds`' +1 itself with > 1 local
+  player), so the identity map gives exactly the pre-0.0.0.21 ids; the map is reset at the main menu. Test driver:
+  `utsplit.xdisconnect <slot> [ms]` (the slot reads empty, real and synthetic, for ms; 0 = back now; default 60000).
 
 ### 2.4 LAN / net modes (M3.3, branch m3-lan, verified 2026-10-31; details `work/rea-m3-lan.md`)
 - Net mode = `UWorld::GetNetMode` (export) `& 0xFF`: 0 standalone, 1 dedicated, 2 listen server, 3 client. `net.cpp`
@@ -529,6 +546,18 @@ Profiles > (list + New profile… (keyboard; from the Guest defaults) + Delete a
 when the world leaves the main menu. Join at the main menu stays impossible (§2.2): a pad touched there gets the hint
 "Player N: joins in the match (hold A when the game starts)" (join hint mode != Off).
 
+**F1 (0.0.0.21, AQtion's key):** at UT's main menu F1 opens player 1's Splitscreen page and F1 closes it (with or without
+a pad; P1 pad mode or keyboard + mouse); while the page is open the arrows, Enter (= A) and Escape / BackSpace (= B) drive
+it and are kept from UT's menu (press and release); other keys stay UT's. Seen first in `FSlateApplication::OnKeyDown` /
+`OnKeyUp` (exported `?OnKeyDown@FSlateApplication@@UEAA_NHI_N@Z`, VK codes, same message-handler `this` as the pad events;
+UT's Slate menu has keyboard focus at the main menu and could take a key before the viewport), and also in the viewport
+`InputKey` hook's keyboard branch (`utsplit.kinject F1 1`, or no Slate hook). UT's own F1: the shipped config binds F1 only
+in `DebugExecBindings` (Engine `viewmode wireframe`, UT `Shift+F1 ShowMouseCursor`; pak string scan 2026-12-14), which
+shipping builds never execute, and only in a match world anyway; nothing is lost at the main menu. In a match F1 is not
+ours. The main-menu hint gains F1 when no pad is connected: "Press Start to play as Player 1, or press F1 for
+Splitscreen" (pad mode, no P1 pad), "Splitscreen: connect pads, or press F1" (keyboard + mouse P1). Test drivers:
+`utsplit.slatevk 112 1` / `0` (F1 through Slate), `utsplit.kinject F1 1` / `0` (engine InputKey).
+
 ### 5.3 Controls / Buttons pages (M2)
 Rows per reference §3.2 with the feel settings from §9; Buttons page: one
 row per UT action (Jump, Crouch/ToggleCrouch, Slide, StartFire,
@@ -761,10 +790,12 @@ are in`. The LAN host's player cap for split-joins (net.cpp) is unrelated.
 | Auto-start match | 5 s, 10 s, Off | **5 s** | ours (0.0.0.17, `auto_start "5"|"10"|"off"`): every match this PC hosts (standalone or listen; never on a LAN client, where the server decides) starts by itself: once the match world is up (game state, not in progress, 120 ticks after the first match world) a note "Match starts in N..." in every view counts down, UT's pre-match menu is closed (HideMenu, ClearPause if still paused) so the game never sits paused, and when it reaches 0 every local player is readied (`ServerToggleWarmup`, as `-utsplit_start=1` always did); late joiners with no pawn are spawned. Re-armed per match world (page Quick match / Start match, UT's own "Start LAN match", our match-options travels). `-utsplit_start=0` = off for a run, `-utsplit_start=1` = immediate (agent runs) |
 | Two players | Top / bottom, Side by side | Top / bottom | §8 |
 | Three players | Wide view on top / on bottom | bottom (engine FavorTop = 2 up, 1 wide below) | §8 |
+| View borders | Off, Thin, Thick | **Thin** | ours (0.0.0.21, `view_borders "off"|"thin"|"thick"`; AQtion `cl_splitBorder`): §8 |
 | Menu size | 0.50x, 0.75x, 1.00x, 1.25x, 1.50x | 1.00x | ours (M3: scales every overlay page, notes and the hint; it is the overlay's layout unit) |
 | Join button | A, B, X, Y, LB, RB, Back, Start | A | ours |
 | Join by | Press, Hold 0.3/0.5/0.7/1/1.5 s | Hold 0.7 s | ours |
 | Join hint | Off, When a pad is used, 10 s at start | When a pad is used | ours |
+| Lost pad | Wait for a pad, Remove after 30 s | **Wait for a pad** | ours (0.0.0.21, `lost_pad "wait"|"remove_30s"`; players 2-4, §2.3), live |
 | Player 1 uses | Keyboard + mouse, Gamepad | **Gamepad** (0.0.0.10; was Keyboard + mouse) | `bOffsetPlayerGamepadIds` CDO byte at module load (next launch after a change); §2.1 |
 | Player 1 pad (Gamepad only) | First to press Start, Controller 1..4 | First to press Start | ours (0.0.0.17, `p1_pad "first"|"0".."3"`): slot map, live; a fixed controller is P1's at once and from launch; First to press keeps the current P1 pad until it disconnects; §2.1 |
 | Cursor speed | 50, 75, 100, 125, 150, 175, 200 % | 100 % | ours (0.0.0.10, `cursor_speed`; P1's pad cursor in UT's menus, §2.1) |
@@ -813,6 +844,17 @@ engine calls `LayoutPlayers` only when a player is added/removed, so a live
 change calls the exported `UGameViewportClient::LayoutPlayers` itself. Built as
 option (b). UT's menu world uses `AUTMenuGameMode` (no HUDClass set = engine
 `AHUD`), so the overlay never draws at the main menu: no menu-world Start page.
+
+**View borders (0.0.0.21, overlay.cpp `DrawBorders`).** Drawn in the whole-window `UUTGameViewportClient::PostRender`
+hook (after every view and HUD) in a match world: the cells are read from the engine's own table,
+`UGameViewportClient::SplitscreenInfo` (TArray<FSplitscreenData> at **+0x60**, UT resizes it to 10) at index
+`ActiveSplitscreenType` (+0x78), each a TArray<FPerPlayerSplitscreenData {SizeX, SizeY, OriginX, OriginY}> in 0..1 (what
+`LayoutPlayers` copies into each ULocalPlayer's Origin/Size), so top/bottom, side by side, wide-on-top / wide-on-bottom
+and the 2x2 grid all follow whatever the engine laid out. Every cell edge inside the window gets a near-black line
+centred on it: Thin = max(2, round(height/540)) px (2 px at 720p/1080p), Thick = twice that. One log line per split type /
+style change: `overlay: view borders thin; split type N, M cells [P1 x,y wxh] ...` then `overlay: view borders drawn T px`.
+Entry layout (field order, +0x60) is from the 4.15 headers + the UT constructor decompile; UNVERIFIED in a run until the
+first log line shows the cells.
 
 HUD: `AUTHUD` scales by `Canvas->ClipX/1920` and `SizeY/1080` and places
 the minimap at `SizeX - MapSize` — i.e. per-viewport, no splitscreen
