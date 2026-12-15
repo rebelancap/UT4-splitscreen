@@ -2,7 +2,25 @@
 
 ## Current state
 
-**Build 0.0.0.20 on `main`, installed in `Plugins\UTSplit`** (BUILD-INFO "from commit d521f79" = HEAD code + a one-line review fix). Round 8, from Austin's 0.0.0.19 pad test (joining and aim assist work for him), agent-verified
+**UT4-splitscreen 0.0.0.21 on `main`, installed in `Plugins\UT4-splitscreen`** (BUILD-INFO "from commit 7236cfe"; GitHub
+`rebelancap/UT4-splitscreen`, private, origin). Round 9 (agent-verified, `work/m9/SHOTS.txt` runs 0-11): (1) **public name
+UT4-splitscreen** everywhere a user sees it (plugin folder / descriptor / DLL `UE4-UT4-splitscreen-Win64-Shipping.dll`, a
+hyphenated module name loads fine; `Saved\UT4-splitscreen\` migrated once from `Saved\UTSplit\`, old dir kept; log
+`Saved\Logs\UT4-splitscreen.log`, category `LogUT4Splitscreen`; release files `UT4-splitscreen-<v>-setup.exe` / `-windows-x86_64.zip`;
+install.ps1 and the setup exe remove an old `Plugins\UTSplit`); internals (`UTSplit_*`, `utsplit.*`, `-utsplit_*`,
+`src/UTSplit/`) unchanged; (2) **pad loss for P2-P4**: 2 s debounce, "Controller disconnected: press any button on a free
+pad", any button on a free pad (or the same pad back) reclaims via a slot-map swap; row "Lost pad: Wait / Remove after
+30 s"; the slot map is now used in keyboard+mouse mode too (ids unchanged when nothing is remapped); (3) **view borders**
+(Off / Thin / Thick, default Thin) along the engine's own split cells, scaled by `GetViewportSize`; (4) **F1 at UT's main
+menu** opens / closes the Splitscreen page (Slate OnKeyDown/Up hooks; arrows / Enter / Esc drive it; hint says "or press
+F1" with no pad); (5) **per-player HUD / character rows** on the Profile page and Guest defaults: Weapon hand (Right /
+Centre / Hidden; Left has no effect in UT), HUD size, HUD opacity, Crosshair (22 stock tags) + size + colour, Character
+(24 stock); written to each player's own duplicated UT profile object (+ exported `SetWeaponHand`, `ServerSetCharacter`),
+UT's values remembered and restored, P1 Guest values put back around UT's saves (`user_profile_2.local` keeps UT's); (6)
+**Rename...** on the Profile page (file key, `_padlast.txt` / `p1` line, in-game name; collision -> "Name 2").
+0.0.0.20 and earlier features as before.
+
+Previous (0.0.0.20): **Build 0.0.0.20** (BUILD-INFO "from commit d521f79"). Round 8, from Austin's 0.0.0.19 pad test (joining and aim assist work for him), agent-verified
 (`work/m8/SHOTS.txt`, runs 1-4): (1) **aim assist level on the name**: Low " +", Standard " ++" (corner glyph yellow + /
 green ++ only for P1 on "UT's own" or a LAN client); (2) **match options that apply at once**: Bot skill (every bot
 re-skilled through exported `AUTBot::InitializeSkill`, per-bot character adjust kept), new **Bot skill "Mixed"** (each
@@ -31,6 +49,30 @@ by an agent (agent windows are never in front; no hands on pads).
 "Current Audio Device ... was removed" (Next steps 3).
 
 ## Last round
+
+2026-12-14 (8), **0.0.0.21** (rename 6492785 / af12cbe; features c4a2656+45ce740 and ec2930b..535007d merged 45ce740→ea1f08a;
+review fixes 38cf1da 484760c 76d3207; border fix 3c73f22; Left-hand label 7236cfe), from Austin: "continue with the next
+round on those items [gap a, b, d, g, h]", "fine to stick with 4 players for now", GitHub `rebelancap/UT4-splitscreen`
+and "stick with this name for our other files too. not utsplit."
+
+- Rename executor (main, runtime): hyphenated module loads (`-nullrhi` x3, windowed run1 with migration, Quick match,
+  P1 walks); `MigrateSavedDir()` copies into `.migrating` then renames; build.ps1 fix (OriginalFilename was empty);
+  Setup.exe handles old+new folders; package outputs renamed; `work/m9/launch.ps1` checks the new BUILD-INFO line and
+  refuses with an old `Plugins\UTSplit` present.
+- Feature executors (worktrees, compile only): pad loss (`PadLost`/`ReclaimPad`, `utsplit.xdisconnect`), borders
+  (`DrawBorders` from `SplitscreenInfo` +0x60 / `ActiveSplitscreenType` +0x78), F1 (`utsplit.slatevk`), HUD rows
+  (`ApplyHud`, `HudSwap` in `P1SaveSwap`, `CharTick`; `work/rea-m9-hud.md`), `Profiles_Rename`. REA MCP did not start
+  for two agents ("restart the MCP client, run rea doctor"): they used `work/ut4-src`, `work/rea/ut-exports.txt`, a new
+  `work/rea/tools/pak_extract.py`.
+- Sonnet review (3f3fb76..ea1f08a): no crash-class bug; three small fixes applied (unassigned-P1 pad is not a free pad
+  for reclaim; `gChar` reset on a new PC; `gOffCanvas` guard).
+- Integration runs 4-11: all items pass (log lines + shots per item in SHOTS.txt) except **Weapon hand Left**: UT's
+  `AUTWeapon::UpdateViewBob` re-centres it every frame (UT TODO), so the choice is labelled "(no effect in UT)". Bug found
+  and fixed in testing: borders were drawn in the last player's view-sized canvas (3c73f22 scales by `GetViewportSize`).
+  Regression run11 3 min 40 s, no fatal. Agents waited for Austin's HITMAN3 / DOOM Eternal; nothing of his touched.
+- Package at 7236cfe: setup.exe 5e9db726..., zip 02830ddd... (`build\UT4-splitscreen-0.0.0.21-SHA256.txt`).
+
+Previous round (0.0.0.20):
 
 2026-12-14 (7), **0.0.0.20** (code 81dbafa, 3def046; docs 3f4f6b3; runs c4eb8ca; installer ce47e8b, 41bb3c4 merged 77b76f3),
 from Austin's 0.0.0.19 pad test and his asks (Low/Standard indicator, "why restart", Mixed bot skill, no max-players row,
@@ -150,7 +192,23 @@ must start without P1 pressing Enter.
 
 ## Next steps
 
-0. **Austin, pad pass for 0.0.0.20 (about 20 min).** Keep `Saved\Logs\UTSplit.log` + `UnrealTournament.log`.
+0. **Austin, pad pass for 0.0.0.21 (about 30 min).** Keep `Saved\Logs\UT4-splitscreen.log` + `UnrealTournament.log`.
+   - [ ] First launch: the log starts with `migrated Saved\UTSplit -> Saved\UT4-splitscreen`; your settings, Player 1 Guest
+     and match options are as before. `Plugins` holds `UT4-splitscreen` only (no `UTSplit`).
+   - [ ] **Pad loss:** with P2 in, pull P2's pad (or power it off). After ~2 s P2's view says "Controller disconnected:
+     press any button on a free pad". Press a button on a spare pad or the same pad: P2 plays again, no join, no menu.
+     Then Splitscreen settings > Lost pad > "Remove after 30 s": pull again, P2 leaves after 30 s.
+   - [ ] **View borders:** thin dark lines between views with 2, 3 and 4 players; Thick and Off rows work.
+   - [ ] **F1** at the main menu with no pad opens / closes the Splitscreen page; arrows, Enter, Esc drive it.
+   - [ ] **P2 Profile page:** HUD size, HUD opacity, Crosshair (+ size, colour), Character, Weapon hand Centre / Hidden
+     change only P2's view and survive a map change. Left is labelled "(no effect in UT)".
+   - [ ] **Rename...** a named profile: name changes in game and on the scoreboard; `_padlast.txt` follows.
+   - [ ] Optional: `build\UT4-splitscreen-0.0.0.21-setup.exe` Update / Remove dialog texts; SmartScreen warning?
+   - [ ] REA: restart the MCP client (or `rea doctor`) so agents can use Ghidra again.
+   - [ ] GitHub: the repo `rebelancap/UT4-splitscreen` is private with `main` pushed; make it public when you like. A
+     release (number + timing) is your call; `package.ps1` builds the assets.
+
+0a. **Austin, pad pass for 0.0.0.20 (about 20 min, still open where not covered above).** Keep the logs.
    - [ ] **Installer:** run `build\UTSplit-0.0.0.20-setup.exe` once (it should find your UT4 folder next to nothing on this
      box, so it asks for the folder: pick `...\UnrealTournament4\UnrealTournament`), expect "UTSplit 0.0.0.20 installed to
      ...". Run it again: Update / Remove / Cancel prompt. Does SmartScreen complain? (unsigned)
@@ -181,7 +239,7 @@ must start without P1 pressing Enter.
      (`utsplit.aimlog 0` turns it off; it is chatty).
    - [ ] Carried over: item 1 below where not yet done.
 
-2. **Gap list vs Quake3e / AQtion (2026-12-14), Austin picks; recommended first: a, b, d, g, h.**
+2. **Gap list vs Quake3e / AQtion (2026-12-14). Built in 0.0.0.21: a, b, d, g, h. Remaining for Austin to pick:**
    a. Per-player crosshair / HUD size / weapon hand / character for P2-P4 (they get a copy of P1's UT profile and cannot
       change it; levers in DESIGN §3.4: `ServerSetCharacter`, `ServerReceiveHat/Eyewear`, `HUDWidgetScaleOverride`,
       profile crosshair/hand fields). Medium.
@@ -282,18 +340,14 @@ must start without P1 pressing Enter.
 
 ## Live claims
 
-- **Round 9 in flight (2026-12-14):** Opus executor on `main` (rename to UT4-splitscreen, 0.0.0.21, runs under `work/m9`,
-  task `utsplit-m9`); two Opus worktree executors (P2-P4 HUD/character + Rename; pad loss / borders / F1), compile only.
-  Austin: next round = gap items a, b, d, g, h; 4-player cap stays for now; GitHub repo `rebelancap/UT4-splitscreen`
-  (not created yet).
-
-- `Plugins\UTSplit` = **0.0.0.20** (BUILD-INFO "from commit d521f79"; dll sha256 c4d542c2...). `build\UTSplit-0.0.0.20-setup.exe`
-  (sha256 1aa54a50...) / `-windows-x86_64.zip` (7b8f6a7b...) / `-SHA256.txt` from the same build (`build/` is gitignored;
-  Sonnet review of feda4ac..c4eb8ca: no blocker; ScanBots early-return fix d521f79, Godlike+adjust clamp noted, not fixed).
-- Nothing running: `work/m8` instances stopped (ours only); task `utsplit-m8` deleted.
+- `Plugins\UT4-splitscreen` = **0.0.0.21** (BUILD-INFO "from commit 7236cfe" = HEAD code; dll sha256 2a89ef5d...). No
+  `Plugins\UTSplit`. `build\UT4-splitscreen-0.0.0.21-setup.exe` (5e9db726...) / `-windows-x86_64.zip` (02830ddd...) /
+  `-SHA256.txt` from the same build (`build/` gitignored).
+- Nothing running: `work/m9` instances stopped (ours only); task `utsplit-m9` deleted.
 - `Documents\UnrealTournament\Saved\UTSplit`, `user_profile_2.local`, `Config` = Austin's files, sha256-equal to
-  `work/m8/austin-saved-backup/` (23 files, gitignored). `Saved\Logs` are from run4.
-- Worktree branches `worktree-agent-aa028a21e7999641d` (round 7) and `worktree-agent-a300fd7ab588ea2ca` (installer)
-  merged; worktrees and branches removed.
-- **Agent coordination rule:** only one agent may install or launch the game at a time; use `work/m8/launch.ps1`
+  `work/m9/austin-saved-backup-int/` (23 files, gitignored). `Saved\UT4-splitscreen` does not exist: his first launch
+  migrates. `Saved\Logs` are from run11.
+- Round-9 worktrees merged and removed; no stray branches. Remote `origin` = `https://github.com/rebelancap/UT4-splitscreen`
+  (private), `main` pushed at the end of this round.
+- **Agent coordination rule:** only one agent may install or launch the game at a time; use `work/m9/launch.ps1`
   (refuses while another game runs, off screen, muted) with `-utsplit_realpads=0`.
